@@ -1,0 +1,242 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "HikeMaker-OptimizePhotoreal"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "pine_sapling_medium"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "pine_sapling_medium",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        },
+        {
+          "attributes": {
+            "POSITION": 4,
+            "NORMAL": 5,
+            "TEXCOORD_0": 6
+          },
+          "indices": 7,
+          "material": 1
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "pine_sapling_medium_bark",
+      "pbrMetallicRoughness": {
+        "metallicFactor": 0.0,
+        "roughnessFactor": 1.0,
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 1
+        }
+      },
+      "normalTexture": {
+        "index": 2
+      },
+      "occlusionTexture": {
+        "index": 1
+      }
+    },
+    {
+      "name": "pine_sapling_medium_bough_foliage",
+      "pbrMetallicRoughness": {
+        "metallicFactor": 0.0,
+        "roughnessFactor": 1.0,
+        "baseColorTexture": {
+          "index": 3
+        }
+      },
+      "normalTexture": {
+        "index": 4
+      },
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.36,
+      "doubleSided": true
+    }
+  ],
+  "textures": [
+    {
+      "source": 0
+    },
+    {
+      "source": 1
+    },
+    {
+      "source": 2
+    },
+    {
+      "source": 3
+    },
+    {
+      "source": 4
+    }
+  ],
+  "images": [
+    {
+      "uri": "textures/pine_sapling_medium_bark_diff_1k.jpg"
+    },
+    {
+      "uri": "textures/pine_sapling_medium_bark_arm_1k.jpg"
+    },
+    {
+      "uri": "textures/pine_sapling_medium_bark_nor_gl_1k.jpg"
+    },
+    {
+      "uri": "textures/pine_bough_albedo.png"
+    },
+    {
+      "uri": "textures/pine_bough_normal.png"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "pine_sapling_medium.bin",
+      "byteLength": 128200
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 24024,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 24024,
+      "byteLength": 24024,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 48048,
+      "byteLength": 16016,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 64064,
+      "byteLength": 13734,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 77800,
+      "byteLength": 17280,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 95080,
+      "byteLength": 17280,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 112360,
+      "byteLength": 11520,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 123880,
+      "byteLength": 4320,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 2002,
+      "type": "VEC3",
+      "min": [
+        9.663512229919434,
+        -0.21156799793243408,
+        -1.137619972229004
+      ],
+      "max": [
+        12.40804386138916,
+        6.401792049407959,
+        1.3905609846115112
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 2002,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 2002,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5123,
+      "count": 6867,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 1440,
+      "type": "VEC3",
+      "min": [
+        8.680831909179688,
+        0.3231666684150696,
+        -1.826865792274475
+      ],
+      "max": [
+        13.127960205078125,
+        7.065178394317627,
+        2.1176817417144775
+      ]
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 1440,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 1440,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5123,
+      "count": 2160,
+      "type": "SCALAR"
+    }
+  ]
+}

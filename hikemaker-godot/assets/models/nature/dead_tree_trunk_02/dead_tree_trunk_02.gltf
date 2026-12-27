@@ -1,0 +1,147 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "HikeMaker-OptimizePhotoreal"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "dead_tree_trunk_02"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "dead_tree_trunk_02",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "dead_tree_trunk_02",
+      "pbrMetallicRoughness": {
+        "metallicFactor": 0.0,
+        "roughnessFactor": 1.0,
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 1
+        }
+      },
+      "normalTexture": {
+        "index": 2
+      },
+      "occlusionTexture": {
+        "index": 1
+      }
+    }
+  ],
+  "textures": [
+    {
+      "source": 0
+    },
+    {
+      "source": 1
+    },
+    {
+      "source": 2
+    }
+  ],
+  "images": [
+    {
+      "uri": "textures/dead_tree_trunk_02_diff_1k.jpg"
+    },
+    {
+      "uri": "textures/dead_tree_trunk_02_arm_1k.jpg"
+    },
+    {
+      "uri": "textures/dead_tree_trunk_02_nor_gl_1k.jpg"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "dead_tree_trunk_02.bin",
+      "byteLength": 349476
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 110196,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 110196,
+      "byteLength": 110196,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 220392,
+      "byteLength": 73464,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 293856,
+      "byteLength": 55620,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 9183,
+      "type": "VEC3",
+      "min": [
+        -1.9227440357208252,
+        -0.3283520042896271,
+        -0.49890801310539246
+      ],
+      "max": [
+        2.1248888969421387,
+        0.7267209887504578,
+        0.5515025854110718
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 9183,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 9183,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5123,
+      "count": 27810,
+      "type": "SCALAR"
+    }
+  ]
+}

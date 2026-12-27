@@ -1,0 +1,147 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "HikeMaker-OptimizePhotoreal"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "namaqualand_cliff_02"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "namaqualand_cliff_02",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "namaqualand_cliff_02",
+      "pbrMetallicRoughness": {
+        "metallicFactor": 0.0,
+        "roughnessFactor": 1.0,
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 1
+        }
+      },
+      "normalTexture": {
+        "index": 2
+      },
+      "occlusionTexture": {
+        "index": 1
+      }
+    }
+  ],
+  "textures": [
+    {
+      "source": 0
+    },
+    {
+      "source": 1
+    },
+    {
+      "source": 2
+    }
+  ],
+  "images": [
+    {
+      "uri": "textures/namaqualand_cliff_02_diff_1k.jpg"
+    },
+    {
+      "uri": "textures/namaqualand_cliff_02_arm_1k.jpg"
+    },
+    {
+      "uri": "textures/namaqualand_cliff_02_nor_gl_1k.jpg"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "namaqualand_cliff_02.bin",
+      "byteLength": 270544
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 85704,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 85704,
+      "byteLength": 85704,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 171408,
+      "byteLength": 57136,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 228544,
+      "byteLength": 42000,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 7142,
+      "type": "VEC3",
+      "min": [
+        -9.679661750793457,
+        -0.1639557033777237,
+        -4.391793727874756
+      ],
+      "max": [
+        10.541511535644531,
+        7.024133682250977,
+        2.1933341026306152
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 7142,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 7142,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5123,
+      "count": 21000,
+      "type": "SCALAR"
+    }
+  ]
+}

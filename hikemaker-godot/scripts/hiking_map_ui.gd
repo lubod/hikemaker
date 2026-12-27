@@ -1,0 +1,1066 @@
+class_name HikingMapUI
+extends Control
+
+signal map_open_changed(is_open: bool)
+signal waypoint_changed(active: bool, label: String)
+signal waypoint_arrived(label: String)
+
+const MAP_HALF := 735.0
+const MAP_SPAN := 1470.0
+const TEX_SIZE := 512
+const GRID_N := 256
+const MINIMAP_HALF_M := 120.0
+
+const KST_MAP_COLORS := {
+	"red": Color(0.84, 0.16, 0.14),
+	"blue": Color(0.14, 0.44, 0.88),
+	"green": Color(0.16, 0.62, 0.28),
+	"yellow": Color(0.92, 0.72, 0.12)
+}
+
+var terrain_ref: TerrainSystem = null
+var trails_ref: TrailSystem = null
+var ferrata_ref = null
+var buildings_ref: BuildingSystem = null
+var caves_ref: CaveSystem = null
+
+var base_texture: ImageTexture = null
+var entries: Array[Dictionary] = []
+var active_filter := "all"
+
+var map_open := false
+var minimap_visible := true
+
+var player_pos := Vector3(33.2, 12.0, 91.2)
+var player_yaw := 0.0
+
+var waypoint_active := false
+var waypoint_pos := Vector2.ZERO
+var waypoint_label := ""
+var waypoint_kind := ""
+
+var view_center := Vector2.ZERO
+var view_zoom := 1.0
+var hovered_entry: Dictionary = {}
+
+# UI nodes
+var minimap_panel: PanelContainer = null
+var _minimap_canvas: Control = null
+var map_backdrop: ColorRect = null
+var map_panel: PanelContainer = null
+var _map_canvas: Control = null
+var _sidebar_list: VBoxContainer = null
+var _filter_buttons := {}
+var _wp_status_lbl: Label = null
+var _tooltip_panel: PanelContainer = null
+var _tooltip_lbl: Label = null
+var _clear_wp_btn: Button = null
+
+var _dragging := false
+var _drag_moved := false
+var _drag_start_pos := Vector2.ZERO
+var _drag_start_center := Vector2.ZERO
+var _pulse_t := 0.0
+var _pulse_redraw_accum := 0.0
+var _minimap_bottom_margin := 74.0
+var _last_catalog_refresh := -10.0
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_ui()
+	_sync_viewport_layout()
+	if get_viewport() != null:
+		get_viewport().size_changed.connect(_sync_viewport_layout)
+
+func _sync_viewport_layout() -> void:
+	var vp := get_viewport_rect().size
+	if vp.x < 10.0 or vp.y < 10.0:
+		return
+	position = Vector2.ZERO
+	size = vp
+	if map_backdrop != null:
+		map_backdrop.position = Vector2.ZERO
+		map_backdrop.size = vp
+	if map_panel != null:
+		var pad_x := clampf(vp.x * 0.045, 24.0, 72.0)
+		var pad_y := clampf(vp.y * 0.055, 24.0, 56.0)
+		map_panel.position = Vector2(pad_x, pad_y)
+		map_panel.size = Vector2(vp.x - pad_x * 2.0, vp.y - pad_y * 2.0)
+	if minimap_panel != null:
+		minimap_panel.position = Vector2(vp.x - 212.0, vp.y - 196.0 - _minimap_bottom_margin)
+		minimap_panel.size = Vector2(196.0, 196.0)
+
+func set_minimap_bottom_margin(margin: float) -> void:
+	if is_equal_approx(_minimap_bottom_margin, margin):
+		return
+	_minimap_bottom_margin = margin
+	_sync_viewport_layout()
+
+func _process(dt: float) -> void:
+	if map_open or (minimap_visible and waypoint_active):
+		_pulse_t += dt * 3.8
+		_pulse_redraw_accum += dt
+		if _pulse_redraw_accum >= 0.066:
+			_pulse_redraw_accum = 0.0
+			if map_open and _map_canvas != null:
+				_map_canvas.queue_redraw()
+			elif minimap_visible and not map_open and _minimap_canvas != null and waypoint_active:
+				_minimap_canvas.queue_redraw()
+
+func set_world_refs(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildings: BuildingSystem, caves: CaveSystem = null) -> void:
+	terrain_ref = terrain
+	trails_ref = trails
+	ferrata_ref = ferrata
+	buildings_ref = buildings
+	caves_ref = caves
+	if base_texture == null and terrain_ref != null:
+		bake_terrain_map(terrain_ref)
+	refresh_catalog()
+	if _minimap_canvas != null:
+		_minimap_canvas.queue_redraw()
+	if _map_canvas != null:
+		_map_canvas.queue_redraw()
+
+func _glass_box(bg: Color, border: Color, rad: int = 12, pad: int = 10) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(rad)
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+	sb.content_margin_top = pad
+	sb.content_margin_bottom = pad
+	return sb
+
+func _btn_flat(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(7)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	return sb
+
+func _style_map_btn(b: Button, accent: bool = false) -> void:
+	b.focus_mode = Control.FOCUS_NONE
+	var bg := Color(0.84, 0.62, 0.16, 0.28) if accent else Color(1.0, 1.0, 1.0, 0.09)
+	var bd := Color(0.95, 0.78, 0.34, 0.65) if accent else Color(0.84, 0.78, 0.64, 0.26)
+	b.add_theme_stylebox_override("normal", _btn_flat(bg, bd))
+	b.add_theme_stylebox_override("hover", _btn_flat(Color(1.0, 1.0, 1.0, 0.18), bd))
+	b.add_theme_stylebox_override("pressed", _btn_flat(Color(0.88, 0.68, 0.20, 0.45), Color(0.98, 0.86, 0.48)))
+	b.add_theme_font_size_override("font_size", 12)
+
+func _build_ui() -> void:
+	# --- Compact Live Corner Minimap (Bottom-Right above fp_bar) ---
+	minimap_panel = PanelContainer.new()
+	minimap_panel.add_theme_stylebox_override("panel", _glass_box(Color(0.06, 0.08, 0.07, 0.84), Color(0.84, 0.74, 0.52, 0.50), 12, 4))
+	minimap_panel.visible = minimap_visible
+	add_child(minimap_panel)
+
+	var mm_wrap := Control.new()
+	mm_wrap.custom_minimum_size = Vector2(188, 188)
+	mm_wrap.clip_contents = true
+	mm_wrap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	minimap_panel.add_child(mm_wrap)
+
+	_minimap_canvas = Control.new()
+	_minimap_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_minimap_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+	_minimap_canvas.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_minimap_canvas.draw.connect(_draw_minimap)
+	_minimap_canvas.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			toggle_full_map()
+			accept_event()
+	)
+	mm_wrap.add_child(_minimap_canvas)
+
+	var mm_badge := Label.new()
+	mm_badge.text = "Mapa (M)"
+	mm_badge.add_theme_font_size_override("font_size", 10)
+	mm_badge.add_theme_color_override("font_color", Color(0.96, 0.88, 0.62))
+	mm_badge.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	mm_badge.add_theme_constant_override("shadow_offset_x", 1)
+	mm_badge.add_theme_constant_override("shadow_offset_y", 1)
+	mm_badge.position = Vector2(6, 168)
+	mm_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mm_wrap.add_child(mm_badge)
+
+	# --- Full-Screen Interactive Tourist Map Overlay ---
+	map_backdrop = ColorRect.new()
+	map_backdrop.color = Color(0.02, 0.03, 0.04, 0.68)
+	map_backdrop.visible = false
+	map_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(map_backdrop)
+
+	map_panel = PanelContainer.new()
+	map_panel.add_theme_stylebox_override("panel", _glass_box(Color(0.07, 0.08, 0.07, 0.95), Color(0.86, 0.75, 0.50, 0.55), 14, 12))
+	map_backdrop.add_child(map_panel)
+
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 8)
+	map_panel.add_child(root_vb)
+
+	# Header bar
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	root_vb.add_child(hdr)
+
+	var title_l := Label.new()
+	title_l.text = "Turistická mapa — Vysoké Tatry & Dolina"
+	title_l.add_theme_font_size_override("font_size", 16)
+	title_l.add_theme_color_override("font_color", Color(0.96, 0.89, 0.68))
+	hdr.add_child(title_l)
+
+	_wp_status_lbl = Label.new()
+	_wp_status_lbl.text = "Klikni na atrakciu alebo na mapu pre navigáciu"
+	_wp_status_lbl.add_theme_font_size_override("font_size", 12)
+	_wp_status_lbl.add_theme_color_override("font_color", Color(0.76, 0.82, 0.74))
+	hdr.add_child(_wp_status_lbl)
+
+	var h_sp := Control.new()
+	h_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(h_sp)
+
+	var z_out := Button.new()
+	z_out.text = "−"
+	_style_map_btn(z_out)
+	z_out.pressed.connect(func(): _adjust_zoom(0.78))
+	hdr.add_child(z_out)
+
+	var z_in := Button.new()
+	z_in.text = "+"
+	_style_map_btn(z_in)
+	z_in.pressed.connect(func(): _adjust_zoom(1.28))
+	hdr.add_child(z_in)
+
+	var center_btn := Button.new()
+	center_btn.text = "Na mňa"
+	_style_map_btn(center_btn)
+	center_btn.pressed.connect(func():
+		view_center = Vector2(player_pos.x, player_pos.z)
+		view_zoom = maxf(view_zoom, 1.8)
+		_clamp_view_center()
+		_map_canvas.queue_redraw()
+	)
+	hdr.add_child(center_btn)
+
+	_clear_wp_btn = Button.new()
+	_clear_wp_btn.text = "Zrušiť cieľ"
+	_style_map_btn(_clear_wp_btn)
+	_clear_wp_btn.disabled = true
+	_clear_wp_btn.pressed.connect(func(): clear_waypoint())
+	hdr.add_child(_clear_wp_btn)
+
+	var close_btn := Button.new()
+	close_btn.text = "Zavrieť (M / Esc)"
+	_style_map_btn(close_btn, true)
+	close_btn.pressed.connect(func(): set_map_open(false))
+	hdr.add_child(close_btn)
+
+	# Body split (70% canvas / 30% sidebar)
+	var body_hb := HBoxContainer.new()
+	body_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_hb.add_theme_constant_override("separation", 10)
+	root_vb.add_child(body_hb)
+
+	var map_frame := PanelContainer.new()
+	map_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_frame.size_flags_stretch_ratio = 2.4
+	map_frame.add_theme_stylebox_override("panel", _glass_box(Color(0.10, 0.12, 0.10, 1.0), Color(0.84, 0.75, 0.54, 0.42), 10, 3))
+	body_hb.add_child(map_frame)
+
+	var map_clip := Control.new()
+	map_clip.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_clip.clip_contents = true
+	map_frame.add_child(map_clip)
+
+	_map_canvas = Control.new()
+	_map_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+	_map_canvas.mouse_default_cursor_shape = Control.CURSOR_CROSS
+	_map_canvas.draw.connect(_draw_full_map)
+	_map_canvas.gui_input.connect(_on_map_gui_input)
+	_map_canvas.mouse_exited.connect(func():
+		hovered_entry = {}
+		if _tooltip_panel != null:
+			_tooltip_panel.visible = false
+	)
+	map_clip.add_child(_map_canvas)
+
+	_tooltip_panel = PanelContainer.new()
+	_tooltip_panel.visible = false
+	_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip_panel.add_theme_stylebox_override("panel", _glass_box(Color(0.05, 0.06, 0.06, 0.92), Color(0.95, 0.80, 0.40, 0.65), 8, 6))
+	map_clip.add_child(_tooltip_panel)
+
+	_tooltip_lbl = Label.new()
+	_tooltip_lbl.add_theme_font_size_override("font_size", 11)
+	_tooltip_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84))
+	_tooltip_panel.add_child(_tooltip_lbl)
+
+	# Sidebar (Filters + Attractions List + Legend)
+	var side_vb := VBoxContainer.new()
+	side_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_vb.size_flags_stretch_ratio = 1.0
+	side_vb.custom_minimum_size = Vector2(275, 0)
+	side_vb.add_theme_constant_override("separation", 6)
+	body_hb.add_child(side_vb)
+
+	var filt_hb := HBoxContainer.new()
+	filt_hb.add_theme_constant_override("separation", 4)
+	side_vb.add_child(filt_hb)
+	for pair in [
+		["all", "Všetky"],
+		["ferrata", "Ferraty"],
+		["cave", "Jaskyne"],
+		["peak", "Vrcholy"],
+		["boardwalk", "Lávky"]
+	]:
+		var f_id: String = pair[0]
+		var fb := Button.new()
+		fb.text = pair[1]
+		fb.toggle_mode = true
+		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_map_btn(fb, f_id == "all")
+		fb.add_theme_font_size_override("font_size", 11)
+		fb.set_pressed_no_signal(f_id == active_filter)
+		fb.pressed.connect(func(): _set_filter(f_id))
+		filt_hb.add_child(fb)
+		_filter_buttons[f_id] = fb
+
+	var list_scroll := ScrollContainer.new()
+	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side_vb.add_child(list_scroll)
+
+	_sidebar_list = VBoxContainer.new()
+	_sidebar_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sidebar_list.add_theme_constant_override("separation", 4)
+	list_scroll.add_child(_sidebar_list)
+
+	# Legend box
+	var leg_panel := PanelContainer.new()
+	leg_panel.add_theme_stylebox_override("panel", _glass_box(Color(0.05, 0.06, 0.06, 0.85), Color(0.84, 0.75, 0.54, 0.30), 8, 8))
+	side_vb.add_child(leg_panel)
+
+	var leg_lbl := Label.new()
+	leg_lbl.text = "LEGENDA (KST / VKÚ):\n━ Červená / Modrá / Zelená / Žltá trasa\n┄ Oranžová línia  ⛓ Via Ferrata (B/C–D)\n═ Hnedá čiara  ▤ Drevená lávka / Most\n▲ Vrchol   ≈ Pleso/Vodopád   ∩ Jaskyňa\n★ Štart   ⌂ Chata   ◉ Vyhliadka"
+	leg_lbl.add_theme_font_size_override("font_size", 11)
+	leg_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.74))
+	leg_panel.add_child(leg_lbl)
+
+func bake_terrain_map(terrain: TerrainSystem) -> void:
+	var hgrid := PackedFloat32Array()
+	var wgrid := PackedByteArray()
+	hgrid.resize(GRID_N * GRID_N)
+	wgrid.resize(GRID_N * GRID_N)
+
+	for gz in range(GRID_N):
+		var wz := -MAP_HALF + (float(gz) / float(GRID_N - 1)) * MAP_SPAN
+		for gx in range(GRID_N):
+			var wx := -MAP_HALF + (float(gx) / float(GRID_N - 1)) * MAP_SPAN
+			var idx := gz * GRID_N + gx
+			hgrid[idx] = terrain.get_terrain_height(wx, wz)
+			wgrid[idx] = 1 if terrain.is_water_at(wx, wz) else 0
+
+	var cell_m := MAP_SPAN / float(GRID_N - 1)
+	var light_dir := Vector3(-0.62, 0.64, -0.45).normalized()
+	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGBA8)
+
+	var c_meadow := Color(0.56, 0.72, 0.46)
+	var c_forest := Color(0.41, 0.58, 0.36)
+	var c_dwarf := Color(0.66, 0.64, 0.47)
+	var c_rock := Color(0.65, 0.66, 0.68)
+	var c_snow := Color(0.92, 0.94, 0.96)
+	var c_water := Color(0.24, 0.56, 0.72)
+	var c_shore := Color(0.16, 0.38, 0.52)
+	var c_contour := Color(0.36, 0.25, 0.14)
+	var c_contour_idx := Color(0.24, 0.16, 0.08)
+
+	for py in range(TEX_SIZE):
+		var fz := (float(py) / float(TEX_SIZE - 1)) * float(GRID_N - 1)
+		var gz0 := mini(GRID_N - 2, int(fz))
+		var tz := fz - float(gz0)
+		for px in range(TEX_SIZE):
+			var fx := (float(px) / float(TEX_SIZE - 1)) * float(GRID_N - 1)
+			var gx0 := mini(GRID_N - 2, int(fx))
+			var tx := fx - float(gx0)
+
+			var i00 := gz0 * GRID_N + gx0
+			var h00 := hgrid[i00]
+			var h10 := hgrid[i00 + 1]
+			var h01 := hgrid[i00 + GRID_N]
+			var h11 := hgrid[i00 + GRID_N + 1]
+			var h := lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
+
+			var w_near := int(wgrid[i00]) + int(wgrid[i00 + 1]) + int(wgrid[i00 + GRID_N]) + int(wgrid[i00 + GRID_N + 1])
+			var col: Color
+			if w_near >= 3:
+				col = c_water.lerp(c_shore, 0.35 if w_near == 3 else 0.0)
+			elif w_near >= 1:
+				col = c_shore.lerp(c_meadow, 0.35)
+			else:
+				var hx_d := ((h10 - h00) * (1.0 - tz) + (h11 - h01) * tz) / cell_m
+				var hz_d := ((h01 - h00) * (1.0 - tx) + (h11 - h10) * tx) / cell_m
+				var nrm := Vector3(-hx_d, 1.0, -hz_d).normalized()
+				var slope := clampf(sqrt(hx_d * hx_d + hz_d * hz_d), 0.0, 2.5)
+				var shade := clampf(0.56 + nrm.dot(light_dir) * 0.56, 0.42, 1.18)
+
+				if h < 16.0:
+					col = c_meadow.lerp(c_forest, clampf((h - 9.0) / 7.0, 0.0, 1.0))
+				elif h < 34.0:
+					col = c_forest.lerp(c_dwarf, clampf((h - 16.0) / 18.0, 0.0, 1.0))
+				elif h < 58.0:
+					col = c_dwarf.lerp(c_rock, clampf((h - 34.0) / 24.0, 0.0, 1.0))
+				else:
+					col = c_rock.lerp(c_snow, clampf((h - 58.0) / 28.0, 0.0, 1.0))
+				# Expose granite grey on steep slopes
+				if slope > 0.65:
+					col = col.lerp(c_rock * 0.90, clampf((slope - 0.65) * 0.75, 0.0, 0.72))
+				col = Color(col.r * shade, col.g * shade, col.b * shade, 1.0)
+
+				# Topographic contour lines (5m thin, 20m bold index)
+				var m5 := fposmod(h, 5.0)
+				var m20 := fposmod(h, 20.0)
+				var band := clampf(0.18 + slope * 0.25, 0.16, 0.55)
+				if m20 < band * 1.45 or m20 > 20.0 - band * 1.45:
+					col = col.lerp(c_contour_idx, 0.48)
+				elif m5 < band or m5 > 5.0 - band:
+					col = col.lerp(c_contour, 0.24)
+
+				# Subtle grid lines every 200m
+				var wx := -MAP_HALF + (float(px) / float(TEX_SIZE - 1)) * MAP_SPAN
+				var wz := -MAP_HALF + (float(py) / float(TEX_SIZE - 1)) * MAP_SPAN
+				if absf(fposmod(wx + 1000.0, 200.0)) < 2.2 or absf(fposmod(wz + 1000.0, 200.0)) < 2.2:
+					col = col.lerp(Color(0.18, 0.22, 0.20), 0.16)
+
+			img.set_pixel(px, py, col)
+
+	img.generate_mipmaps()
+	base_texture = ImageTexture.create_from_image(img)
+
+func refresh_catalog() -> void:
+	entries.clear()
+	if terrain_ref != null:
+		for lm in terrain_ref.landmarks:
+			var id := String(lm["id"])
+			var p3: Vector3 = lm["pos"]
+			var cat := "sight"
+			var icon := "◆"
+			var col := Color(0.95, 0.80, 0.34)
+			if id in ["lake", "waterfall", "azure_tarn", "hotsprings"]:
+				cat = "water"
+				icon = "≈"
+				col = Color(0.38, 0.84, 0.98)
+			elif id in ["summit", "sunridge", "crag", "highland_pass"]:
+				cat = "peak"
+				icon = "▲"
+				col = Color(0.96, 0.62, 0.38)
+			elif id in ["crystal_grotto", "echo_tunnel", "frostfang_ice"]:
+				cat = "cave"
+				icon = "∩"
+				col = Color(0.72, 0.66, 1.0)
+			elif id == "cedars":
+				cat = "sight"
+				icon = "♣"
+				col = Color(0.50, 0.88, 0.52)
+			entries.append({
+				"id": "lm_" + id,
+				"name": String(lm["name"]),
+				"subtitle": String(lm.get("subtitle", "")),
+				"category": cat,
+				"icon": icon,
+				"color": col,
+				"pos": Vector2(p3.x, p3.z),
+				"elev": int(round(p3.y)),
+				"discovered": bool(lm.get("discovered", false)),
+				"grade": ""
+			})
+
+	if ferrata_ref != null:
+		for fr_var in ferrata_ref.ferratas:
+			var fr: Dictionary = fr_var
+			var samples: Array = fr.get("samples", [])
+			if samples.is_empty():
+				continue
+			var s0: Vector3 = (samples[0] as Dictionary)["pos"]
+			var grade := String(fr.get("grade", "B/C"))
+			entries.append({
+				"id": "fr_" + String(fr["id"]),
+				"name": "%s (%s)" % [String(fr["name"]), grade],
+				"subtitle": "Zaistená cesta • %dm" % int(round(float(fr.get("total_len", 0.0)))),
+				"category": "ferrata",
+				"icon": "⛓",
+				"color": Color(0.98, 0.52, 0.16),
+				"pos": Vector2(s0.x, s0.z),
+				"elev": int(round(s0.y)),
+				"discovered": false,
+				"grade": grade
+			})
+		for bw_var in ferrata_ref.boardwalks:
+			var bw: Dictionary = bw_var
+			var segs: Array = bw.get("segs", [])
+			if segs.is_empty():
+				continue
+			var mid_seg: Dictionary = segs[int(segs.size() >> 1)]
+			var mp: Vector3 = ((mid_seg["a"] as Vector3) + (mid_seg["b"] as Vector3)) * 0.5
+			entries.append({
+				"id": "bw_" + String(bw["id"]),
+				"name": String(bw["name"]),
+				"subtitle": "Drevená lávka • %dm" % int(round(float(bw.get("total_len", 0.0)))),
+				"category": "boardwalk",
+				"icon": "▤",
+				"color": Color(0.84, 0.64, 0.36),
+				"pos": Vector2(mp.x, mp.z),
+				"elev": int(round(mp.y)),
+				"discovered": false,
+				"grade": ""
+			})
+	_rebuild_sidebar()
+
+func _set_filter(f_id: String) -> void:
+	active_filter = f_id
+	for k in _filter_buttons.keys():
+		(_filter_buttons[k] as Button).set_pressed_no_signal(String(k) == f_id)
+	_rebuild_sidebar()
+
+func _rebuild_sidebar() -> void:
+	if _sidebar_list == null:
+		return
+	for ch in _sidebar_list.get_children():
+		ch.queue_free()
+	var p2 := Vector2(player_pos.x, player_pos.z)
+	var filtered: Array[Dictionary] = []
+	for e in entries:
+		if active_filter != "all" and String(e["category"]) != active_filter:
+			continue
+		filtered.append(e)
+	filtered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return p2.distance_to(a["pos"] as Vector2) < p2.distance_to(b["pos"] as Vector2)
+	)
+	for e in filtered:
+		var ep: Vector2 = e["pos"]
+		var dist := int(round(p2.distance_to(ep)))
+		var brg := _bearing_cardinal(p2, ep)
+		var disc_tag := " ✓" if bool(e["discovered"]) else ""
+		var btn := Button.new()
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.text = "%s %s%s\n    %dm %s • %d m n.m." % [String(e["icon"]), String(e["name"]), disc_tag, dist, brg, int(e["elev"])]
+		var is_wp := waypoint_active and waypoint_pos.distance_to(ep) < 3.0
+		_style_map_btn(btn, is_wp)
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.add_theme_color_override("font_color", e["color"] if is_wp else Color(0.92, 0.90, 0.84))
+		var e_pos := ep
+		var e_name := String(e["name"])
+		var e_cat := String(e["category"])
+		btn.pressed.connect(func():
+			set_waypoint(e_pos, e_name, e_cat)
+			view_center = e_pos
+			view_zoom = maxf(view_zoom, 1.8)
+			_clamp_view_center()
+			if _map_canvas != null:
+				_map_canvas.queue_redraw()
+		)
+		_sidebar_list.add_child(btn)
+
+func is_map_open() -> bool:
+	return map_open
+
+func set_map_open(open: bool) -> void:
+	if map_open == open:
+		return
+	map_open = open
+	map_backdrop.visible = open
+	if minimap_panel != null:
+		minimap_panel.visible = minimap_visible and not open
+	if open:
+		_sync_viewport_layout()
+		refresh_catalog()
+		view_center = Vector2(player_pos.x, player_pos.z)
+		_clamp_view_center()
+		if _map_canvas != null:
+			_map_canvas.queue_redraw()
+	else:
+		_dragging = false
+		_drag_moved = false
+		hovered_entry = {}
+		if _tooltip_panel != null:
+			_tooltip_panel.visible = false
+	map_open_changed.emit(open)
+
+func toggle_full_map() -> bool:
+	set_map_open(not map_open)
+	return map_open
+
+func is_minimap_visible() -> bool:
+	return minimap_visible
+
+func set_minimap_visible(vis: bool) -> void:
+	minimap_visible = vis
+	if minimap_panel != null:
+		minimap_panel.visible = vis and not map_open
+	if vis and not map_open and _minimap_canvas != null:
+		_minimap_canvas.queue_redraw()
+
+func toggle_minimap() -> bool:
+	set_minimap_visible(not minimap_visible)
+	return minimap_visible
+
+func set_waypoint(pos: Vector2, label: String, kind: String = "") -> void:
+	waypoint_active = true
+	waypoint_pos = pos
+	waypoint_label = label
+	waypoint_kind = kind
+	if _clear_wp_btn != null:
+		_clear_wp_btn.disabled = false
+	if _wp_status_lbl != null:
+		var d := int(round(Vector2(player_pos.x, player_pos.z).distance_to(pos)))
+		var brg := _bearing_cardinal(Vector2(player_pos.x, player_pos.z), pos)
+		_wp_status_lbl.text = "Cieľ: %s • %dm (%s)" % [label, d, brg]
+		_wp_status_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.40))
+	_rebuild_sidebar()
+	if _map_canvas != null:
+		_map_canvas.queue_redraw()
+	if _minimap_canvas != null:
+		_minimap_canvas.queue_redraw()
+	waypoint_changed.emit(true, label)
+
+func clear_waypoint() -> void:
+	if not waypoint_active:
+		return
+	waypoint_active = false
+	waypoint_label = ""
+	waypoint_kind = ""
+	if _clear_wp_btn != null:
+		_clear_wp_btn.disabled = true
+	if _wp_status_lbl != null:
+		_wp_status_lbl.text = "Klikni na atrakciu alebo na mapu pre navigáciu"
+		_wp_status_lbl.add_theme_color_override("font_color", Color(0.76, 0.82, 0.74))
+	_rebuild_sidebar()
+	if _map_canvas != null:
+		_map_canvas.queue_redraw()
+	if _minimap_canvas != null:
+		_minimap_canvas.queue_redraw()
+	waypoint_changed.emit(false, "")
+
+func get_active_waypoint_info(p_pos: Vector3) -> Dictionary:
+	if not waypoint_active:
+		return {"active": false, "label": "", "distance": 0, "bearing_cardinal": "", "pos": Vector2.ZERO}
+	var p2 := Vector2(p_pos.x, p_pos.z)
+	return {
+		"active": true,
+		"label": waypoint_label,
+		"distance": int(round(p2.distance_to(waypoint_pos))),
+		"bearing_cardinal": _bearing_cardinal(p2, waypoint_pos),
+		"pos": waypoint_pos
+	}
+
+func update_player_state(p_pos: Vector3, p_yaw: float, in_cave: bool = false) -> void:
+	player_pos = p_pos
+	player_yaw = p_yaw
+	if waypoint_active:
+		var d := Vector2(p_pos.x, p_pos.z).distance_to(waypoint_pos)
+		if not map_open and d < 12.0 and (waypoint_kind != "cave" or in_cave):
+			var arrived_lbl := waypoint_label
+			clear_waypoint()
+			waypoint_arrived.emit(arrived_lbl)
+		elif _wp_status_lbl != null:
+			var brg := _bearing_cardinal(Vector2(p_pos.x, p_pos.z), waypoint_pos)
+			_wp_status_lbl.text = "Cieľ: %s • %dm (%s)" % [waypoint_label, int(round(d)), brg]
+	if minimap_visible and not map_open and _minimap_canvas != null:
+		_minimap_canvas.queue_redraw()
+	if map_open and _map_canvas != null:
+		_map_canvas.queue_redraw()
+
+func get_map_summary() -> Dictionary:
+	var lm_c := 0
+	var fr_c := 0
+	var bw_c := 0
+	for e in entries:
+		var cat := String(e["category"])
+		if cat == "ferrata":
+			fr_c += 1
+		elif cat == "boardwalk":
+			bw_c += 1
+		else:
+			lm_c += 1
+	return {
+		"tex_w": base_texture.get_width() if base_texture != null else 0,
+		"tex_h": base_texture.get_height() if base_texture != null else 0,
+		"entry_count": entries.size(),
+		"landmark_count": lm_c,
+		"ferrata_count": fr_c,
+		"boardwalk_count": bw_c,
+		"map_open": map_open,
+		"minimap_visible": minimap_visible,
+		"has_waypoint": waypoint_active
+	}
+
+func _bearing_cardinal(from_p: Vector2, to_p: Vector2) -> String:
+	var d := to_p - from_p
+	if d.length_squared() < 0.01:
+		return "N"
+	# In Godot XZ, -Z is North (N), +X is East (E)
+	var ang := fposmod(atan2(d.x, -d.y), TAU)
+	var dirs := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+	var idx := int(round(ang / (TAU / 8.0))) % 8
+	return dirs[idx]
+
+func _adjust_zoom(factor: float) -> void:
+	view_zoom = clampf(view_zoom * factor, 1.0, 3.8)
+	_clamp_view_center()
+	if _map_canvas != null:
+		_map_canvas.queue_redraw()
+
+func _clamp_view_center() -> void:
+	var half_x := MAP_HALF / view_zoom
+	var half_y := MAP_HALF / view_zoom
+	if _map_canvas != null and _map_canvas.size.x > 1.0 and _map_canvas.size.y > 1.0:
+		var xf := _full_map_xform(_map_canvas.size)
+		var ppm := maxf(0.0001, float(xf["px_per_m"]))
+		half_x = (_map_canvas.size.x * 0.5) / ppm
+		half_y = (_map_canvas.size.y * 0.5) / ppm
+	var lim_x := maxf(0.0, MAP_HALF - half_x)
+	var lim_y := maxf(0.0, MAP_HALF - half_y)
+	view_center.x = clampf(view_center.x, -lim_x, lim_x)
+	view_center.y = clampf(view_center.y, -lim_y, lim_y)
+
+func _full_map_xform(canvas_sz: Vector2) -> Dictionary:
+	var side := minf(canvas_sz.x, canvas_sz.y)
+	var px_per_m := (side / MAP_SPAN) * view_zoom
+	return {"px_per_m": px_per_m, "center_px": canvas_sz * 0.5, "view_center": view_center}
+
+func _w2s(w: Vector2, xf: Dictionary) -> Vector2:
+	return (xf["center_px"] as Vector2) + (w - (xf["view_center"] as Vector2)) * float(xf["px_per_m"])
+
+func _s2w(s: Vector2, xf: Dictionary) -> Vector2:
+	return (xf["view_center"] as Vector2) + (s - (xf["center_px"] as Vector2)) / maxf(0.0001, float(xf["px_per_m"]))
+
+func _on_map_gui_input(event: InputEvent) -> void:
+	var xf := _full_map_xform(_map_canvas.size)
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			_adjust_zoom(1.18)
+			accept_event()
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			_adjust_zoom(0.84)
+			accept_event()
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_dragging = true
+				_drag_moved = false
+				_drag_start_pos = mb.position
+				_drag_start_center = view_center
+			else:
+				if _dragging and not _drag_moved:
+					_handle_map_click(mb.position, xf)
+				_dragging = false
+			accept_event()
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if _dragging:
+			var delta_px := mm.position - _drag_start_pos
+			if delta_px.length() > 5.0:
+				_drag_moved = true
+			view_center = _drag_start_center - delta_px / maxf(0.0001, float(xf["px_per_m"]))
+			_clamp_view_center()
+			_map_canvas.queue_redraw()
+			accept_event()
+		else:
+			_update_hover(mm.position, xf)
+
+func _handle_map_click(click_px: Vector2, xf: Dictionary) -> void:
+	var hit := _find_entry_at_px(click_px, xf, 20.0)
+	if not hit.is_empty():
+		set_waypoint(hit["pos"] as Vector2, String(hit["name"]), String(hit["category"]))
+	else:
+		var wp := _s2w(click_px, xf)
+		wp.x = clampf(wp.x, -MAP_HALF, MAP_HALF)
+		wp.y = clampf(wp.y, -MAP_HALF, MAP_HALF)
+		var elev := int(round(terrain_ref.get_terrain_height(wp.x, wp.y))) if terrain_ref != null else 0
+		set_waypoint(wp, "Bod na mape (%d m)" % elev, "pin")
+
+func _find_entry_at_px(px: Vector2, xf: Dictionary, radius: float) -> Dictionary:
+	var best_d := radius
+	var best := {}
+	for e in entries:
+		if active_filter != "all" and String(e["category"]) != active_filter:
+			continue
+		var sp := _w2s(e["pos"] as Vector2, xf)
+		var d := sp.distance_to(px)
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+func _update_hover(px: Vector2, xf: Dictionary) -> void:
+	hovered_entry = _find_entry_at_px(px, xf, 22.0)
+	if hovered_entry.is_empty():
+		_tooltip_panel.visible = false
+		return
+	var ep: Vector2 = hovered_entry["pos"]
+	var dist := int(round(Vector2(player_pos.x, player_pos.z).distance_to(ep)))
+	var brg := _bearing_cardinal(Vector2(player_pos.x, player_pos.z), ep)
+	_tooltip_lbl.text = "%s %s\n%s\n%dm %s • %d m n.m. (klikni pre navigáciu)" % [
+		String(hovered_entry["icon"]),
+		String(hovered_entry["name"]),
+		String(hovered_entry["subtitle"]),
+		dist, brg, int(hovered_entry["elev"])
+	]
+	_tooltip_panel.visible = true
+	var t_sz := _tooltip_panel.get_combined_minimum_size()
+	var tw := maxf(180.0, t_sz.x)
+	var th := maxf(58.0, t_sz.y)
+	var tpos := px + Vector2(14, -10)
+	tpos.x = clampf(tpos.x, 8.0, maxf(8.0, _map_canvas.size.x - tw - 8.0))
+	tpos.y = clampf(tpos.y, 8.0, maxf(8.0, _map_canvas.size.y - th - 8.0))
+	_tooltip_panel.position = tpos
+
+func _draw_dashed_line(ctrl: Control, a: Vector2, b: Vector2, col: Color, width: float, dash: float = 8.0, gap: float = 6.0) -> void:
+	var seg := b - a
+	var length := seg.length()
+	if length < 1.0:
+		return
+	var dir := seg / length
+	var pos := 0.0
+	while pos < length:
+		var end_p := minf(length, pos + dash)
+		ctrl.draw_line(a + dir * pos, a + dir * end_p, col, width, true)
+		pos += dash + gap
+
+func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void:
+	var clip_rect := Rect2(Vector2(-30, -30), ctrl.size + Vector2(60, 60))
+
+	# 1. Cave underground tunnel paths
+	for cave_var in TerrainMath.CAVE_DEFS:
+		var cave: Dictionary = cave_var
+		var pts: Array = cave["points"]
+		var c_col: Color = cave["accent_color"]
+		for i in range(pts.size() - 1):
+			var p0: Vector3 = (pts[i] as Dictionary)["pos"]
+			var p1: Vector3 = (pts[i + 1] as Dictionary)["pos"]
+			var s0 := _w2s(Vector2(p0.x, p0.z), xf)
+			var s1 := _w2s(Vector2(p1.x, p1.z), xf)
+			if clip_rect.has_point(s0) or clip_rect.has_point(s1):
+				_draw_dashed_line(ctrl, s0, s1, Color(c_col.r, c_col.g, c_col.b, 0.72), 2.2 if detailed else 1.5, 5.0, 4.0)
+
+	# 2. KST Hiking Trails (casing + color line)
+	if trails_ref != null:
+		var nm := {}
+		for n in trails_ref.nodes:
+			nm[n["id"]] = n
+		for e in trails_ref.edges:
+			if not nm.has(e["a"]) or not nm.has(e["b"]):
+				continue
+			var a: Dictionary = nm[e["a"]]
+			var b: Dictionary = nm[e["b"]]
+			var s0 := _w2s(Vector2(float(a["x"]), float(a["z"])), xf)
+			var s1 := _w2s(Vector2(float(b["x"]), float(b["z"])), xf)
+			if not clip_rect.has_point(s0) and not clip_rect.has_point(s1):
+				continue
+			var rcol_name := String(e.get("route_color", ""))
+			var col: Color = KST_MAP_COLORS.get(rcol_name, Color(0.78, 0.56, 0.34))
+			ctrl.draw_line(s0, s1, Color(0.08, 0.08, 0.08, 0.72), 4.2 if detailed else 3.0, true)
+			ctrl.draw_line(s0, s1, col, 2.3 if detailed else 1.7, true)
+
+	# 3. Wooden Boardwalks & Gorge Footbridges
+	if ferrata_ref != null:
+		for bw_var in ferrata_ref.boardwalks:
+			var bw: Dictionary = bw_var
+			var segs: Array = bw.get("segs", [])
+			for seg_var in segs:
+				var seg: Dictionary = seg_var
+				var a: Vector3 = seg["a"]
+				var b: Vector3 = seg["b"]
+				var s0 := _w2s(Vector2(a.x, a.z), xf)
+				var s1 := _w2s(Vector2(b.x, b.z), xf)
+				if clip_rect.has_point(s0) or clip_rect.has_point(s1):
+					ctrl.draw_line(s0, s1, Color(0.24, 0.14, 0.06, 0.90), 5.0 if detailed else 3.5, true)
+					ctrl.draw_line(s0, s1, Color(0.88, 0.68, 0.38, 0.95), 2.8 if detailed else 2.0, true)
+
+		# 4. Via Ferratas (bold orange-red dashed ladder line + cross ticks)
+		for fr_var in ferrata_ref.ferratas:
+			var fr: Dictionary = fr_var
+			var samples: Array = fr.get("samples", [])
+			var step_i := maxi(1, int(samples.size() >> 4))
+			for i in range(0, samples.size() - 1, step_i):
+				var p0: Vector3 = (samples[i] as Dictionary)["pos"]
+				var p1: Vector3 = (samples[mini(samples.size() - 1, i + step_i)] as Dictionary)["pos"]
+				var s0 := _w2s(Vector2(p0.x, p0.z), xf)
+				var s1 := _w2s(Vector2(p1.x, p1.z), xf)
+				if clip_rect.has_point(s0) or clip_rect.has_point(s1):
+					ctrl.draw_line(s0, s1, Color(0.12, 0.06, 0.02, 0.90), 5.4 if detailed else 4.0, true)
+					_draw_dashed_line(ctrl, s0, s1, Color(1.0, 0.48, 0.12, 1.0), 3.0 if detailed else 2.2, 6.0, 3.0)
+			if detailed and not samples.is_empty():
+				var smid: Vector3 = (samples[int(samples.size() >> 1)] as Dictionary)["pos"]
+				var mp := _w2s(Vector2(smid.x, smid.z), xf)
+				var grade := String(fr.get("grade", ""))
+				if clip_rect.has_point(mp):
+					ctrl.draw_rect(Rect2(mp + Vector2(6, -10), Vector2(30, 14)), Color(0.16, 0.08, 0.02, 0.88))
+					ctrl.draw_string(ThemeDB.fallback_font, mp + Vector2(9, 1), grade, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.72, 0.28))
+
+	# 5. Buildings (trailhead, huts, viewpoints, bridges)
+	if buildings_ref != null:
+		for inst_var in buildings_ref.get_placed():
+			var b: Dictionary = inst_var
+			var bt := String(b.get("type", ""))
+			if bt == "bridge" and b.has("end_a") and b.has("end_b"):
+				var ea: Array = b["end_a"]
+				var eb: Array = b["end_b"]
+				var sa := _w2s(Vector2(float(ea[0]), float(ea[1])), xf)
+				var sb := _w2s(Vector2(float(eb[0]), float(eb[1])), xf)
+				if clip_rect.has_point(sa) or clip_rect.has_point(sb):
+					ctrl.draw_line(sa, sb, Color(0.20, 0.11, 0.05, 0.92), 5.0 if detailed else 3.4, true)
+					ctrl.draw_line(sa, sb, Color(0.84, 0.62, 0.34, 0.96), 2.6 if detailed else 1.8, true)
+				continue
+			var sp := _w2s(Vector2(float(b["x"]), float(b["z"])), xf)
+			if not clip_rect.has_point(sp):
+				continue
+			if bt == "hut":
+				ctrl.draw_rect(Rect2(sp - Vector2(4, 4), Vector2(8, 8)), Color(0.95, 0.85, 0.65))
+				ctrl.draw_rect(Rect2(sp - Vector2(3, 3), Vector2(6, 6)), Color(0.55, 0.26, 0.14))
+			elif bt == "trailhead":
+				ctrl.draw_circle(sp, 5.5, Color(0.98, 0.86, 0.34))
+				ctrl.draw_circle(sp, 3.0, Color(0.22, 0.16, 0.08))
+			elif bt == "viewpoint":
+				ctrl.draw_circle(sp, 4.0, Color(0.96, 0.96, 0.92))
+				ctrl.draw_circle(sp, 2.2, Color(0.24, 0.60, 0.88))
+
+	# 6. Active Navigation Waypoint Line
+	var p_sp := _w2s(Vector2(player_pos.x, player_pos.z), xf)
+	if waypoint_active:
+		var wp_sp := _w2s(waypoint_pos, xf)
+		_draw_dashed_line(ctrl, p_sp, wp_sp, Color(1.0, 0.86, 0.28, 0.88), 2.4 if detailed else 1.8, 7.0, 5.0)
+		var pulse := 1.0 + 0.25 * sin(_pulse_t)
+		ctrl.draw_arc(wp_sp, (10.0 if detailed else 7.0) * pulse, 0.0, TAU, 24, Color(1.0, 0.84, 0.22, 0.95), 2.2, true)
+		ctrl.draw_circle(wp_sp, 4.0, Color(1.0, 0.88, 0.30))
+
+	# 7. Landmark & Attraction Markers (with screen-space label decluttering)
+	var font := ThemeDB.fallback_font
+	var placed_rects: Array[Rect2] = []
+	var ordered: Array[Dictionary] = []
+	for e in entries:
+		ordered.append(e)
+	if detailed:
+		ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var pa := 0 if String(a["category"]) == "ferrata" else (1 if String(a["category"]) in ["peak", "water", "cave"] else 2)
+			var pb := 0 if String(b["category"]) == "ferrata" else (1 if String(b["category"]) in ["peak", "water", "cave"] else 2)
+			return pa < pb
+		)
+	for e in ordered:
+		var cat := String(e["category"])
+		if detailed and active_filter != "all" and cat != active_filter:
+			continue
+		if not detailed and cat == "boardwalk":
+			continue
+		var sp := _w2s(e["pos"] as Vector2, xf)
+		if not clip_rect.has_point(sp):
+			continue
+		var r := 6.5 if detailed else 4.2
+		var mcol: Color = e["color"]
+		var ring_col := Color(0.99, 0.84, 0.28) if bool(e["discovered"]) else Color(0.98, 0.98, 0.96)
+		ctrl.draw_circle(sp, r + 1.5, Color(0.06, 0.07, 0.06, 0.85))
+		ctrl.draw_circle(sp, r, mcol)
+		ctrl.draw_arc(sp, r + 0.5, 0.0, TAU, 16, ring_col, 1.4, true)
+		if detailed and (view_zoom >= 1.35 or cat in ["peak", "water", "cave", "ferrata"]):
+			var lbl := String(e["name"])
+			if view_zoom < 1.55 and lbl.length() > 22:
+				lbl = lbl.substr(0, 20) + "…"
+			var tsz := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var lrect := Rect2(sp.x + 9.0, sp.y - 9.0, tsz.x + 8.0, 16.0)
+			var overlaps := false
+			for pr in placed_rects:
+				if lrect.intersects(pr):
+					overlaps = true
+					break
+			if not overlaps:
+				placed_rects.append(lrect)
+				ctrl.draw_rect(lrect, Color(0.05, 0.07, 0.06, 0.78))
+				ctrl.draw_string(font, sp + Vector2(13, 3), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.99, 0.96, 0.88))
+
+	# 8. Player Marker (View Cone + Arrow)
+	var fwd := Vector2(-sin(player_yaw), -cos(player_yaw))
+	var right := Vector2(-fwd.y, fwd.x)
+	var cone_len := 22.0 if detailed else 18.0
+	var cone_pts := PackedVector2Array([
+		p_sp,
+		p_sp + (fwd * cone_len - right * cone_len * 0.48),
+		p_sp + (fwd * cone_len + right * cone_len * 0.48)
+	])
+	ctrl.draw_colored_polygon(cone_pts, Color(0.98, 0.92, 0.52, 0.24))
+	var arr_pts := PackedVector2Array([
+		p_sp + fwd * (9.5 if detailed else 7.5),
+		p_sp - fwd * 5.5 + right * 5.5,
+		p_sp - fwd * 2.5,
+		p_sp - fwd * 5.5 - right * 5.5
+	])
+	ctrl.draw_colored_polygon(arr_pts, Color(1.0, 0.26, 0.20))
+	ctrl.draw_polyline(PackedVector2Array([arr_pts[0], arr_pts[1], arr_pts[2], arr_pts[3], arr_pts[0]]), Color(1.0, 1.0, 1.0), 1.4, true)
+
+func _draw_full_map() -> void:
+	if _map_canvas == null or base_texture == null:
+		return
+	var sz := _map_canvas.size
+	var xf := _full_map_xform(sz)
+	var tl := _w2s(Vector2(-MAP_HALF, -MAP_HALF), xf)
+	var br := _w2s(Vector2(MAP_HALF, MAP_HALF), xf)
+	_map_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.12, 0.16, 0.13))
+	_map_canvas.draw_texture_rect(base_texture, Rect2(tl, br - tl), false)
+	_draw_world_overlays(_map_canvas, xf, true)
+
+	# Compass Rose (top-right)
+	var font := ThemeDB.fallback_font
+	var cp := Vector2(sz.x - 32, 34)
+	_map_canvas.draw_circle(cp, 20, Color(0.06, 0.08, 0.07, 0.78))
+	_map_canvas.draw_arc(cp, 20, 0.0, TAU, 24, Color(0.88, 0.78, 0.52, 0.8), 1.5, true)
+	_map_canvas.draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -14), cp + Vector2(5, 2), cp + Vector2(-5, 2)]), Color(0.92, 0.24, 0.20))
+	_map_canvas.draw_string(font, cp + Vector2(-4, -2), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.96, 0.84))
+
+	# Scale Bar (bottom-left)
+	var bar_m := 100.0 if view_zoom >= 1.8 else 200.0
+	var bar_px := bar_m * float(xf["px_per_m"])
+	var bp := Vector2(16, sz.y - 22)
+	_map_canvas.draw_rect(Rect2(bp - Vector2(6, 18), Vector2(bar_px + 12, 26)), Color(0.05, 0.07, 0.06, 0.78))
+	_map_canvas.draw_line(bp, bp + Vector2(bar_px, 0), Color(0.96, 0.92, 0.80), 2.5)
+	_map_canvas.draw_line(bp + Vector2(0, -5), bp + Vector2(0, 3), Color(0.96, 0.92, 0.80), 2.0)
+	_map_canvas.draw_line(bp + Vector2(bar_px, -5), bp + Vector2(bar_px, 3), Color(0.96, 0.92, 0.80), 2.0)
+	_map_canvas.draw_string(font, bp + Vector2(4, -6), "%d m" % int(bar_m), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.96, 0.92, 0.80))
+
+func _draw_minimap() -> void:
+	if _minimap_canvas == null or base_texture == null:
+		return
+	var sz := _minimap_canvas.size
+	var px_per_m := sz.x / (MINIMAP_HALF_M * 2.0)
+	var xf := {"px_per_m": px_per_m, "center_px": sz * 0.5, "view_center": Vector2(player_pos.x, player_pos.z)}
+	var tl := _w2s(Vector2(-MAP_HALF, -MAP_HALF), xf)
+	var br := _w2s(Vector2(MAP_HALF, MAP_HALF), xf)
+	_minimap_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.10, 0.14, 0.11))
+	_minimap_canvas.draw_texture_rect(base_texture, Rect2(tl, br - tl), false)
+	_draw_world_overlays(_minimap_canvas, xf, false)
+
+	# Edge-clamped waypoint chevron if outside minimap bounds
+	if waypoint_active:
+		var wp_sp := _w2s(waypoint_pos, xf)
+		var pad := 14.0
+		var inner := Rect2(Vector2(pad, pad), sz - Vector2(pad * 2.0, pad * 2.0))
+		if not inner.has_point(wp_sp):
+			var d := (wp_sp - sz * 0.5).normalized()
+			var max_r := sz.x * 0.5 - pad
+			var t := minf(max_r / maxf(0.001, absf(d.x)), max_r / maxf(0.001, absf(d.y)))
+			var ep := sz * 0.5 + d * t
+			_minimap_canvas.draw_circle(ep, 6.0, Color(0.08, 0.06, 0.02, 0.85))
+			_minimap_canvas.draw_circle(ep, 4.2, Color(1.0, 0.84, 0.22))
+
+	# North label
+	_minimap_canvas.draw_circle(Vector2(sz.x * 0.5, 11), 8, Color(0.05, 0.06, 0.06, 0.78))
+	_minimap_canvas.draw_string(ThemeDB.fallback_font, Vector2(sz.x * 0.5 - 3.5, 15), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.98, 0.88, 0.52))

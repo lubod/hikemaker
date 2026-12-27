@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HikeMaker 3D — Wilderness Park or Vegas Monster</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="HikeMaker 3D World"></canvas>
+      <div id="hud-root"></div>
+    </div>
+
+    <dialog id="guide-dialog" closedby="any" aria-labelledby="guide-title">
+      <div class="dialog-card">
+        <header class="dialog-header">
+          <h1 id="guide-title">HikeMaker 3D — Field Guide</h1>
+          <form method="dialog">
+            <button type="submit" value="close" class="dialog-close" autofocus aria-label="Close field guide">✕</button>
+          </form>
+        </header>
+        <div class="dialog-body">
+          <p class="dialog-lead">
+            Start in completely untouched alpine wilderness. Scout landmarks in <strong>First-Person</strong>, then switch seamlessly to <strong>3D Architect</strong> to craft either a pristine UNESCO-worthy natural park or a shameless neon Las Vegas tourist monster.
+          </p>
+          <div class="guide-grid">
+            <section class="guide-block">
+              <h2>First-Person Explorer</h2>
+              <ul>
+                <li><strong>WASD</strong> Move • <strong>Shift</strong> Sprint • <strong>Space</strong> Jump</li>
+                <li><strong>Click scene</strong> for mouse-look (or <strong>Right-Drag / Q / E / Arrows</strong>)</li>
+                <li><strong>B</strong> Toggle <em>Blaze Trail</em> while hiking</li>
+                <li><strong>Tab</strong> Smoothly fly into 3D Architect Builder</li>
+              </ul>
+            </section>
+            <section class="guide-block">
+              <h2>3D Architect Builder</h2>
+              <ul>
+                <li><strong>Right-Drag / Middle-Drag</strong> Orbit • <strong>Scroll</strong> Zoom • <strong>WASD</strong> Pan</li>
+                <li><strong>Left-Click / Drag</strong> Carve trails or place structures</li>
+                <li><strong>R</strong> Rotate building • <strong>X</strong> Demolish • <strong>Esc</strong> Explore cursor</li>
+                <li>Toggle <strong>Wildlife Paths</strong> to protect deer, bears, ibex &amp; eagles</li>
+              </ul>
+            </section>
+            <section class="guide-block guide-eco">
+              <h2>Natural Park Path</h2>
+              <p>
+                Paint dirt singletrack trails (graded Green/Blue/Red/Black by slope). Add <strong>Timber Bridges</strong> over wildlife corridors to protect animal integrity, bolt <strong>Climbing Crags</strong>, and build <strong>Viewpoints</strong> &amp; <strong>Alpine Huts</strong> for hikers, climbers, and night-running ultra-athletes.
+              </p>
+            </section>
+            <section class="guide-block guide-vegas">
+              <h2>Las Vegas Monster Path</h2>
+              <p>
+                Pour asphalt highways, drop towering <strong>Neon Peak Casinos</strong> with sky searchlights, <strong>Cliffside Billboards</strong>, <strong>Helipad Garages</strong>, <strong>Summit Gondolas</strong>, and LED-lit <strong>Waterfall Skywalks</strong>. Cash explodes—while stars dim and bears raid the strip!
+              </p>
+            </section>
+          </div>
+        </div>
+        <footer class="dialog-footer">
+          <form method="dialog">
+            <button type="submit" value="close" class="btn-primary">Back to the Valley</button>
+          </form>
+        </footer>
+      </div>
+    </dialog>
+
+    <dialog id="reset-dialog" aria-labelledby="reset-title">
+      <div class="dialog-card dialog-card-sm">
+        <header class="dialog-header">
+          <h1 id="reset-title">Restore Untouched Wilderness?</h1>
+        </header>
+        <div class="dialog-body">
+          <p>
+            This clears all trails, roads, and buildings and returns the valley to Day 0 untouched nature with a fresh $1,200 seed grant.
+          </p>
+        </div>
+        <footer class="dialog-footer dialog-footer-split">
+          <form method="dialog" class="dialog-actions">
+            <button type="submit" value="cancel" class="btn-secondary" autofocus>Cancel</button>
+            <button type="submit" value="confirm" class="btn-danger">Reset Valley</button>
+          </form>
+        </footer>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

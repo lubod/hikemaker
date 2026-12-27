@@ -1,0 +1,242 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "HikeMaker-OptimizePhotoreal"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "tree_small_02"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "tree_small_02",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        },
+        {
+          "attributes": {
+            "POSITION": 4,
+            "NORMAL": 5,
+            "TEXCOORD_0": 6
+          },
+          "indices": 7,
+          "material": 1
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "tree_small_02_bark",
+      "pbrMetallicRoughness": {
+        "metallicFactor": 0.0,
+        "roughnessFactor": 1.0,
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 1
+        }
+      },
+      "normalTexture": {
+        "index": 2
+      },
+      "occlusionTexture": {
+        "index": 1
+      }
+    },
+    {
+      "name": "tree_small_02_bough_foliage",
+      "pbrMetallicRoughness": {
+        "metallicFactor": 0.0,
+        "roughnessFactor": 1.0,
+        "baseColorTexture": {
+          "index": 3
+        }
+      },
+      "normalTexture": {
+        "index": 4
+      },
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.36,
+      "doubleSided": true
+    }
+  ],
+  "textures": [
+    {
+      "source": 0
+    },
+    {
+      "source": 1
+    },
+    {
+      "source": 2
+    },
+    {
+      "source": 3
+    },
+    {
+      "source": 4
+    }
+  ],
+  "images": [
+    {
+      "uri": "textures/tree_small_02_diff_1k.jpg"
+    },
+    {
+      "uri": "textures/tree_small_02_arm_1k.jpg"
+    },
+    {
+      "uri": "textures/tree_small_02_nor_gl_1k.jpg"
+    },
+    {
+      "uri": "textures/broadleaf_bough_albedo.png"
+    },
+    {
+      "uri": "textures/broadleaf_bough_normal.png"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "tree_small_02.bin",
+      "byteLength": 255352
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 57732,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 57732,
+      "byteLength": 57732,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 115464,
+      "byteLength": 38488,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 153952,
+      "byteLength": 21600,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 175552,
+      "byteLength": 27360,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 202912,
+      "byteLength": 27360,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 230272,
+      "byteLength": 18240,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 248512,
+      "byteLength": 6840,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 4811,
+      "type": "VEC3",
+      "min": [
+        -1.095065951347351,
+        -0.01747100055217743,
+        -1.2634704113006592
+      ],
+      "max": [
+        1.4185539484024048,
+        4.3925089836120605,
+        2.7930147647857666
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 4811,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 4811,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5123,
+      "count": 10800,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 2280,
+      "type": "VEC3",
+      "min": [
+        -1.4334580898284912,
+        1.1313523054122925,
+        -1.6363329887390137
+      ],
+      "max": [
+        2.0228018760681152,
+        4.959151744842529,
+        3.1557440757751465
+      ]
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 2280,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 2280,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5123,
+      "count": 3420,
+      "type": "SCALAR"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+# Godot generated cache & local artifacts
+hikemaker-godot/.godot/
+hikemaker-godot/assets/terrain/cache_v1/
+
+# Web prototype dependencies & build outputs
+node_modules/
+dist/
+
+# OS & temporary files
+.DS_Store
+*.tmp
+__pycache__/
+*.pyc

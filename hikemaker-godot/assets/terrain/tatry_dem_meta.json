@@ -1,0 +1,24 @@
+{
+  "region_name": "Vysoke Tatry - Gerlachovsky stit & Velicka dolina",
+  "source": "AWS Open Data Terrarium / Mapzen Elevation Tiles (EU-DEM / Copernicus)",
+  "lat": 49.164,
+  "lon": 20.134,
+  "zoom": 13,
+  "real_min_m": 896.05,
+  "real_max_m": 2608.23,
+  "crop_min_m": 1160.11,
+  "crop_max_m": 2608.23,
+  "game_max_relief_m": 278.48,
+  "grid_size": 2048,
+  "tile_urls": [
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4553/2806.png",
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4554/2806.png",
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4555/2806.png",
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4553/2807.png",
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4554/2807.png",
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4555/2807.png",
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4553/2808.png",
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4554/2808.png",
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4555/2808.png"
+  ]
+}
