@@ -397,6 +397,7 @@ func _build_edge_prop(edge: Dictionary, a: Dictionary, b: Dictionary) -> void:
 				post_piv.add_child(band)
 			holder.add_child(post_piv)
 
+		_apply_prop_cull(holder, 95.0, false)
 		edge_props[edge["id"]] = holder
 		add_child(holder)
 		return
@@ -551,9 +552,22 @@ func add_signpost(x: float, z: float, yaw: float, arrows: Array) -> void:
 
 		root.add_child(arm)
 
+	_apply_prop_cull(root, 140.0, false)
+	post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(root)
 	custom_props.append(root)
 	signpost_count += 1
+
+func _apply_prop_cull(node: Node, vis_end: float, allow_shadow: bool) -> void:
+	if node is GeometryInstance3D:
+		var gi := node as GeometryInstance3D
+		gi.visibility_range_end = vis_end
+		gi.visibility_range_end_margin = 8.0
+		gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if not allow_shadow:
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for ch in node.get_children():
+		_apply_prop_cull(ch, vis_end, allow_shadow)
 
 func add_split_rail_fence(p1: Vector2, p2: Vector2) -> void:
 	var dist := p1.distance_to(p2)
@@ -597,6 +611,7 @@ func add_split_rail_fence(p1: Vector2, p2: Vector2) -> void:
 				rail.transform = Transform3D(Basis.looking_at(seg_dir, Vector3.UP), mid + Vector3(0.0, ry, 0.0))
 				holder.add_child(rail)
 
+	_apply_prop_cull(holder, 135.0, false)
 	add_child(holder)
 	custom_props.append(holder)
 
@@ -633,6 +648,7 @@ func add_alpine_cairn(x: float, z: float) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		holder.add_child(mi)
 		cur_y += sz.y * 0.88
+	_apply_prop_cull(holder, 110.0, false)
 	add_child(holder)
 	custom_props.append(holder)
 

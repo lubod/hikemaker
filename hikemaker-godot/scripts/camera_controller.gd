@@ -2089,17 +2089,20 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 	_update_run_fov(dt, is_running)
 	return moved
 
+func _key_held(k: Key) -> bool:
+	return Input.is_key_pressed(k) or Input.is_physical_key_pressed(k)
+
 func _update_first_person(dt: float, snow_cover: float = 0.0, wetness: float = 0.0) -> float:
-	if Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT):
+	if _key_held(KEY_Q) or (loco_state != "climb" and _key_held(KEY_LEFT)):
 		yaw += dt * 1.9
-	if Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_RIGHT):
+	if _key_held(KEY_E) or (loco_state != "climb" and _key_held(KEY_RIGHT)):
 		yaw -= dt * 1.9
-	if Input.is_key_pressed(KEY_UP):
+	if _key_held(KEY_PAGEUP):
 		if view_mode == "drone":
 			drone_pitch = clampf(drone_pitch - dt * 0.85, 0.06, 1.15)
 		else:
 			pitch = clampf(pitch + dt * 1.2, -1.28, 1.28)
-	if Input.is_key_pressed(KEY_DOWN):
+	if _key_held(KEY_PAGEDOWN):
 		if view_mode == "drone":
 			drone_pitch = clampf(drone_pitch + dt * 0.85, 0.06, 1.15)
 		else:
@@ -2110,24 +2113,28 @@ func _update_first_person(dt: float, snow_cover: float = 0.0, wetness: float = 0
 	var move := Vector3.ZERO
 	var climb_up := 0.0
 	var climb_side := 0.0
-	if Input.is_key_pressed(KEY_W):
+	if _key_held(KEY_W) or _key_held(KEY_UP):
 		move += fwd
 		climb_up += 1.0
-	if Input.is_key_pressed(KEY_S):
+	if _key_held(KEY_S) or _key_held(KEY_DOWN):
 		move -= fwd
 		climb_up -= 1.0
-	if Input.is_key_pressed(KEY_D):
+	if _key_held(KEY_D):
 		move += right
 		climb_side += 1.0
-	if Input.is_key_pressed(KEY_A):
+	elif loco_state == "climb" and _key_held(KEY_RIGHT):
+		climb_side += 1.0
+	if _key_held(KEY_A):
 		move -= right
 		climb_side -= 1.0
+	elif loco_state == "climb" and _key_held(KEY_LEFT):
+		climb_side -= 1.0
 
-	var sprinting := Input.is_key_pressed(KEY_SHIFT) or run_toggle
-	var jump_held := Input.is_key_pressed(KEY_SPACE)
+	var sprinting := _key_held(KEY_SHIFT) or run_toggle
+	var jump_held := _key_held(KEY_SPACE)
 	var jump_just_pressed := jump_held and not _prev_jump_held
 	_prev_jump_held = jump_held
-	var diving := Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)
+	var diving := _key_held(KEY_C) or _key_held(KEY_CTRL)
 	var moved := simulate_walk_step(move, dt, sprinting, jump_just_pressed, snow_cover, diving, wetness, climb_up, climb_side, jump_held)
 
 	_last_move_vec = move
@@ -2200,17 +2207,17 @@ func _update_architect(dt: float) -> void:
 	var fwd := Vector3(-sin(orbit_yaw), 0.0, -cos(orbit_yaw))
 	var right := Vector3(cos(orbit_yaw), 0.0, -sin(orbit_yaw))
 	var pan := Vector3.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if _key_held(KEY_W) or _key_held(KEY_UP):
 		pan += fwd
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if _key_held(KEY_S) or _key_held(KEY_DOWN):
 		pan -= fwd
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if _key_held(KEY_D) or _key_held(KEY_RIGHT):
 		pan += right
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if _key_held(KEY_A) or _key_held(KEY_LEFT):
 		pan -= right
-	if Input.is_key_pressed(KEY_Q):
+	if _key_held(KEY_Q):
 		orbit_yaw += dt * 1.5
-	if Input.is_key_pressed(KEY_E):
+	if _key_held(KEY_E):
 		orbit_yaw -= dt * 1.5
 
 	if pan.length_squared() > 0.0:

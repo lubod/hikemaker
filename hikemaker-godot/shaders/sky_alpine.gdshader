@@ -32,7 +32,19 @@ float fbm(vec2 p) {
 	float v = 0.0;
 	float a = 0.5;
 	mat2 rot = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8));
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < 4; i++) {
+		v += a * noise2(p);
+		p = rot * p * 2.04 + vec2(13.1, 7.7);
+		a *= 0.5;
+	}
+	return v;
+}
+
+float fbm3(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	mat2 rot = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8));
+	for (int i = 0; i < 3; i++) {
 		v += a * noise2(p);
 		p = rot * p * 2.04 + vec2(13.1, 7.7);
 		a *= 0.5;
@@ -77,7 +89,7 @@ void sky() {
 	col += sun_col * 3.5 * smoothstep(0.9993, 0.9998, sun_amt) * sun_vis;
 
 	// True 3D spherical-shell raymarched volumetric alpine cumulus + high cirrus
-	if (h > 0.015) {
+	if (h > 0.015 && cloud_cover >= 0.02) {
 		float Re = 6371.0;
 		float cb = 1.40;
 		float ct = 2.55;
@@ -114,17 +126,19 @@ void sky() {
 			float hf = clamp((length(pk) - Re - cb) / (ct - cb), 0.0, 1.0);
 			float vert_p = smoothstep(0.0, 0.22, hf) * (1.0 - smoothstep(0.42, 1.0, hf));
 			float sh = fbm(pk.xz * 0.16 + wind_km);
-			float det = AT_CUBEMAP_PASS ? 0.5 : fbm(pk.xz * 0.46 - wind_km * 0.55 + vec2(hf * 1.4, -hf * 0.9));
+			float det = AT_CUBEMAP_PASS ? 0.5 : fbm3(pk.xz * 0.46 - wind_km * 0.55 + vec2(hf * 1.4, -hf * 0.9));
 			float base_d = smoothstep(thresh, thresh + 0.24, sh * 0.76 + det * 0.24) * vert_p;
 			float dens = max(0.0, base_d - (1.0 - det) * 0.16) * (1.25 + cloud_cover * 0.65);
 			if (dens > 0.004) {
 				float l_od = 0.0;
-				for (int li = 1; li <= light_steps; li++) {
-					vec3 lk = pk + sdir * (float(li) * 0.38);
-					float lhf = clamp((length(lk) - Re - cb) / (ct - cb), 0.0, 1.0);
-					float lvp = smoothstep(0.0, 0.22, lhf) * (1.0 - smoothstep(0.42, 1.0, lhf));
-					float lsh = fbm(lk.xz * 0.16 + wind_km);
-					l_od += smoothstep(thresh, thresh + 0.24, lsh * 0.80 + 0.12) * lvp * (light_steps == 1 ? 0.68 : 0.44);
+				if (dens > 0.015) {
+					for (int li = 1; li <= light_steps; li++) {
+						vec3 lk = pk + sdir * (float(li) * 0.38);
+						float lhf = clamp((length(lk) - Re - cb) / (ct - cb), 0.0, 1.0);
+						float lvp = smoothstep(0.0, 0.22, lhf) * (1.0 - smoothstep(0.42, 1.0, lhf));
+						float lsh = fbm3(lk.xz * 0.16 + wind_km);
+						l_od += smoothstep(thresh, thresh + 0.24, lsh * 0.80 + 0.12) * lvp * (light_steps == 1 ? 0.68 : 0.44);
+					}
 				}
 				float direct_l = exp(-l_od * 2.15) * (1.0 - exp(-dens * dt_m * 2.6) * 0.45);
 				vec3 s_col = mix(c_amb_shd, c_amb_lit, clamp(direct_l * phase * (0.45 + 0.55 * sun_vis), 0.0, 1.0));

@@ -79,6 +79,7 @@ func _ready() -> void:
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -352,11 +353,14 @@ func set_quality_preset(preset: String, vp: Viewport = null) -> String:
 		cam_attr.dof_blur_far_distance = 520.0
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sun.directional_shadow_max_distance = 260.0
+		sun.directional_shadow_blend_splits = true
+		RenderingServer.directional_shadow_atlas_set_size(4096, true)
 		if "shadow_contact_shadows_allow" in sun:
 			sun.set("shadow_contact_shadows_allow", true)
 		if sky_mat != null:
 			sky_mat.set_shader_parameter("cloud_steps", 12)
 		if vp != null:
+			vp.mesh_lod_threshold = 0.75
 			if use_mfx:
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
 				vp.scaling_3d_scale = 1.0
@@ -370,25 +374,28 @@ func set_quality_preset(preset: String, vp: Viewport = null) -> String:
 		env.ssil_enabled = false
 		env.ssao_enabled = true
 		env.ssr_enabled = true
-		env.ssr_max_steps = 20
+		env.ssr_max_steps = 16
 		env.volumetric_fog_enabled = true
-		env.volumetric_fog_length = 180.0
-		env.volumetric_fog_detail_spread = 2.2
+		env.volumetric_fog_length = 160.0
+		env.volumetric_fog_detail_spread = 2.4
 		cam_attr.dof_blur_far_enabled = false
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = 160.0
+		sun.directional_shadow_max_distance = 150.0
+		sun.directional_shadow_blend_splits = false
+		RenderingServer.directional_shadow_atlas_set_size(2048, true)
 		if "shadow_contact_shadows_allow" in sun:
 			sun.set("shadow_contact_shadows_allow", true)
 		if sky_mat != null:
-			sky_mat.set_shader_parameter("cloud_steps", 6)
+			sky_mat.set_shader_parameter("cloud_steps", 5)
 		if vp != null:
+			vp.mesh_lod_threshold = 2.2
 			if use_mfx:
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
 				vp.scaling_3d_scale = 0.72
 				vp.use_taa = false
 			else:
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
-				vp.scaling_3d_scale = 0.78
+				vp.scaling_3d_scale = 0.85
 				vp.use_taa = false
 	elif norm == "low":
 		env.sdfgi_enabled = false
@@ -399,11 +406,14 @@ func set_quality_preset(preset: String, vp: Viewport = null) -> String:
 		cam_attr.dof_blur_far_enabled = false
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = 120.0
+		sun.directional_shadow_blend_splits = false
+		RenderingServer.directional_shadow_atlas_set_size(1024, true)
 		if "shadow_contact_shadows_allow" in sun:
 			sun.set("shadow_contact_shadows_allow", false)
 		if sky_mat != null:
 			sky_mat.set_shader_parameter("cloud_steps", 4)
 		if vp != null:
+			vp.mesh_lod_threshold = 3.5
 			if use_mfx:
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_SPATIAL
 				vp.scaling_3d_scale = 0.67
@@ -428,11 +438,14 @@ func set_quality_preset(preset: String, vp: Viewport = null) -> String:
 		cam_attr.dof_blur_far_distance = 520.0
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sun.directional_shadow_max_distance = 220.0
+		sun.directional_shadow_blend_splits = true
+		RenderingServer.directional_shadow_atlas_set_size(4096, true)
 		if "shadow_contact_shadows_allow" in sun:
 			sun.set("shadow_contact_shadows_allow", true)
 		if sky_mat != null:
 			sky_mat.set_shader_parameter("cloud_steps", 10)
 		if vp != null:
+			vp.mesh_lod_threshold = 1.0
 			if use_mfx:
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
 				vp.scaling_3d_scale = 0.80

@@ -46,6 +46,11 @@ var verify_dir := ""
 var verify_routes_path := ""
 var verify_frame := 0
 var _cli_quality := ""
+var _cli_fps_cap: int = 0
+var _cli_perf_log: bool = false
+var _cli_perf_exit: int = 0
+var _perf_log_count: int = 0
+var _perf_log_accum: float = 0.0
 var _verify_run_start := Vector2(36.0, 92.0)
 var _verify_run_end := Vector2(18.0, 68.0)
 
@@ -173,14 +178,23 @@ func _ready() -> void:
 
 func _parse_cli_args() -> void:
 	var args := OS.get_cmdline_user_args()
-	for i in range(args.size() - 1):
-		if args[i] == "--verify-shots":
-			verify_dir = args[i + 1]
-			DirAccess.make_dir_recursive_absolute(verify_dir)
-		elif args[i] == "--verify-routes":
-			verify_routes_path = args[i + 1]
-		elif args[i] == "--quality":
-			_cli_quality = String(args[i + 1]).to_lower()
+	for i in range(args.size()):
+		if args[i] == "--perf-log":
+			_cli_perf_log = true
+		elif i + 1 < args.size():
+			if args[i] == "--verify-shots":
+				verify_dir = args[i + 1]
+				DirAccess.make_dir_recursive_absolute(verify_dir)
+			elif args[i] == "--verify-routes":
+				verify_routes_path = args[i + 1]
+			elif args[i] == "--quality":
+				_cli_quality = String(args[i + 1]).to_lower()
+			elif args[i] == "--fps-cap":
+				_cli_fps_cap = clampi(int(args[i + 1]), 0, 240)
+				if _cli_fps_cap > 0:
+					Engine.max_fps = _cli_fps_cap
+			elif args[i] == "--perf-exit":
+				_cli_perf_exit = clampi(int(args[i + 1]), 1, 100)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if hud.guide_dialog.visible or hud.reset_dialog.visible:
@@ -438,7 +452,8 @@ func _apply_quality(preset: String, notify: bool = true) -> void:
 		"low": [0.55, 0.62]
 	}
 	var pair: Array = scale_map.get(applied, [1.0, 1.0])
-	nature.apply_quality_scale(float(pair[0]), float(pair[1]))
+	terrain.apply_quality_preset(applied)
+	nature.apply_quality_scale(float(pair[0]), float(pair[1]), applied)
 	hud.update_quality(atmosphere.get_quality_label(), 0)
 	if notify:
 		var qdesc := {
@@ -1125,6 +1140,30 @@ func _process(dt: float) -> void:
 			String(r_info.get("color", ""))
 		)
 		hud.update_quality(atmosphere.get_quality_label(), int(Engine.get_frames_per_second()))
+
+	if _cli_perf_log:
+		_perf_log_accum += step_dt
+		if _perf_log_accum >= 3.0:
+			_perf_log_accum = 0.0
+			var win_sz := DisplayServer.window_get_size()
+			var vp_sz := Vector2i(win_sz.x, win_sz.y)
+			if vp_sz.x <= 0 or vp_sz.y <= 0:
+				var vr := get_viewport().get_visible_rect().size
+				vp_sz = Vector2i(int(vr.x), int(vr.y))
+			print("PERF fps=%d draw_calls=%d prims=%d vram_mb=%.0f res=%dx%d scale=%.2f quality=%s" % [
+				int(Engine.get_frames_per_second()),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+				float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576.0,
+				vp_sz.x,
+				vp_sz.y,
+				get_viewport().scaling_3d_scale,
+				atmosphere.quality_preset
+			])
+			_perf_log_count += 1
+			if _cli_perf_exit > 0 and _perf_log_count >= _cli_perf_exit:
+				get_tree().quit(0)
+				return
 
 	if verify_dir != "":
 		_step_verify()

@@ -1431,25 +1431,25 @@ func setup(terrain: TerrainSystem, animal_polys: Array, caves: CaveSystem = null
 			var sp: Dictionary = sp_var
 			var bkts: Array = sp["buckets"]
 			_spawn_paired_chunk(c, bkts[c], sp["trunk"], sp["t_mat"], sp["fol"], sp["f_mat"], sp.get("lod0"), 92.0)
-		_spawn_single_chunk(c, b_snags_a[c], snag_spire_mesh, snag_bark_mat, false, true, true)
-		_spawn_single_chunk(c, b_snags_b[c], snag_forked_mesh, snag_bark_mat, false, true, true)
-		_spawn_single_chunk(c, b_shrubs_a[c], shrub_low_mesh, ash_foliage_mat, true, true, true, 145.0, "", pr_shrub_lod0, 52.0)
-		_spawn_single_chunk(c, b_shrubs_b[c], shrub_wide_mesh, ash_foliage_mat, true, true, true, 145.0, "", pr_shrub_lod0, 52.0)
+		_spawn_single_chunk(c, b_snags_a[c], snag_spire_mesh, snag_bark_mat, false, true, true, 420.0, "", null, 160.0, "rock_lod1")
+		_spawn_single_chunk(c, b_snags_b[c], snag_forked_mesh, snag_bark_mat, false, true, true, 420.0, "", null, 160.0, "rock_lod1")
+		_spawn_single_chunk(c, b_shrubs_a[c], shrub_low_mesh, ash_foliage_mat, true, false, true, 145.0, "", pr_shrub_lod0, 52.0)
+		_spawn_single_chunk(c, b_shrubs_b[c], shrub_wide_mesh, ash_foliage_mat, true, false, true, 145.0, "", pr_shrub_lod0, 52.0)
 		_spawn_single_chunk(c, b_ferns[c], fern_mesh, fern_mat, true, false, true, 120.0, "", pr_fern_lod0, 45.0)
 		_spawn_single_chunk(c, b_reeds[c], reed_mesh, reed_mat, true, false, true, 122.0)
 		_spawn_single_chunk(c, b_grass[c], grass_mesh, grass_mat, true, false, true, 114.0)
 		_spawn_single_chunk(c, b_wildflowers[c], wildflower_mesh, wildflower_mat, true, false, true, 108.0)
 		_spawn_single_chunk(c, b_scree[c], scree_mesh, mossy_rock_mat, true, false, true, 115.0)
-		_spawn_single_chunk(c, b_boulders[c], boulder_mesh, mossy_rock_mat, true, true, true, 0.0, "boulder", pr_boulder_lod0, 115.0)
-		_spawn_single_chunk(c, b_clusters[c], cluster_mesh, mossy_rock_mat, true, true, true, 0.0, "cluster", pr_cluster_lod0, 115.0)
-		_spawn_single_chunk(c, b_cliff_walls[c], cliff_wall_mesh, mossy_rock_mat, true, true, true, 0.0, "cliff_wall", pr_cliff_lod0, 135.0)
-		_spawn_single_chunk(c, b_slabs[c], slab_mesh, mossy_rock_mat, true, true, true, 0.0, "slab", pr_slab_lod0, 115.0)
-		_spawn_single_chunk(c, b_spires[c], spire_mesh, mossy_rock_mat, true, true, true, 0.0, "spire")
-		_spawn_single_chunk(c, b_logs[c], log_mesh, mossy_rock_mat, true, true, true, 0.0, "", pr_log_lod0, 120.0)
+		_spawn_single_chunk(c, b_boulders[c], boulder_mesh, mossy_rock_mat, true, true, true, 420.0, "boulder", pr_boulder_lod0, 115.0, "rock_lod1")
+		_spawn_single_chunk(c, b_clusters[c], cluster_mesh, mossy_rock_mat, true, true, true, 680.0, "cluster", pr_cluster_lod0, 115.0, "landmark_lod1")
+		_spawn_single_chunk(c, b_cliff_walls[c], cliff_wall_mesh, mossy_rock_mat, true, true, true, 680.0, "cliff_wall", pr_cliff_lod0, 135.0, "landmark_lod1")
+		_spawn_single_chunk(c, b_slabs[c], slab_mesh, mossy_rock_mat, true, true, true, 680.0, "slab", pr_slab_lod0, 115.0, "landmark_lod1")
+		_spawn_single_chunk(c, b_spires[c], spire_mesh, mossy_rock_mat, true, true, true, 680.0, "spire", null, 160.0, "landmark_lod1")
+		_spawn_single_chunk(c, b_logs[c], log_mesh, mossy_rock_mat, true, true, true, 420.0, "", pr_log_lod0, 120.0, "rock_lod1")
 		if pr_stump_lod0 != null:
-			_spawn_single_chunk(c, b_stumps[c], pr_stump_lod0, null, true, true, true, 110.0)
+			_spawn_single_chunk(c, b_stumps[c], pr_stump_lod0, null, true, false, true, 110.0)
 		if pr_root_cluster != null:
-			_spawn_single_chunk(c, b_micro_roots[c], pr_root_cluster, null, true, true, true, 48.0)
+			_spawn_single_chunk(c, b_micro_roots[c], pr_root_cluster, null, true, false, true, 48.0)
 		if pr_dry_branches != null:
 			_spawn_single_chunk(c, b_micro_branches[c], pr_dry_branches, null, true, false, true, 48.0)
 		if pr_moss_clump != null:
@@ -1459,7 +1459,7 @@ func setup(terrain: TerrainSystem, animal_polys: Array, caves: CaveSystem = null
 		_spawn_single_chunk(c, b_micro_cones[c], pine_cone_mesh, pine_cone_mat, true, false, true, 48.0)
 		_spawn_single_chunk(c, b_kelp[c], kelp_mesh, aquatic_flora_mat, true, false, false, 105.0)
 		_spawn_single_chunk(c, b_riverweed[c], riverweed_mesh, aquatic_flora_mat, true, false, false, 95.0)
-		_spawn_single_chunk(c, b_lily_pads[c], lily_pad_mesh, lily_mat, true, true, false, 115.0)
+		_spawn_single_chunk(c, b_lily_pads[c], lily_pad_mesh, lily_mat, true, false, false, 115.0)
 		_spawn_single_chunk(c, b_lily_flowers[c], lily_flower_mesh, lily_mat, true, false, false, 95.0)
 		_spawn_single_chunk(c, b_sub_stones[c], sub_stone_mesh, mossy_rock_mat, true, false, false, 115.0)
 
@@ -1550,21 +1550,31 @@ func _spawn_paired_chunk(c: int, items: Array, mesh_a: Mesh, mat_a: Material, me
 		mmi_lod0.material_override = null
 		mmi_lod0.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		mmi_lod0.visibility_range_end = lod_dist
-		mmi_lod0.visibility_range_end_margin = 16.0
+		mmi_lod0.visibility_range_end_margin = 4.0
+		mmi_lod0.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		add_child(mmi_lod0)
-		_lod_managed_nodes.append({"node": mmi_lod0, "base_begin": 0.0, "base_end": lod_dist, "base_margin": 16.0, "role": "lod0"})
+		_lod_managed_nodes.append({"node": mmi_lod0, "base_begin": 0.0, "base_end": lod_dist, "base_margin": 4.0, "role": "lod0", "base_shadow": true})
 
-	for pair in [[mm_a, mat_a], [mm_b, mat_b]]:
+	var paired_roles := [
+		{"mm": mm_a, "mat": mat_a, "role": "tree_trunk_lod1", "end": 260.0, "end_margin": 16.0},
+		{"mm": mm_b, "mat": mat_b, "role": "tree_canopy_lod1", "end": 700.0, "end_margin": 24.0}
+	]
+	for pair_var in paired_roles:
+		var pair: Dictionary = pair_var
 		var mmi := MultiMeshInstance3D.new()
 		mmi.position = c_center
-		mmi.multimesh = pair[0]
-		mmi.material_override = pair[1]
+		mmi.multimesh = pair["mm"]
+		mmi.material_override = pair["mat"]
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var b_start := lod_dist if mm_lod0 != null else 0.0
+		var b_mar := 4.0 if mm_lod0 != null else 0.0
 		if mm_lod0 != null:
-			var b_start := maxf(20.0, lod_dist - 16.0)
 			mmi.visibility_range_begin = b_start
-			mmi.visibility_range_begin_margin = 16.0
-			_lod_managed_nodes.append({"node": mmi, "base_begin": b_start, "base_end": 0.0, "base_margin": 16.0, "role": "lod1"})
+			mmi.visibility_range_begin_margin = b_mar
+		mmi.visibility_range_end = float(pair["end"])
+		mmi.visibility_range_end_margin = float(pair["end_margin"])
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		_lod_managed_nodes.append({"node": mmi, "base_begin": b_start, "base_end": float(pair["end"]), "base_margin": b_mar, "role": String(pair["role"]), "base_shadow": true})
 		add_child(mmi)
 
 func _spawn_single_chunk(
@@ -1578,7 +1588,8 @@ func _spawn_single_chunk(
 	vis_end: float = 0.0,
 	rock_mesh_key: String = "",
 	lod0_mesh: Mesh = null,
-	lod_dist: float = 160.0
+	lod_dist: float = 160.0,
+	role_override: String = ""
 ) -> void:
 	if items.is_empty():
 		return
@@ -1647,10 +1658,10 @@ func _spawn_single_chunk(
 		mmi0.material_override = null
 		mmi0.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi0.visibility_range_end = lod_dist
-		mmi0.visibility_range_end_margin = 8.0
+		mmi0.visibility_range_end_margin = 4.0
 		mmi0.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		add_child(mmi0)
-		_lod_managed_nodes.append({"node": mmi0, "base_begin": 0.0, "base_end": lod_dist, "base_margin": 8.0, "role": "lod0"})
+		_lod_managed_nodes.append({"node": mmi0, "base_begin": 0.0, "base_end": lod_dist, "base_margin": 4.0, "role": "lod0", "base_shadow": cast_shadow})
 
 	if mm != null:
 		var mmi := MultiMeshInstance3D.new()
@@ -1659,15 +1670,19 @@ func _spawn_single_chunk(
 		mmi.material_override = mat
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var b_start := 0.0
+		var b_mar := 0.0
 		if use_lod_pair:
-			b_start = maxf(20.0, lod_dist - 2.0)
+			b_start = lod_dist
+			b_mar = 4.0
 			mmi.visibility_range_begin = b_start
-			mmi.visibility_range_begin_margin = 8.0
+			mmi.visibility_range_begin_margin = b_mar
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		if vis_end > 0.0:
 			mmi.visibility_range_end = vis_end
-		if use_lod_pair or vis_end > 0.0:
-			_lod_managed_nodes.append({"node": mmi, "base_begin": b_start, "base_end": vis_end, "base_margin": 8.0 if use_lod_pair else 0.0, "role": "lod1" if use_lod_pair else "detail"})
+			mmi.visibility_range_end_margin = 12.0 if vis_end >= 200.0 else 4.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		var r_name := role_override if role_override != "" else ("lod1" if use_lod_pair else "detail")
+		_lod_managed_nodes.append({"node": mmi, "base_begin": b_start, "base_end": vis_end, "base_margin": b_mar, "role": r_name, "base_shadow": cast_shadow})
 		add_child(mmi)
 
 func _decimate_mesh_faces(src_mesh: ArrayMesh, grid_res: int = 10) -> PackedVector3Array:
@@ -1845,6 +1860,8 @@ func _load_photoreal_mesh(
 	var moss_tex := _load_tex("forest_albedo.png")
 
 	var out_mesh := ArrayMesh.new()
+	var im := ImporterMesh.new()
+	var total_tris := 0
 	var s_out_idx := 0
 	for ent_var in collected:
 		var ent: Dictionary = ent_var
@@ -1946,16 +1963,25 @@ func _load_photoreal_mesh(
 					sh_mat.set_shader_parameter("u_water_y", TerrainMath.WATER_Y)
 					_photoreal_prop_mats.append(sh_mat)
 
+			var s_mat: Material = sh_mat if sh_mat != null else src_mat
 			out_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-			if sh_mat != null:
-				out_mesh.surface_set_material(s_out_idx, sh_mat)
-			elif src_mat != null:
-				out_mesh.surface_set_material(s_out_idx, src_mat)
+			if s_mat != null:
+				out_mesh.surface_set_material(s_out_idx, s_mat)
+			im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, s_mat)
+			if arr[Mesh.ARRAY_INDEX] is PackedInt32Array and (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
+				total_tris += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+			else:
+				total_tris += out_v.size() / 3
 			s_out_idx += 1
 
 	root_inst.free()
 	if s_out_idx == 0:
 		return null
+	if total_tris > 800:
+		im.generate_lods(deg_to_rad(25.0), deg_to_rad(60.0), [])
+		var lod_mesh := im.get_mesh()
+		if lod_mesh != null and lod_mesh.get_surface_count() == s_out_idx:
+			out_mesh = lod_mesh
 	photoreal_loaded_count += 1
 	return out_mesh
 
@@ -2697,7 +2723,42 @@ func _is_clear_zone(x: float, z: float) -> bool:
 		return true
 	return false
 
-func apply_quality_scale(lod_scale: float, grass_fade_scale: float) -> void:
+func apply_quality_scale(lod_scale: float, grass_fade_scale: float, preset: String = "high") -> void:
+	var lod0_s := lod_scale
+	var lod1_s := lod_scale
+	var detail_s := grass_fade_scale
+	var hide_lod0 := false
+	var shadow_trunks := false
+	var shadow_small_rocks := true
+	if preset == "ultra":
+		lod0_s = 1.20
+		lod1_s = 1.20
+		detail_s = 1.15
+		hide_lod0 = false
+		shadow_trunks = true
+		shadow_small_rocks = true
+	elif preset == "laptop":
+		lod0_s = 0.34
+		lod1_s = 0.44
+		detail_s = 0.60
+		hide_lod0 = false
+		shadow_trunks = false
+		shadow_small_rocks = false
+	elif preset == "low":
+		lod0_s = 0.0
+		lod1_s = 0.38
+		detail_s = 0.48
+		hide_lod0 = true
+		shadow_trunks = false
+		shadow_small_rocks = false
+	else:
+		lod0_s = 1.0
+		lod1_s = 1.0
+		detail_s = 1.0
+		hide_lod0 = false
+		shadow_trunks = false
+		shadow_small_rocks = true
+
 	for rec_var in _lod_managed_nodes:
 		var rec: Dictionary = rec_var
 		var mmi := rec["node"] as MultiMeshInstance3D
@@ -2706,22 +2767,39 @@ func apply_quality_scale(lod_scale: float, grass_fade_scale: float) -> void:
 		var b_beg := float(rec["base_begin"])
 		var b_end := float(rec["base_end"])
 		var b_mar := float(rec.get("base_margin", 0.0))
-		var s := lod_scale if String(rec["role"]) in ["lod0", "lod1"] else grass_fade_scale
-		if b_beg > 0.0:
-			mmi.visibility_range_begin = maxf(14.0, b_beg * s)
-			mmi.visibility_range_begin_margin = maxf(2.0, b_mar * s)
-		if b_end > 0.0:
-			mmi.visibility_range_end = maxf(16.0, b_end * s)
-			mmi.visibility_range_end_margin = maxf(2.0, b_mar * s)
+		var role := String(rec["role"])
+		var base_sh := bool(rec.get("base_shadow", false))
+		if role == "lod0":
+			if hide_lod0:
+				mmi.visible = false
+			else:
+				mmi.visible = true
+				mmi.visibility_range_end = maxf(14.0, b_end * lod0_s)
+				mmi.visibility_range_end_margin = maxf(2.0, b_mar * minf(1.0, lod0_s))
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if base_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif role in ["tree_trunk_lod1", "tree_canopy_lod1", "rock_lod1", "landmark_lod1", "lod1"]:
+			if hide_lod0 or b_beg <= 0.0:
+				mmi.visibility_range_begin = 0.0
+				mmi.visibility_range_begin_margin = 0.0
+			else:
+				mmi.visibility_range_begin = maxf(14.0, b_beg * lod0_s)
+				mmi.visibility_range_begin_margin = maxf(2.0, b_mar * minf(1.0, lod0_s))
+			mmi.visibility_range_end = maxf(40.0, b_end * lod1_s) if b_end > 0.0 else 0.0
+			var allow_sh := base_sh and not (role == "tree_trunk_lod1" and not shadow_trunks) and not (role == "rock_lod1" and not shadow_small_rocks)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if allow_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			if b_end > 0.0:
+				mmi.visibility_range_end = maxf(16.0, b_end * detail_s)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if base_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if grass_mat != null:
-		grass_mat.set_shader_parameter("fade_start", 60.0 * grass_fade_scale)
-		grass_mat.set_shader_parameter("fade_end", 98.0 * grass_fade_scale)
+		grass_mat.set_shader_parameter("fade_start", 60.0 * detail_s)
+		grass_mat.set_shader_parameter("fade_end", 98.0 * detail_s)
 	if wildflower_mat != null:
-		wildflower_mat.set_shader_parameter("fade_start", 58.0 * grass_fade_scale)
-		wildflower_mat.set_shader_parameter("fade_end", 92.0 * grass_fade_scale)
+		wildflower_mat.set_shader_parameter("fade_start", 58.0 * detail_s)
+		wildflower_mat.set_shader_parameter("fade_end", 92.0 * detail_s)
 	if reed_mat != null:
-		reed_mat.set_shader_parameter("fade_start", 65.0 * grass_fade_scale)
-		reed_mat.set_shader_parameter("fade_end", 105.0 * grass_fade_scale)
+		reed_mat.set_shader_parameter("fade_start", 65.0 * detail_s)
+		reed_mat.set_shader_parameter("fade_end", 105.0 * detail_s)
 
 func _build_corridor_grid(polys: Array) -> void:
 	var n := CORRIDOR_GRID_N * CORRIDOR_GRID_N

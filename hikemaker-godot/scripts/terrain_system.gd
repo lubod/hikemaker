@@ -421,7 +421,7 @@ func _build_terrain3d() -> void:
 	terrain3d_node.set("vertex_spacing", 1.0)
 	terrain3d_node.set("mesh_lods", 7)
 	terrain3d_node.set("mesh_size", 48)
-	terrain3d_node.set("cull_margin", 220.0)
+	terrain3d_node.set("cull_margin", 90.0)
 	terrain3d_node.set("cast_shadows", RenderingServer.SHADOW_CASTING_SETTING_ON)
 	terrain3d_node.set("gi_mode", GeometryInstance3D.GI_MODE_STATIC)
 	terrain3d_node.set("collision_mode", 0) # Built once in finalize_startup_collision() after wildlife trails carve
@@ -1038,6 +1038,19 @@ func update_swimmer_water(_elapsed: float, pos: Vector3, vel_xz: Vector2, active
 	water_material.set_shader_parameter("u_swimmer_vel", vel_xz)
 	water_material.set_shader_parameter("u_swimmer_active", 1.0 if active else 0.0)
 	water_material.set_shader_parameter("u_kick_pulse", kick_pulse)
+
+func apply_quality_preset(preset: String) -> void:
+	if terrain3d_node == null:
+		return
+	if preset == "low":
+		terrain3d_node.set("mesh_size", 24)
+		terrain3d_node.set("cull_margin", 45.0)
+	elif preset == "laptop":
+		terrain3d_node.set("mesh_size", 32)
+		terrain3d_node.set("cull_margin", 60.0)
+	else:
+		terrain3d_node.set("mesh_size", 48)
+		terrain3d_node.set("cull_margin", 90.0)
 
 func trigger_water_ripple(elapsed: float, pos_xz: Vector2, intensity: float = 1.0) -> void:
 	_ripple_ring[_ripple_idx] = Vector4(pos_xz.x, pos_xz.y, elapsed, clampf(intensity, 0.2, 1.5))
