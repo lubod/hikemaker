@@ -281,7 +281,7 @@ func _build_mist_volumes() -> void:
 		mist_volumes.append(fv)
 
 func configure_for_map(map_mode: String, waterfall_pos: Vector3 = Vector3.ZERO, tarn_pos: Vector3 = Vector3.ZERO) -> void:
-	real_tatry_mode = (map_mode == "velicka")
+	real_tatry_mode = (map_mode != "wilderness")
 	if not real_tatry_mode:
 		return
 	if cam_attr != null:

@@ -58,7 +58,7 @@ var _verify_run_start := Vector2(36.0, 92.0)
 var _verify_run_end := Vector2(18.0, 68.0)
 
 func _active_hiker_save_path() -> String:
-	return "user://hikemaker_velicka_progress.json" if _cli_map == "velicka" else HIKER_SAVE_PATH
+	return ("user://hikemaker_%s_progress.json" % _cli_map) if _cli_map != "wilderness" else HIKER_SAVE_PATH
 
 func _ready() -> void:
 	get_viewport().physics_object_picking = false
@@ -94,7 +94,7 @@ func _ready() -> void:
 	add_child(audio)
 	add_child(hud)
 
-	if _cli_map == "velicka":
+	if _cli_map != "wilderness":
 		var wf_p := Vector3(0.0, 810.0, -1100.0)
 		var wfs: Array = terrain.real_map_data.get("waterfalls", [])
 		if not wfs.is_empty():
@@ -105,7 +105,7 @@ func _ready() -> void:
 			var t0: Dictionary = terrain.real_tarns[0]
 			var tc: Vector2 = t0["center"]
 			tarn_p = Vector3(tc.x, float(t0["water_y"]), tc.y)
-		atmosphere.configure_for_map("velicka", wf_p, tarn_p)
+		atmosphere.configure_for_map(_cli_map, wf_p, tarn_p)
 		terrain.finalize_startup_collision()
 		nature.setup(terrain, [], null)
 		trails.setup(terrain, nature, buildings)
@@ -187,8 +187,8 @@ func _ready() -> void:
 		_apply_quality("high", false)
 	else:
 		_apply_quality("high", false)
-	if _cli_map == "velicka":
-		_build_velicka_world()
+	if _cli_map != "wilderness":
+		_build_real_tatry_world()
 		if verify_velicka_dir == "":
 			_load_hiker_progress()
 	elif verify_dir == "" and verify_routes_path == "":
@@ -201,15 +201,16 @@ func _ready() -> void:
 		_build_prebuilt_hiking_world(false)
 
 	hud.set_hiker_only_mode(HIKER_ONLY_MODE)
-	if _cli_map == "velicka":
-		hud.set_world_title("Vysoké Tatry — Velická dolina (1:1)", "Velická dolina — Sprievodca")
+	if _cli_map != "wilderness":
+		hud.set_world_title(terrain.dem_source_name, "%s — Sprievodca" % terrain.dem_source_name)
 	hud.update_mode("first-person")
 	hud.update_tool(active_tool)
-	hud.setup_map(terrain, trails, ferrata, buildings, caves if _cli_map != "velicka" else null)
+	hud.setup_map(terrain, trails, ferrata, buildings, caves if _cli_map == "wilderness" else null)
 	_recompute_park()
-	if _cli_map == "velicka":
-		var sp_id := _cli_spawn if _cli_spawn != "" else "sliezsky_dom"
-		_spawn_at_velicka_landmark(sp_id)
+	if _cli_map != "wilderness":
+		var def_sp := String(terrain.real_map_data.get("meta", {}).get("default_spawn", ""))
+		var sp_id := _cli_spawn if _cli_spawn != "" else def_sp
+		_spawn_at_real_landmark(sp_id)
 		cam_ctrl.set_view_mode("drone", true)
 		cam_ctrl.drone_dist = 6.2
 		cam_ctrl.drone_pitch = 0.20
@@ -232,12 +233,12 @@ func _parse_cli_args() -> void:
 				DirAccess.make_dir_recursive_absolute(verify_dir)
 			elif args[i] == "--verify-routes":
 				verify_routes_path = args[i + 1]
-			elif args[i] == "--verify-velicka":
+			elif args[i] == "--verify-velicka" or args[i] == "--verify-real":
 				verify_velicka_dir = args[i + 1]
 				DirAccess.make_dir_recursive_absolute(verify_velicka_dir)
 			elif args[i] == "--map":
 				var m := String(args[i + 1]).to_lower()
-				if m in ["velicka", "wilderness"]:
+				if m in ["velicka", "teryho", "krivan", "wilderness"]:
 					_cli_map = m
 			elif args[i] == "--spawn":
 				_cli_spawn = String(args[i + 1]).to_lower()
@@ -548,13 +549,14 @@ func _load_hiker_progress() -> void:
 	for lm in terrain.landmarks:
 		lm["discovered"] = disc_set.has(lm["id"])
 
-func _build_velicka_world() -> void:
+func _build_real_tatry_world() -> void:
 	var data := terrain.real_map_data
 	terrain.begin_batch_edit()
 	nature.begin_batch_edit()
 
-	# Real OSM KST hiking routes & asphalt road to Sliezsky dom
-	for tr_var in data.get("trails", []):
+	# Real OSM KST hiking routes & asphalt roads
+	var raw_trails: Array = data.get("trails", [])
+	for tr_var in raw_trails:
 		var tr: Dictionary = tr_var
 		var pts: Array = tr.get("points", [])
 		if pts.size() < 2:
@@ -569,7 +571,11 @@ func _build_velicka_world() -> void:
 			var b: Array = pts[i + 1]
 			trails.add_path_segment(float(a[0]), float(a[1]), float(b[0]), float(b[1]), surf, 1000000, rcol, rname, 65.0)
 
-	# Real buildings: Sliezsky dom & Tatranská Polianka trailhead
+	# 3D sculpted terrain-hugging trail ribbons + authentic Slovak KST markers (posts, painted boulders, alpine poles)
+	trails.build_real_trail_ribbons(raw_trails)
+	trails.build_real_kst_markers(raw_trails)
+
+	# Real buildings: Sliezsky dom, Slovak alpine chatas, & trailhead arches
 	for bld_var in data.get("buildings", []):
 		var bld: Dictionary = bld_var
 		var bt := String(bld.get("type", ""))
@@ -578,10 +584,12 @@ func _build_velicka_world() -> void:
 		var byaw := float(bld.get("yaw", 0.0))
 		if bt == "sliezsky_dom":
 			buildings.place_sliezsky_dom(bx, bz, byaw)
+		elif bt == "chata":
+			buildings.place_alpine_chata(bx, bz, byaw, String(bld.get("name", "Chata")), int(bld.get("elev", 1800)), String(bld.get("style", "chata")))
 		elif bt == "trailhead":
 			buildings.place_building("trailhead", bx, bz, byaw)
 
-	# Real Poľský hrebeň iron chains (via ferrata) + summit cross on Východná Vysoká
+	# Real iron chains (via ferrata)
 	for fr_var in data.get("ferratas", []):
 		var fr: Dictionary = fr_var
 		var pts2: Array = []
@@ -590,45 +598,49 @@ func _build_velicka_world() -> void:
 			pts2.append(Vector2(float(p[0]), float(p[1])))
 		if pts2.size() >= 2:
 			ferrata.add_ferrata_route({
-				"id": String(fr.get("id", "polsky_hreben_chains")),
-				"name": String(fr.get("name", "Poľský hrebeň — reťaze")),
+				"id": String(fr.get("id", "tatry_chains")),
+				"name": String(fr.get("name", "Reťaze")),
 				"grade": String(fr.get("grade", "B")),
 				"style": String(fr.get("style", "chains")),
 				"summit_cross": bool(fr.get("summit_cross", false)),
 				"points": pts2
 			})
 
-	# Real OSM guideposts as KST signposts
-	for gp_var in data.get("guideposts", []):
-		var gp: Dictionary = gp_var
-		var gx := float(gp.get("x", 0.0))
-		var gz := float(gp.get("z", 0.0))
-		var gname := String(gp.get("name", "Rázcestník"))
-		if gname.length() > 14:
-			gname = gname.substr(0, 12) + "…"
-		var gh := int(round(terrain.get_terrain_height(gx, gz) + terrain.elevation_offset_m))
-		trails.add_signpost(gx, gz, 0.35, [
-			{"text": "%s %dm" % [gname, gh], "color": "green", "target": Vector2(gx, gz - 120.0)}
-		])
+	# Curated Slovak KST directional signposts with yellow location header plaques
+	for sp_var in data.get("signposts", []):
+		var sp: Dictionary = sp_var
+		var dry_sp := _find_dry_pos(float(sp.get("x", 0.0)), float(sp.get("z", 0.0)))
+		var sx := dry_sp.x
+		var sz := dry_sp.y
+		var arrows_out: Array = []
+		for ar_var in sp.get("arrows", []):
+			var ar: Dictionary = ar_var
+			var ta: Array = ar.get("target", [sx, sz - 100.0])
+			arrows_out.append({
+				"text": String(ar.get("text", "")),
+				"color": String(ar.get("color", "green")),
+				"target": Vector2(float(ta[0]), float(ta[1]))
+			})
+		trails.add_signpost(sx, sz, float(sp.get("yaw", 0.25)), arrows_out, String(sp.get("title", "")))
 
 	nature.end_batch_edit()
 	terrain.end_batch_edit()
-	print("VELICKA_WORLD trails=%d nodes=%d edges=%d ferratas=%d tarns=%d landmarks=%d" % [
-		data.get("trails", []).size(), trails.nodes.size(), trails.edges.size(),
-		ferrata.ferratas.size(), terrain.real_tarns.size(), terrain.landmarks.size()
+	print("REAL_WORLD map=%s trails=%d nodes=%d edges=%d ferratas=%d tarns=%d signposts=%d landmarks=%d" % [
+		_cli_map, raw_trails.size(), trails.nodes.size(), trails.edges.size(),
+		ferrata.ferratas.size(), terrain.real_tarns.size(), trails.signpost_count, terrain.landmarks.size()
 	])
 
-func _spawn_at_velicka_landmark(lm_id: String) -> void:
+func _spawn_at_real_landmark(lm_id: String) -> void:
 	for lm in terrain.landmarks:
 		if String(lm["id"]) == lm_id:
 			var p: Vector3 = lm["pos"]
 			var lk: Vector2 = lm.get("look_at", Vector2(p.x, p.z - 120.0))
 			var sx := p.x
 			var sz := p.z
-			# Keep player cleanly outside Sliezsky dom hotel walls
-			if lm_id == "sliezsky_dom":
-				sx += 22.0
-				sz += 8.0
+			# Keep player cleanly outside hotel / chata walls
+			if lm_id in ["sliezsky_dom", "teryho_chata", "zbojnicka_chata", "zamkovskeho", "hrebienok", "rainerova_chata"]:
+				sx += 18.0
+				sz += 16.0
 			_place_fp_at(sx, sz, lk, 0.04)
 			return
 	if not terrain.landmarks.is_empty():
@@ -639,12 +651,12 @@ func _spawn_at_velicka_landmark(lm_id: String) -> void:
 func _on_teleport_requested(pos: Vector2, label: String) -> void:
 	var tx := pos.x
 	var tz := pos.y
-	if _cli_map == "velicka":
+	if _cli_map != "wilderness":
 		for lm in terrain.landmarks:
 			var lp: Vector3 = lm["pos"]
-			if Vector2(lp.x, lp.z).distance_to(pos) < 8.0 and String(lm["id"]) == "sliezsky_dom":
-				tx += 22.0
-				tz += 8.0
+			if Vector2(lp.x, lp.z).distance_to(pos) < 8.0 and String(lm["id"]) in ["sliezsky_dom", "teryho_chata", "zbojnicka_chata", "zamkovskeho", "hrebienok", "rainerova_chata"]:
+				tx += 18.0
+				tz += 16.0
 				break
 	_place_fp_at(tx, tz, Vector2(tx, tz - 150.0), 0.02)
 	hud.set_map_open(false)
@@ -1086,7 +1098,7 @@ func _reset_valley() -> void:
 func _recompute_park() -> void:
 	var placed := buildings.get_placed()
 	var t_stats := trails.get_stats()
-	var eco_res := {"average_integrity": 100.0, "dumpster_bear": false} if _cli_map == "velicka" else wildlife.evaluate_ecology(trails.nodes, trails.edges, placed)
+	var eco_res := {"average_integrity": 100.0, "dumpster_bear": false} if _cli_map != "wilderness" else wildlife.evaluate_ecology(trails.nodes, trails.edges, placed)
 
 	if bool(eco_res["dumpster_bear"]):
 		hud.push_toast("Dumpster Bear Alert!", "A bear wandered out of its forest path to raid Neon Peak Casino!", "warning")
@@ -1256,6 +1268,7 @@ func _process(dt: float) -> void:
 	wildlife.update_animals(step_dt, elapsed, placed, cam_ctrl.player_pos)
 	micro_fauna.update_fauna(step_dt, elapsed, cam_ctrl.player_pos, w_state, atmosphere.time_of_day)
 	trails.update_atmosphere(night)
+	trails.update_weather_ribbons(w_state)
 	buildings.update_buildings(step_dt, elapsed, night)
 	visitors.update_visitors(step_dt, elapsed, trails.nodes, trails.edges, placed, night)
 	caves.update_caves(elapsed)
@@ -1359,16 +1372,42 @@ func _place_fp_at(px: float, pz: float, look_target: Vector2, p_pitch: float = -
 	cam_ctrl.pitch = p_pitch
 	cam_ctrl._sync_immediate()
 
+func _find_dry_pos(sx: float, sz: float) -> Vector2:
+	if not terrain.is_water_at(sx, sz):
+		return Vector2(sx, sz)
+	for r in [8.0, 14.0, 22.0, 32.0, 44.0, 60.0]:
+		for k in range(12):
+			var ang := TAU * float(k) / 12.0
+			var cx := sx + cos(ang) * float(r)
+			var cz := sz + sin(ang) * float(r)
+			if not terrain.is_water_at(cx, cz):
+				return Vector2(cx, cz)
+	return Vector2(sx, sz)
+
 func _step_verify_velicka() -> void:
 	verify_frame += 1
-	var shots := [
-		{"f": 8, "id": "polianka", "file": "01_polianka.png", "dx": 8.0, "dz": 16.0, "pitch": 0.06, "look_id": "sliezsky_dom"},
-		{"f": 22, "id": "velicke_pleso", "file": "02_sliezsky_pleso.png", "dx": 72.0, "dz": 92.0, "pitch": 0.08, "look_id": "gerlach"},
-		{"f": 36, "id": "velicky_vodopad", "file": "03_vodopad.png", "dx": 10.0, "dz": 26.0, "pitch": 0.34, "look_id": "velicky_vodopad"},
-		{"f": 50, "id": "dlhe_pleso", "file": "04_dlhe_pleso.png", "dx": 24.0, "dz": 32.0, "pitch": 0.08, "look_id": "polsky_hreben"},
-		{"f": 64, "id": "polsky_hreben", "file": "05_polsky_hreben.png", "dx": 16.0, "dz": 22.0, "pitch": 0.08, "look_id": "vychodna_vysoka"},
-		{"f": 78, "id": "vychodna_vysoka", "file": "06_vychodna_vysoka.png", "dx": 0.0, "dz": 0.0, "pitch": -0.06, "look_id": "gerlach"},
-	]
+	if verify_frame == 1 and hud != null and hud.toast_box != null:
+		for ch in hud.toast_box.get_children():
+			ch.queue_free()
+	var shots: Array = []
+	if _cli_map == "teryho":
+		shots = [
+			{"f": 8, "id": "hrebienok", "file": "01_hrebienok.png", "dx": 12.0, "dz": 20.0, "pitch": 0.05, "look_id": "hrebienok"},
+			{"f": 22, "id": "vodopady", "file": "02_vodopady.png", "dx": 10.0, "dz": 26.0, "pitch": 0.12, "look_id": "vodopady"},
+			{"f": 36, "id": "zamkovskeho", "file": "03_zamkovskeho.png", "dx": 16.0, "dz": 22.0, "pitch": 0.06, "look_id": "zamkovskeho"},
+			{"f": 50, "id": "teryho_chata", "file": "04_teryho_plesa.png", "dx": 22.0, "dz": 32.0, "pitch": 0.06, "look_id": "teryho_chata"},
+			{"f": 64, "id": "priecne_sedlo", "file": "05_priecne_sedlo.png", "dx": 16.0, "dz": 22.0, "pitch": 0.08, "look_id": "zbojnicka_chata"},
+			{"f": 78, "id": "zbojnicka_chata", "file": "06_zbojnicka.png", "dx": 22.0, "dz": 22.0, "pitch": 0.05, "look_id": "zbojnicka_chata"},
+		]
+	else:
+		shots = [
+			{"f": 8, "id": "polianka", "file": "01_polianka.png", "dx": 10.0, "dz": 14.0, "pitch": 0.06, "look_id": "sliezsky_dom"},
+			{"f": 22, "id": "sliezsky_dom", "file": "02_sliezsky_razcestnik.png", "dx": 24.0, "dz": 34.0, "pitch": 0.05, "look_id": "velicke_pleso"},
+			{"f": 36, "id": "velicke_pleso", "file": "03_velicke_pleso.png", "dx": 68.0, "dz": 88.0, "pitch": 0.06, "look_id": "gerlach"},
+			{"f": 50, "id": "dlhe_pleso", "file": "04_dlhe_pleso.png", "dx": 24.0, "dz": 32.0, "pitch": 0.06, "look_id": "polsky_hreben"},
+			{"f": 64, "id": "polsky_hreben", "file": "05_polsky_hreben.png", "dx": 16.0, "dz": 22.0, "pitch": 0.06, "look_id": "vychodna_vysoka"},
+			{"f": 78, "id": "vychodna_vysoka", "file": "06_vychodna_vysoka.png", "dx": 0.0, "dz": 0.0, "pitch": -0.05, "look_id": "gerlach"},
+		]
 	for sh in shots:
 		if verify_frame == int(sh["f"]):
 			var lm_id := String(sh["id"])
@@ -1385,31 +1424,26 @@ func _step_verify_velicka() -> void:
 				if String(lm["id"]) == lm_id:
 					var p: Vector3 = lm["pos"]
 					var lk: Vector2 = look_pt if has_lk else lm.get("look_at", Vector2(p.x, p.z - 120.0))
-					var sx := p.x + float(sh["dx"])
-					var sz := p.z + float(sh["dz"])
-					_place_fp_at(sx, sz, lk, float(sh["pitch"]))
-					if lm_id == "velicky_vodopad":
-						cam_ctrl.set_view_mode("first-person", true)
-						cam_ctrl.pitch = 0.42
-					else:
-						cam_ctrl.set_view_mode("drone", true)
-						cam_ctrl.drone_dist = 8.5
-						cam_ctrl.drone_pitch = 0.18
+					var dry_p := _find_dry_pos(p.x + float(sh["dx"]), p.z + float(sh["dz"]))
+					_place_fp_at(dry_p.x, dry_p.y, lk, float(sh["pitch"]))
+					cam_ctrl.set_view_mode("drone", true)
+					cam_ctrl.drone_dist = 8.5
+					cam_ctrl.drone_pitch = 0.20
 					cam_ctrl._sync_immediate()
 					terrain.snap_clipmap()
-					print("VELICKA_SHOT prep=%s asl=%.0fm" % [lm_id, cam_ctrl.get_feet_elevation()])
+					print("REAL_SHOT map=%s prep=%s asl=%.0fm" % [_cli_map, lm_id, cam_ctrl.get_feet_elevation()])
 		if verify_frame == int(sh["f"]) + 10:
 			var img := get_viewport().get_texture().get_image()
 			var out_p := verify_velicka_dir + "/" + String(sh["file"])
 			img.save_png(out_p)
-			print("VELICKA_SHOT saved=%s size=%dx%d" % [String(sh["file"]), img.get_width(), img.get_height()])
+			print("REAL_SHOT saved=%s size=%dx%d" % [String(sh["file"]), img.get_width(), img.get_height()])
 	if verify_frame == 94:
 		hud.set_map_open(true)
 	if verify_frame == 102:
 		var m_img := get_viewport().get_texture().get_image()
 		m_img.save_png(verify_velicka_dir + "/07_map.png")
-		print("VELICKA_SHOT saved=07_map.png")
-		print("VELICKA_VERIFY_DONE")
+		print("REAL_SHOT saved=07_map.png")
+		print("REAL_VERIFY_DONE")
 		get_tree().quit(0)
 
 func _step_verify() -> void:

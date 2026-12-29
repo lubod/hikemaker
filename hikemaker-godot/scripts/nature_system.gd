@@ -207,7 +207,7 @@ func setup(terrain: TerrainSystem, animal_polys: Array, caves: CaveSystem = null
 	var lily_flower_mesh := _make_lily_flower_mesh()
 	var sub_stone_mesh := _make_submerged_stone_mesh()
 
-	if terrain.map_mode == "velicka":
+	if terrain.is_real_tatry_map():
 		_setup_velicka_nature(terrain, paired_specs, chunk_count, rng, shrub_low_mesh, pr_shrub_lod0, grass_mesh, wildflower_mesh, scree_mesh, boulder_mesh, pr_boulder_lod0, cluster_mesh, pr_cluster_lod0, slab_mesh, pr_slab_lod0, fern_mesh, pr_fern_lod0)
 		return
 
@@ -1509,12 +1509,21 @@ func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_co
 			trail_pts.append(Vector2(float(p[0]), float(p[1])))
 	if trail_pts.is_empty():
 		trail_pts.append(Vector2(48.0, -649.0))
-	var sliezsky_p := Vector2(48.0, -649.0)
-	for lm in terrain.landmarks:
-		if String(lm["id"]) == "sliezsky_dom":
-			var lp: Vector3 = lm["pos"]
-			sliezsky_p = Vector2(lp.x, lp.z)
-			break
+	# Keep clear of all huts/buildings in the current real Tatras map
+	var bld_clears: Array[Dictionary] = []
+	for bld_var in terrain.real_map_data.get("buildings", []):
+		var bd: Dictionary = bld_var
+		var b_rad := 44.0 if String(bd.get("type", "")) == "sliezsky_dom" else 28.0
+		bld_clears.append({"pos": Vector2(float(bd.get("x", 0.0)), float(bd.get("z", 0.0))), "rad": b_rad})
+	var near_bld := func(x: float, z: float, min_d: float) -> bool:
+		for bp in bld_clears:
+			var r := maxf(min_d, float(bp["rad"]))
+			var p: Vector2 = bp["pos"]
+			var dx := x - p.x
+			var dz := z - p.y
+			if dx * dx + dz * dz < r * r:
+				return true
+		return false
 
 	# Helper closure to check near trail corridor
 	var near_trail := func(x: float, z: float, min_d: float) -> bool:
@@ -1556,7 +1565,7 @@ func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_co
 		var rad := sqrt(rng.randf()) * 56.0
 		var x := clampf(anchor.x + cos(ang) * rad, -terrain.play_limit, terrain.play_limit)
 		var z := clampf(anchor.y + sin(ang) * rad, -terrain.play_limit, terrain.play_limit)
-		if Vector2(x - sliezsky_p.x, z - sliezsky_p.y).length() < 34.0:
+		if near_bld.call(x, z, 28.0):
 			continue
 		if near_trail.call(x, z, 5.2) or terrain.is_water_at(x, z):
 			continue
@@ -1602,7 +1611,7 @@ func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_co
 		var rad := sqrt(rng.randf()) * 58.0
 		var x := clampf(anchor.x + cos(ang) * rad, -terrain.play_limit, terrain.play_limit)
 		var z := clampf(anchor.y + sin(ang) * rad, -terrain.play_limit, terrain.play_limit)
-		if Vector2(x - sliezsky_p.x, z - sliezsky_p.y).length() < 30.0:
+		if near_bld.call(x, z, 24.0):
 			continue
 		if near_trail.call(x, z, 4.6) or terrain.is_water_at(x, z):
 			continue
@@ -1627,7 +1636,7 @@ func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_co
 		var rad := sqrt(rng.randf()) * 46.0
 		var x := clampf(anchor.x + cos(ang) * rad, -terrain.play_limit, terrain.play_limit)
 		var z := clampf(anchor.y + sin(ang) * rad, -terrain.play_limit, terrain.play_limit)
-		if Vector2(x - sliezsky_p.x, z - sliezsky_p.y).length() < 26.0 or terrain.is_water_at(x, z):
+		if near_bld.call(x, z, 20.0) or terrain.is_water_at(x, z):
 			continue
 		if near_trail.call(x, z, 5.5):
 			continue
@@ -1708,7 +1717,7 @@ func _chunk_center(c: int) -> Vector3:
 	var cz := c / SPATIAL_CHUNKS
 	var wx := -_half_world + (float(cx) + 0.5) * _chunk_span
 	var wz := -_half_world + (float(cz) + 0.5) * _chunk_span
-	var wy := _terrain_ref.get_terrain_height(wx, wz) if (_terrain_ref != null and _terrain_ref.map_mode == "velicka") else 0.0
+	var wy := _terrain_ref.get_terrain_height(wx, wz) if (_terrain_ref != null and _terrain_ref.is_real_tatry_map()) else 0.0
 	return Vector3(wx, wy, wz)
 
 func _spawn_paired_chunk(c: int, items: Array, mesh_a: Mesh, mat_a: Material, mesh_b: Mesh, mat_b: Material, lod0_mesh: Mesh = null, lod_dist: float = 165.0) -> void:
@@ -1767,7 +1776,7 @@ func _spawn_paired_chunk(c: int, items: Array, mesh_a: Mesh, mat_a: Material, me
 			(collider_chunks[c] as Array).append(cs)
 
 	var velicka_aabb := AABB(local_min, (local_max - local_min).max(Vector3(10.0, 10.0, 10.0)))
-	var is_vel := _terrain_ref != null and _terrain_ref.map_mode == "velicka"
+	var is_vel := _terrain_ref != null and _terrain_ref.is_real_tatry_map()
 
 	if mm_lod0 != null:
 		var mmi_lod0 := MultiMeshInstance3D.new()
@@ -1886,7 +1895,7 @@ func _spawn_single_chunk(
 				})
 
 	var velicka_aabb := AABB(local_min, (local_max - local_min).max(Vector3(10.0, 10.0, 10.0)))
-	var is_vel := _terrain_ref != null and _terrain_ref.map_mode == "velicka"
+	var is_vel := _terrain_ref != null and _terrain_ref.is_real_tatry_map()
 
 	if mm_lod0 != null:
 		var mmi0 := MultiMeshInstance3D.new()

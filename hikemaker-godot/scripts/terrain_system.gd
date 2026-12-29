@@ -21,15 +21,19 @@ var dem_source_name := ""
 var dem_real_min_m := 0.0
 var dem_real_max_m := 0.0
 
-var map_mode := "wilderness" # "wilderness" | "velicka"
+var map_mode := "wilderness" # "wilderness" | "velicka" | "teryho" | "krivan"
 var world_size := TerrainMath.WORLD_SIZE
 var half_world := TerrainMath.HALF_WORLD
 var play_limit := TerrainMath.PLAY_LIMIT
 var elevation_offset_m := 0.0
 var vertex_spacing := 1.0
+var _splat_dim := SPLAT_SIZE
 var real_map_data: Dictionary = {}
 var real_tarns: Array[Dictionary] = []
 var real_water_meshes: Array[MeshInstance3D] = []
+
+func is_real_tatry_map() -> bool:
+	return map_mode != "wilderness"
 
 var using_terrain3d := false
 var terrain3d_node: Node3D = null
@@ -101,8 +105,8 @@ var _edit_min_z := 999999
 var _edit_max_z := -999999
 
 func _ready() -> void:
-	if map_mode == "velicka":
-		_init_velicka_terrain()
+	if is_real_tatry_map():
+		_init_real_tatry_terrain()
 		return
 	for lm in TerrainMath.LANDMARKS:
 		var copy := (lm as Dictionary).duplicate()
@@ -123,16 +127,16 @@ func _ready() -> void:
 		_build_horizon_skirt()
 	_build_water_and_waterfall()
 
-func _init_velicka_terrain() -> void:
-	var json_path := "res://assets/terrain/velicka_real.json"
+func _init_real_tatry_terrain() -> void:
+	var json_path := "res://assets/terrain/%s_real.json" % map_mode
 	if not FileAccess.file_exists(json_path):
-		push_error("TerrainSystem: missing velicka_real.json; falling back to wilderness")
+		push_error("TerrainSystem: missing %s; falling back to wilderness" % json_path)
 		map_mode = "wilderness"
 		_ready()
 		return
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(json_path))
 	if typeof(parsed) != TYPE_DICTIONARY:
-		push_error("TerrainSystem: invalid velicka_real.json; falling back to wilderness")
+		push_error("TerrainSystem: invalid %s; falling back to wilderness" % json_path)
 		map_mode = "wilderness"
 		_ready()
 		return
@@ -143,11 +147,11 @@ func _init_velicka_terrain() -> void:
 	play_limit = float(md.get("play_limit", 3420.0))
 	vertex_spacing = float(md.get("vertex_spacing", 3.5))
 	elevation_offset_m = float(md.get("elevation_offset_m", 920.0))
-	dem_source_name = String(md.get("region_name", "Velická dolina"))
+	dem_source_name = String(md.get("region_name", map_mode))
 	dem_real_min_m = float(md.get("real_min_m", 900.0))
 	dem_real_max_m = float(md.get("real_max_m", 2655.0))
 
-	var r32_path := "res://assets/terrain/velicka_dem_2048.r32"
+	var r32_path := "res://assets/terrain/%s_dem_2048.r32" % map_mode
 	var f: FileAccess = FileAccess.open(r32_path, FileAccess.READ)
 	if f != null:
 		var expected_bytes := DEM_SIZE * DEM_SIZE * 4
@@ -157,7 +161,7 @@ func _init_velicka_terrain() -> void:
 			tatry_dem_heights = raw.to_float32_array()
 	dem_loaded = tatry_dem_heights.size() == DEM_SIZE * DEM_SIZE
 	if not dem_loaded:
-		push_error("TerrainSystem: missing or invalid velicka_dem_2048.r32")
+		push_error("TerrainSystem: missing or invalid %s" % r32_path)
 		map_mode = "wilderness"
 		_ready()
 		return
@@ -202,13 +206,14 @@ func _init_velicka_terrain() -> void:
 			"discovered": false
 		})
 
-	# Initialize splat and macro normal maps for 7168m world
-	splat_image = Image.create(SPLAT_SIZE, SPLAT_SIZE, false, Image.FORMAT_RGBA8)
+	# Initialize 2048 splat (3.5m/px) and macro normal maps for 7168m world
+	_splat_dim = 2048
+	splat_image = Image.create(_splat_dim, _splat_dim, false, Image.FORMAT_RGBA8)
 	splat_image.fill(Color(0.0, 0.0, 0.0, 0.0))
 	splat_texture = ImageTexture.create_from_image(splat_image)
 
 	var macro_n := 512
-	var m_cache_dir := "user://terrain_cache_velicka"
+	var m_cache_dir := "user://terrain_cache_%s" % map_mode
 	var m_cache_path := m_cache_dir + "/macro_normal_512.rgb8"
 	var m_loaded := false
 	if FileAccess.file_exists(m_cache_path):
@@ -300,7 +305,7 @@ func _build_velicka_terrain3d() -> void:
 	var test_z := -649.0
 	var h_dem := get_terrain_height(test_x, test_z)
 	var h_t3d := float(terrain3d_data.call("get_height", Vector3(test_x, 0.0, test_z)))
-	print("VELICKA_T3D regions=%d spacing=%.2f h_dem=%.1f h_t3d=%.1f delta=%.2f" % [terrain3d_region_count, vertex_spacing, h_dem, h_t3d, h_t3d - h_dem])
+	print("REAL_T3D map=%s regions=%d spacing=%.2f h_dem=%.1f h_t3d=%.1f delta=%.2f" % [map_mode, terrain3d_region_count, vertex_spacing, h_dem, h_t3d, h_t3d - h_dem])
 
 	var prefixes: Array[String] = ["rock", "forest", "meadow", "cobble", "snow", "dirt", "asphalt"]
 	for i in range(prefixes.size()):
@@ -329,7 +334,7 @@ func _build_velicka_terrain3d() -> void:
 	_set_terrain_param("water_y", -9999.0)
 	_set_terrain_param("real_tatry_mode", true)
 	_set_terrain_param("real_base_asl", elevation_offset_m)
-	for ti in range(3):
+	for ti in range(6):
 		var tv := Vector4(0.0, 0.0, 0.0, -9999.0)
 		if ti < real_tarns.size():
 			var trn: Dictionary = real_tarns[ti]
@@ -1407,7 +1412,7 @@ func update_swimmer_water(_elapsed: float, pos: Vector3, vel_xz: Vector2, active
 func apply_quality_preset(preset: String) -> void:
 	if terrain3d_node == null:
 		return
-	var margin_scale := 2.4 if map_mode == "velicka" else 1.0
+	var margin_scale := 2.4 if is_real_tatry_map() else 1.0
 	if preset == "low":
 		terrain3d_node.set("mesh_size", 24)
 		terrain3d_node.set("cull_margin", 45.0 * margin_scale)
@@ -1584,7 +1589,7 @@ func _sync_terrain3d_rect(min_wx: int, max_wx: int, min_wz: int, max_wz: int, us
 			terrain3d_collision.call("update", reg, true)
 
 func get_terrain_height(x: float, z: float) -> float:
-	if map_mode == "velicka":
+	if is_real_tatry_map():
 		var fx := clampf((x + half_world) / vertex_spacing, 0.0, float(DEM_SIZE - 1))
 		var fz := clampf((z + half_world) / vertex_spacing, 0.0, float(DEM_SIZE - 1))
 		var x0 := mini(int(floor(fx)), DEM_SIZE - 2)
@@ -1601,7 +1606,7 @@ func get_terrain_height(x: float, z: float) -> float:
 	return _sample_fused_height(x, z, day0_peek)
 
 func get_terrain_normal(x: float, z: float) -> Vector3:
-	var eps := 2.0 if map_mode == "velicka" else 1.0
+	var eps := 2.0 if is_real_tatry_map() else 1.0
 	var h_l := get_terrain_height(x - eps, z)
 	var h_r := get_terrain_height(x + eps, z)
 	var h_d := get_terrain_height(x, z - eps)
@@ -1613,7 +1618,7 @@ func get_terrain_slope_deg(x: float, z: float) -> float:
 	return rad_to_deg(acos(clampf(n.y, 0.0, 1.0)))
 
 func get_water_surface_y(x: float, z: float) -> float:
-	if map_mode == "velicka":
+	if is_real_tatry_map():
 		var p2 := Vector2(x, z)
 		for trn in real_tarns:
 			var c: Vector2 = trn["center"]
@@ -1633,7 +1638,7 @@ func get_water_surface_y(x: float, z: float) -> float:
 
 func get_water_depth(x: float, z: float) -> float:
 	var h := get_terrain_height(x, z)
-	if map_mode == "velicka":
+	if is_real_tatry_map():
 		var wy := get_water_surface_y(x, z)
 		if wy > -900.0 and h < wy:
 			return wy - h
@@ -1652,7 +1657,7 @@ func get_water_depth(x: float, z: float) -> float:
 
 func is_water_at(x: float, z: float) -> bool:
 	var h := get_terrain_height(x, z)
-	if map_mode == "velicka":
+	if is_real_tatry_map():
 		var wy := get_water_surface_y(x, z)
 		return wy > -900.0 and h < wy + 0.15
 	if h < TerrainMath.WATER_Y + 0.15 and z > -32.0:
@@ -1668,8 +1673,8 @@ func is_water_at(x: float, z: float) -> bool:
 	return false
 
 func get_surface_info(x: float, z: float) -> Dictionary:
-	var px := clampi(int(floor((x + half_world) / world_size * SPLAT_SIZE)), 0, SPLAT_SIZE - 1)
-	var pz := clampi(int(floor((z + half_world) / world_size * SPLAT_SIZE)), 0, SPLAT_SIZE - 1)
+	var px := clampi(int(floor((x + half_world) / world_size * _splat_dim)), 0, _splat_dim - 1)
+	var pz := clampi(int(floor((z + half_world) / world_size * _splat_dim)), 0, _splat_dim - 1)
 	var c := splat_image.get_pixel(px, pz)
 	return {
 		"animal": c.r,
@@ -1718,16 +1723,16 @@ func end_batch_edit() -> void:
 
 # surface_type: 1=animal, 2=dirt, 3=asphalt, 4=concrete
 func paint_surface(wx: float, wz: float, radius: float, surface_type: int, flatten_y: float = NAN, blend_strength: float = 1.0) -> void:
-	var eff_rad := maxf(radius, 3.6 if surface_type == 2 else 4.8) if map_mode == "velicka" else radius
-	var min_px := maxi(0, int(floor((wx - eff_rad + half_world) / world_size * SPLAT_SIZE)))
-	var max_px := mini(SPLAT_SIZE - 1, int(ceil((wx + eff_rad + half_world) / world_size * SPLAT_SIZE)))
-	var min_pz := maxi(0, int(floor((wz - eff_rad + half_world) / world_size * SPLAT_SIZE)))
-	var max_pz := mini(SPLAT_SIZE - 1, int(ceil((wz + eff_rad + half_world) / world_size * SPLAT_SIZE)))
+	var eff_rad := maxf(radius, 3.6 if surface_type == 2 else 4.8) if is_real_tatry_map() else radius
+	var min_px := maxi(0, int(floor((wx - eff_rad + half_world) / world_size * _splat_dim)))
+	var max_px := mini(_splat_dim - 1, int(ceil((wx + eff_rad + half_world) / world_size * _splat_dim)))
+	var min_pz := maxi(0, int(floor((wz - eff_rad + half_world) / world_size * _splat_dim)))
+	var max_pz := mini(_splat_dim - 1, int(ceil((wz + eff_rad + half_world) / world_size * _splat_dim)))
 
 	for pz in range(min_pz, max_pz + 1):
-		var world_z := -half_world + (float(pz) + 0.5) / SPLAT_SIZE * world_size
+		var world_z := -half_world + (float(pz) + 0.5) / _splat_dim * world_size
 		for px in range(min_px, max_px + 1):
-			var world_x := -half_world + (float(px) + 0.5) / SPLAT_SIZE * world_size
+			var world_x := -half_world + (float(px) + 0.5) / _splat_dim * world_size
 			var d := Vector2(world_x - wx, world_z - wz).length()
 			if d > eff_rad:
 				continue
@@ -1748,7 +1753,7 @@ func paint_surface(wx: float, wz: float, radius: float, surface_type: int, flatt
 	elif not day0_peek:
 		splat_texture.update(splat_image)
 
-	if not is_nan(flatten_y) and map_mode != "velicka":
+	if not is_nan(flatten_y) and not is_real_tatry_map():
 		var b_str := clampf(blend_strength, 0.0, 1.0)
 		var min_ix := maxi(0, int(floor((wx - radius + TerrainMath.HALF_WORLD) / GRID_STEP)))
 		var max_ix := mini(GRID_SEGMENTS, int(ceil((wx + radius + TerrainMath.HALF_WORLD) / GRID_STEP)))

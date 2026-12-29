@@ -347,7 +347,7 @@ func setup(terrain: TerrainSystem, buildings: BuildingSystem = null, nature: Nat
 	nature_ref = nature
 	caves_ref = caves
 	world_features_ref = world_features
-	if camera != null and terrain_ref != null and terrain_ref.map_mode == "velicka":
+	if camera != null and terrain_ref != null and terrain_ref.is_real_tatry_map():
 		camera.far = 9500.0
 	if avatar != null:
 		avatar.call("setup_world", terrain_ref, nature_ref)
@@ -1781,7 +1781,7 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 		current_surface = "water"
 		footing_label = "Shallows"
 		surf_mult = 0.60
-	elif snow_cover > 0.45 or ((terrain_ref.elevation_offset_m + h_here) >= 2280.0 if (terrain_ref != null and terrain_ref.map_mode == "velicka") else h_here > 48.0):
+	elif snow_cover > 0.45 or ((terrain_ref.elevation_offset_m + h_here) >= 2280.0 if (terrain_ref != null and terrain_ref.is_real_tatry_map()) else h_here > 48.0):
 		current_surface = "snow"
 		footing_label = "Snow"
 		surf_mult = 0.84

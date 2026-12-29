@@ -55,7 +55,7 @@
 
   function applyConfigToForm(cfg) {
     if (!cfg) return;
-    if (mapSelect && ['velicka', 'wilderness'].includes(cfg.map)) {
+    if (mapSelect && ['velicka', 'teryho', 'wilderness'].includes(cfg.map)) {
       mapSelect.value = cfg.map;
     }
     if (['laptop', 'low', 'high', 'ultra'].includes(cfg.quality)) {
@@ -104,7 +104,8 @@
 
   function formatProfile(cfg) {
     if (!cfg) return '—';
-    const mapLbl = cfg.map === 'wilderness' ? 'Wilderness' : 'Velická';
+    const mapNames = { velicka: 'Velická', teryho: 'Téryho', wilderness: 'Wilderness' };
+    const mapLbl = mapNames[cfg.map] || 'Velická';
     const scale = cfg.hidpi ? '2×' : '1×';
     const kbps = cfg.bitrate ? `${Math.round(cfg.bitrate / 1000)}M` : '';
     return `${mapLbl} · ${cfg.quality} · ${cfg.fps} fps · ${kbps} · ${scale}`;

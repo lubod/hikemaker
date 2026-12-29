@@ -122,7 +122,7 @@ func set_world_refs(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildi
 	ferrata_ref = ferrata
 	buildings_ref = buildings
 	caves_ref = caves
-	if terrain_ref != null and terrain_ref.map_mode == "velicka":
+	if terrain_ref != null and terrain_ref.is_real_tatry_map():
 		_is_real_tatry = true
 		map_half = terrain_ref.half_world
 		map_span = terrain_ref.world_size
@@ -132,7 +132,7 @@ func set_world_refs(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildi
 		_grid_step = 1000.0
 		_elev_offset = terrain_ref.elevation_offset_m
 		if _map_title_lbl != null:
-			_map_title_lbl.text = "Turistická mapa — Velická dolina (Vysoké Tatry 1:1)"
+			_map_title_lbl.text = "Turistická mapa — %s" % terrain_ref.dem_source_name
 		base_texture = null
 	else:
 		_is_real_tatry = false

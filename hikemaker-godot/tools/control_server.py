@@ -48,7 +48,7 @@ ALLOWED_ORIGINS = {
     "http://127.0.0.1:8080",
 }
 
-VALID_MAPS = {"velicka", "wilderness"}
+VALID_MAPS = {"velicka", "teryho", "wilderness"}
 VALID_QUALITIES = {"laptop", "low", "high", "ultra"}
 VALID_FPS = {30, 45, 60}
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -211,7 +211,7 @@ def _parse_config(payload: Any, fallback: dict[str, Any]) -> dict[str, Any]:
 
     map_mode = payload.get("map", fallback.get("map", DEFAULT_CONFIG["map"]))
     if not isinstance(map_mode, str) or map_mode not in VALID_MAPS:
-        raise ValueError(f"Neplatná mapa '{map_mode}'. Povolené: velicka, wilderness.")
+        raise ValueError(f"Neplatná mapa '{map_mode}'. Povolené: velicka, teryho, wilderness.")
 
     quality = payload.get("quality", fallback.get("quality", DEFAULT_CONFIG["quality"]))
     if not isinstance(quality, str) or quality not in VALID_QUALITIES:

@@ -1486,3 +1486,134 @@ func place_sliezsky_dom(x: float, z: float, yaw: float) -> Dictionary:
 	}
 	instances.append({"data": data, "root": root, "anim": Callable()})
 	return data
+
+func place_alpine_chata(x: float, z: float, yaw: float, title: String, elev_m: int, style: String = "chata") -> Dictionary:
+	var y := terrain_ref.get_terrain_height(x, z)
+	var root := Node3D.new()
+	root.position = Vector3(x, y, z)
+	root.rotation.y = yaw
+
+	var stone_mat := StandardMaterial3D.new()
+	stone_mat.albedo_color = Color(0.50, 0.50, 0.49)
+	stone_mat.roughness = 0.90
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.38, 0.24, 0.14) if style != "teryho" else Color(0.32, 0.20, 0.12)
+	wood_mat.roughness = 0.86
+	var plaster_mat := StandardMaterial3D.new()
+	plaster_mat.albedo_color = Color(0.84, 0.80, 0.72) if style != "teryho" else Color(0.60, 0.58, 0.55)
+	plaster_mat.roughness = 0.85
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_color = Color(0.48, 0.16, 0.14) if style in ["teryho", "zamkovskeho", "zbojnicka"] else Color(0.24, 0.25, 0.27)
+	roof_mat.roughness = 0.55
+	roof_mat.metallic = 0.25
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.10, 0.15, 0.20)
+	glass_mat.roughness = 0.10
+	glass_mat.metallic = 0.65
+	glass_mat.emission_enabled = true
+	glass_mat.emission = Color(1.0, 0.78, 0.42)
+	glass_mat.emission_energy_multiplier = 0.22
+	var shutter_mat := StandardMaterial3D.new()
+	shutter_mat.albedo_color = Color(0.62, 0.18, 0.14)
+	shutter_mat.roughness = 0.75
+
+	var w := 18.0 if style == "hrebienok" else (10.5 if style == "rainer" else 14.5)
+	var d := 11.0 if style == "hrebienok" else (7.5 if style == "rainer" else 9.5)
+	var h := 7.2 if style == "hrebienok" else (4.2 if style == "rainer" else 6.0)
+
+	# Foundation stone plinth sunk deep into alpine slope
+	var base := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(w + 2.8, 6.0, d + 3.2)
+	base.mesh = bm
+	base.material_override = stone_mat
+	base.position = Vector3(0.0, -2.1, 0.0)
+	root.add_child(base)
+
+	# Main cabin body
+	var body := MeshInstance3D.new()
+	var bdm := BoxMesh.new()
+	bdm.size = Vector3(w, h, d)
+	body.mesh = bdm
+	body.material_override = stone_mat if style in ["teryho", "rainer"] else plaster_mat
+	body.position = Vector3(0.0, 0.9 + h * 0.5, 0.0)
+	root.add_child(body)
+
+	# Timber upper band
+	var band := MeshInstance3D.new()
+	var bndm := BoxMesh.new()
+	bndm.size = Vector3(w + 0.25, h * 0.34, d + 0.25)
+	band.mesh = bndm
+	band.material_override = wood_mat
+	band.position = Vector3(0.0, 0.9 + h * 0.80, 0.0)
+	root.add_child(band)
+
+	# Steep pitched Tatras gable roof
+	var rf_h := 3.6 if style != "rainer" else 2.2
+	var rf_len := sqrt((d * 0.5 + 1.1) * (d * 0.5 + 1.1) + rf_h * rf_h)
+	var rf_ang := atan2(rf_h, d * 0.5 + 1.1)
+	for side in [-1.0, 1.0]:
+		var rf := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(w + 2.4, 0.45, rf_len)
+		rf.mesh = rm
+		rf.material_override = roof_mat
+		rf.position = Vector3(0.0, 0.9 + h + rf_h * 0.45, side * (d * 0.26 + 0.35))
+		rf.rotation.x = side * rf_ang
+		root.add_child(rf)
+
+	# Windows with iconic Tatras red shutters
+	var cols := maxi(2, int(w / 3.4))
+	for side_z in [-(d * 0.5 + 0.08), d * 0.5 + 0.08]:
+		for ci in range(cols):
+			var wx := (float(ci) - float(cols - 1) * 0.5) * 3.0
+			for wy_r in range(1 if style == "rainer" else 2):
+				var wy := 2.6 + float(wy_r) * 2.4
+				var frame := MeshInstance3D.new()
+				var fm := BoxMesh.new()
+				fm.size = Vector3(1.65, 1.35, 0.14)
+				frame.mesh = fm
+				frame.material_override = shutter_mat if style in ["teryho", "zbojnicka"] else wood_mat
+				frame.position = Vector3(wx, wy, side_z)
+				root.add_child(frame)
+				var win := MeshInstance3D.new()
+				var wm := BoxMesh.new()
+				wm.size = Vector3(1.15, 1.05, 0.18)
+				win.mesh = wm
+				win.material_override = glass_mat
+				win.position = Vector3(wx, wy, side_z)
+				root.add_child(win)
+
+	# Solid physics box
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 2
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(w + 0.6, h + 3.0, d + 0.6)
+	cs.shape = bx
+	cs.position = Vector3(0.0, 0.9 + h * 0.5, 0.0)
+	sb.add_child(cs)
+	root.add_child(sb)
+
+	# Hut nameboard facing front (+Z)
+	var lbl := Label3D.new()
+	lbl.text = "%s  •  %d m" % [title.to_upper(), elev_m]
+	lbl.font_size = 38
+	lbl.pixel_size = 0.009
+	lbl.modulate = Color(1.0, 0.95, 0.80)
+	lbl.outline_size = 7
+	lbl.outline_modulate = Color(0.10, 0.08, 0.06)
+	lbl.position = Vector3(0.0, 1.2 + h + 0.4, d * 0.5 + 0.85)
+	root.add_child(lbl)
+
+	add_child(root)
+	var data := {
+		"id": "chata_" + style,
+		"type": "hut",
+		"name": title,
+		"x": x, "y": y, "z": z,
+		"rotation": yaw,
+		"scenic_score": 100
+	}
+	instances.append({"data": data, "root": root, "anim": Callable()})
+	return data
