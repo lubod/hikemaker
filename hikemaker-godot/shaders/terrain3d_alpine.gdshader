@@ -63,6 +63,12 @@ uniform vec4 real_tarn_2 = vec4(0.0, 0.0, 0.0, -9999.0);
 uniform vec4 real_tarn_3 = vec4(0.0, 0.0, 0.0, -9999.0);
 uniform vec4 real_tarn_4 = vec4(0.0, 0.0, 0.0, -9999.0);
 uniform vec4 real_tarn_5 = vec4(0.0, 0.0, 0.0, -9999.0);
+uniform vec4 real_tarn_6 = vec4(0.0, 0.0, 0.0, -9999.0);
+uniform vec4 real_tarn_7 = vec4(0.0, 0.0, 0.0, -9999.0);
+uniform vec4 real_tarn_8 = vec4(0.0, 0.0, 0.0, -9999.0);
+uniform vec4 real_tarn_9 = vec4(0.0, 0.0, 0.0, -9999.0);
+uniform vec4 real_tarn_10 = vec4(0.0, 0.0, 0.0, -9999.0);
+uniform vec4 real_tarn_11 = vec4(0.0, 0.0, 0.0, -9999.0);
 uniform bool slope_overlay = false;
 uniform float u_time = 0.0;
 uniform float u_cloud_strength = 0.44;
@@ -227,6 +233,12 @@ float local_water_y(vec2 xz) {
 		if (real_tarn_3.w > -900.0 && distance(xz, real_tarn_3.xy) < real_tarn_3.z) return real_tarn_3.w;
 		if (real_tarn_4.w > -900.0 && distance(xz, real_tarn_4.xy) < real_tarn_4.z) return real_tarn_4.w;
 		if (real_tarn_5.w > -900.0 && distance(xz, real_tarn_5.xy) < real_tarn_5.z) return real_tarn_5.w;
+		if (real_tarn_6.w > -900.0 && distance(xz, real_tarn_6.xy) < real_tarn_6.z) return real_tarn_6.w;
+		if (real_tarn_7.w > -900.0 && distance(xz, real_tarn_7.xy) < real_tarn_7.z) return real_tarn_7.w;
+		if (real_tarn_8.w > -900.0 && distance(xz, real_tarn_8.xy) < real_tarn_8.z) return real_tarn_8.w;
+		if (real_tarn_9.w > -900.0 && distance(xz, real_tarn_9.xy) < real_tarn_9.z) return real_tarn_9.w;
+		if (real_tarn_10.w > -900.0 && distance(xz, real_tarn_10.xy) < real_tarn_10.z) return real_tarn_10.w;
+		if (real_tarn_11.w > -900.0 && distance(xz, real_tarn_11.xy) < real_tarn_11.z) return real_tarn_11.w;
 		return -9999.0;
 	}
 	if (distance(xz, vec2(0.0, -68.0)) < 23.0) return 33.0;

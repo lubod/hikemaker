@@ -1525,15 +1525,37 @@ func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_co
 				return true
 		return false
 
-	# Helper closure to check near trail corridor
+	# O(1) spatial hash grid for trail clearance across large Tatras maps
+	var trail_grid := {}
+	for tp in trail_pts:
+		var tk := Vector2i(int(floor(tp.x / 12.0)), int(floor(tp.y / 12.0)))
+		if not trail_grid.has(tk):
+			trail_grid[tk] = []
+		(trail_grid[tk] as Array).append(tp)
 	var near_trail := func(x: float, z: float, min_d: float) -> bool:
 		var md2 := min_d * min_d
-		for tp in trail_pts:
-			var dx := x - tp.x
-			var dz := z - tp.y
-			if dx * dx + dz * dz < md2:
-				return true
+		var gx := int(floor(x / 12.0))
+		var gz := int(floor(z / 12.0))
+		for ddx in range(-1, 2):
+			for ddz in range(-1, 2):
+				var tk := Vector2i(gx + ddx, gz + ddz)
+				if not trail_grid.has(tk):
+					continue
+				for tp_var in trail_grid[tk]:
+					var tp: Vector2 = tp_var
+					var dx := x - tp.x
+					var dz := z - tp.y
+					if dx * dx + dz * dz < md2:
+						return true
 		return false
+
+	var is_mega := terrain.world_size > 8000.0
+	var spruce_target := 7000 if is_mega else 4500
+	var spruce_tries := 42000 if is_mega else 26000
+	var koso_target := 2400 if is_mega else 1800
+	var koso_tries := 22000 if is_mega else 16000
+	var boulder_target := 1200 if is_mega else 900
+	var boulder_tries := 12000 if is_mega else 9000
 
 	# Partition trail anchors by real Tatras elevation belts for lush, targeted flora
 	var elev_off := terrain.elevation_offset_m
@@ -1557,8 +1579,8 @@ func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_co
 
 	# 1A. Dense Montane Norway Spruce, Alpine Larch & Pines (950 - 1565m ASL, lush corridor around trails)
 	var spruce_cnt := 0
-	for _a in range(26000):
-		if spruce_cnt >= 4500:
+	for _a in range(spruce_tries):
+		if spruce_cnt >= spruce_target:
 			break
 		var anchor := low_pts[rng.randi() % low_pts.size()]
 		var ang := rng.randf_range(0.0, TAU)
@@ -1603,8 +1625,8 @@ func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_co
 
 	# 1B. Subalpine Kosodrevina (Dwarf Mountain Pine, 1480 - 1900m ASL around Sliezsky dom & Kvetnica)
 	var koso_cnt := 0
-	for _a in range(16000):
-		if koso_cnt >= 1800:
+	for _a in range(koso_tries):
+		if koso_cnt >= koso_target:
 			break
 		var anchor := mid_pts[rng.randi() % mid_pts.size()]
 		var ang := rng.randf_range(0.0, TAU)
@@ -1630,7 +1652,7 @@ func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_co
 
 	# 2. Granite boulders, slabs, scree, shrubs, alpine grass & wildflowers along valley corridors
 	var bld_cnt := 0
-	for _i in range(9000):
+	for _i in range(boulder_tries):
 		var anchor := trail_pts[rng.randi() % trail_pts.size()]
 		var ang := rng.randf_range(0.0, TAU)
 		var rad := sqrt(rng.randf()) * 46.0
@@ -1643,7 +1665,7 @@ func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_co
 		var y := terrain.get_terrain_height(x, z)
 		var asl := y + elev_off
 		var slope := terrain.get_terrain_slope_deg(x, z)
-		if asl > 1520.0 and bld_cnt < 900 and rng.randf() < 0.38:
+		if asl > 1520.0 and bld_cnt < boulder_target and rng.randf() < 0.38:
 			var sc := rng.randf_range(0.65, 2.2)
 			var bs := _surface_aligned_basis(terrain.get_terrain_normal(x, z), rng.randf_range(0.0, TAU), Vector3(sc, sc * rng.randf_range(0.7, 1.15), sc * rng.randf_range(0.8, 1.25)))
 			var col := Color(0.56, 0.57, 0.59).lerp(Color(0.74, 0.74, 0.73), rng.randf())

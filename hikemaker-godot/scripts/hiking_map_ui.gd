@@ -132,7 +132,7 @@ func set_world_refs(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildi
 		_is_real_tatry = true
 		map_half = terrain_ref.half_world
 		map_span = terrain_ref.world_size
-		minimap_half_m = 320.0
+		minimap_half_m = 360.0 if map_span > 8000.0 else 320.0
 		_contour_minor = 25.0
 		_contour_major = 100.0
 		_grid_step = 1000.0
@@ -425,9 +425,10 @@ func bake_terrain_map(terrain: TerrainSystem) -> void:
 			hgrid[idx] = terrain.get_terrain_height(wx, wz)
 			wgrid[idx] = 1 if terrain.is_water_at(wx, wz) else 0
 
+	var tex_sz := 1024 if map_span > 8000.0 else TEX_SIZE
 	var cell_m := map_span / float(GRID_N - 1)
 	var light_dir := Vector3(-0.62, 0.64, -0.45).normalized()
-	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGBA8)
+	var img := Image.create(tex_sz, tex_sz, false, Image.FORMAT_RGBA8)
 
 	var c_meadow := Color(0.56, 0.72, 0.46)
 	var c_forest := Color(0.41, 0.58, 0.36)
@@ -439,12 +440,12 @@ func bake_terrain_map(terrain: TerrainSystem) -> void:
 	var c_contour := Color(0.36, 0.25, 0.14)
 	var c_contour_idx := Color(0.24, 0.16, 0.08)
 
-	for py in range(TEX_SIZE):
-		var fz := (float(py) / float(TEX_SIZE - 1)) * float(GRID_N - 1)
+	for py in range(tex_sz):
+		var fz := (float(py) / float(tex_sz - 1)) * float(GRID_N - 1)
 		var gz0 := mini(GRID_N - 2, int(fz))
 		var tz := fz - float(gz0)
-		for px in range(TEX_SIZE):
-			var fx := (float(px) / float(TEX_SIZE - 1)) * float(GRID_N - 1)
+		for px in range(tex_sz):
+			var fx := (float(px) / float(tex_sz - 1)) * float(GRID_N - 1)
 			var gx0 := mini(GRID_N - 2, int(fx))
 			var tx := fx - float(gx0)
 

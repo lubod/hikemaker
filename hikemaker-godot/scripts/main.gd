@@ -261,7 +261,9 @@ func _parse_cli_args() -> void:
 				DirAccess.make_dir_recursive_absolute(verify_velicka_dir)
 			elif args[i] == "--map":
 				var m := String(args[i + 1]).to_lower()
-				if m in ["velicka", "teryho", "krivan", "wilderness"]:
+				if m == "tatry":
+					m = "tatry_full"
+				if m in ["tatry_full", "velicka", "teryho", "krivan", "wilderness"]:
 					_cli_map = m
 			elif args[i] == "--spawn":
 				_cli_spawn = String(args[i + 1]).to_lower()
@@ -1417,7 +1419,16 @@ func _step_verify_velicka() -> void:
 		for ch in hud.toast_box.get_children():
 			ch.queue_free()
 	var shots: Array = []
-	if _cli_map == "teryho":
+	if _cli_map == "tatry_full":
+		shots = [
+			{"f": 8, "id": "sliezsky_dom", "file": "01_sliezsky.png", "dx": 24.0, "dz": 34.0, "pitch": 0.05, "look_id": "velicke_pleso"},
+			{"f": 22, "id": "polsky_hreben", "file": "02_polsky_hreben.png", "dx": 16.0, "dz": 22.0, "pitch": 0.06, "look_id": "vychodna_vysoka"},
+			{"f": 36, "id": "zbojnicka_chata", "file": "03_zbojnicka.png", "dx": 22.0, "dz": 22.0, "pitch": 0.05, "look_id": "zbojnicka_chata"},
+			{"f": 50, "id": "teryho_chata", "file": "04_teryho.png", "dx": 22.0, "dz": 32.0, "pitch": 0.06, "look_id": "teryho_chata"},
+			{"f": 64, "id": "zamkovskeho", "file": "05_zamkovskeho.png", "dx": 16.0, "dz": 22.0, "pitch": 0.06, "look_id": "zamkovskeho"},
+			{"f": 78, "id": "vodopady", "file": "06_vodopady.png", "dx": 10.0, "dz": 26.0, "pitch": 0.12, "look_id": "vodopady"},
+		]
+	elif _cli_map == "teryho":
 		shots = [
 			{"f": 8, "id": "hrebienok", "file": "01_hrebienok.png", "dx": 12.0, "dz": 20.0, "pitch": 0.05, "look_id": "hrebienok"},
 			{"f": 22, "id": "vodopady", "file": "02_vodopady.png", "dx": 10.0, "dz": 26.0, "pitch": 0.12, "look_id": "vodopady"},

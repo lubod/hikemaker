@@ -40,7 +40,7 @@ Options:
   --port PORT            HTTP(S)/WebSocket port (default: 8080, or 8088 with --hub)
   --webrtc-port PORT     WebRTC ICE-TCP mux port (default: 8081, or 8089 with --hub)
   --mode MODE            Initial transport: websockets | webrtc (default: websockets)
-  --map MAP              World map: velicka | teryho | wilderness (default: wilderness)
+  --map MAP              World map: tatry_full | velicka | teryho | wilderness (default: wilderness)
   --quality QUALITY      Game preset: laptop | low | high | ultra (default: laptop)
   --fps N                Target FPS (default: 60)
   --bitrate KBPS         Initial CBR video bitrate in kbps (default: 12000)
@@ -314,8 +314,8 @@ if [[ "$QUALITY" != "laptop" && "$QUALITY" != "low" && "$QUALITY" != "high" && "
   echo "ERROR: --quality must be 'laptop', 'low', 'high', or 'ultra', got '$QUALITY'." >&2
   exit 1
 fi
-if [[ "$MAP_MODE" != "velicka" && "$MAP_MODE" != "teryho" && "$MAP_MODE" != "wilderness" ]]; then
-  echo "ERROR: --map must be 'velicka', 'teryho', or 'wilderness', got '$MAP_MODE'." >&2
+if [[ "$MAP_MODE" != "tatry_full" && "$MAP_MODE" != "velicka" && "$MAP_MODE" != "teryho" && "$MAP_MODE" != "wilderness" ]]; then
+  echo "ERROR: --map must be 'tatry_full', 'velicka', 'teryho', or 'wilderness', got '$MAP_MODE'." >&2
   exit 1
 fi
 if [[ "$PUBLIC" -eq 1 ]]; then

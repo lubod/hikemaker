@@ -461,6 +461,405 @@ ROUTES: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "tatry_full": {
+        "region_name": "Vysoké Tatry — Gerlach až Lomnický štít (1:1)",
+        "e0": 440788.0,
+        "n0": 5445588.0,
+        "vertex_spacing": 5.0,
+        "tiles_per_axis": 10,
+        "play_limit": 4900.0,
+        "max_tarns": 12,
+        "bbox": (49.112, 20.105, 49.205, 20.265),
+        "default_spawn": "sliezsky_dom",
+        "legacy_tile_cache": False,
+        "landmarks": {
+            "polianka": {
+                "name": "Tatranská Polianka",
+                "subtitle": "Štart zelenej značky (1005 m n.m.)",
+                "category": "start",
+                "lat": 49.1233184,
+                "lon": 20.1852463,
+                "ele_ref": 1005,
+                "look_key": "sliezsky_dom",
+            },
+            "sliezsky_dom": {
+                "name": "Sliezsky dom",
+                "subtitle": "Horský hotel pri Velickom plese (1670 m n.m.)",
+                "category": "hut",
+                "lat": 49.1560871,
+                "lon": 20.1571956,
+                "ele_ref": 1670,
+                "look_key": "velicke_pleso",
+            },
+            "velicke_pleso": {
+                "name": "Velické pleso",
+                "subtitle": "Ľadovcové pleso vo Velickej doline (1665 m n.m.)",
+                "category": "water",
+                "lat": 49.1576554,
+                "lon": 20.1560042,
+                "ele_ref": 1665,
+                "look_key": "gerlach",
+            },
+            "velicky_vodopad": {
+                "name": "Velický vodopád",
+                "subtitle": "15 m vysoký skalný vodopád (1730 m n.m.)",
+                "category": "water",
+                "lat": 49.1606917,
+                "lon": 20.1549976,
+                "ele_ref": 1730,
+                "look_key": "kvetnica",
+            },
+            "kvetnica": {
+                "name": "Kvetnica",
+                "subtitle": "Alpská záhrada — morénová lúka (1820 m n.m.)",
+                "category": "sight",
+                "lat": 49.16280,
+                "lon": 20.15020,
+                "ele_ref": 1820,
+                "look_key": "dlhe_pleso",
+            },
+            "dlhe_pleso": {
+                "name": "Dlhé pleso",
+                "subtitle": "Vyšné pleso pod Poľským hrebeňom (1939 m n.m.)",
+                "category": "water",
+                "lat": 49.1658587,
+                "lon": 20.1441146,
+                "ele_ref": 1939,
+                "look_key": "polsky_hreben",
+            },
+            "polsky_hreben": {
+                "name": "Poľský hrebeň",
+                "subtitle": "Vysokohorské sedlo s reťazami (2200 m n.m.)",
+                "category": "pass",
+                "lat": 49.1734861,
+                "lon": 20.1402944,
+                "ele_ref": 2200,
+                "look_key": "vychodna_vysoka",
+            },
+            "vychodna_vysoka": {
+                "name": "Východná Vysoká",
+                "subtitle": "Vyhliadkový štít nad Tatrami (2429 m n.m.)",
+                "category": "peak",
+                "lat": 49.1752787,
+                "lon": 20.1454588,
+                "ele_ref": 2429,
+                "look_key": "gerlach",
+            },
+            "gerlach": {
+                "name": "Gerlachovský štít",
+                "subtitle": "Najvyšší vrchol Slovenska — výhľad (2655 m n.m.)",
+                "category": "peak",
+                "lat": 49.1640319,
+                "lon": 20.1340595,
+                "ele_ref": 2655,
+                "look_key": "sliezsky_dom",
+            },
+            "prielom": {
+                "name": "Prielom — sedlo",
+                "subtitle": "Vysokohorské sedlo medzi dolinami (2290 m n.m.)",
+                "category": "pass",
+                "lat": 49.1744,
+                "lon": 20.1516,
+                "ele_ref": 2290,
+                "look_key": "zbojnicka_chata",
+            },
+            "magistrala_east": {
+                "name": "Tatranská magistrála (V)",
+                "subtitle": "Červená značka smer Hrebienok",
+                "category": "sight",
+                "lat": 49.15660,
+                "lon": 20.16700,
+                "ele_ref": 1685,
+                "look_key": "sliezsky_dom",
+                "snap_color": "red",
+                "snap_radius": 400.0,
+            },
+            "magistrala_west": {
+                "name": "Tatranská magistrála (Z)",
+                "subtitle": "Červená značka smer Batizovské pleso",
+                "category": "sight",
+                "lat": 49.15180,
+                "lon": 20.14450,
+                "ele_ref": 1790,
+                "look_key": "gerlach",
+                "snap_color": "red",
+                "snap_radius": 400.0,
+            },
+            "stary_smokovec": {
+                "name": "Starý Smokovec",
+                "subtitle": "Štart zelenej značky (1010 m n.m.)",
+                "category": "start",
+                "lat": 49.1404,
+                "lon": 20.2215,
+                "ele_ref": 1010,
+                "look_key": "hrebienok",
+            },
+            "hrebienok": {
+                "name": "Hrebienok",
+                "subtitle": "Horské stredisko nad Smokovcom (1285 m n.m.)",
+                "category": "hut",
+                "lat": 49.1588,
+                "lon": 20.2236,
+                "ele_ref": 1285,
+                "look_key": "rainerova_chata",
+            },
+            "rainerova_chata": {
+                "name": "Rainerova útulňa",
+                "subtitle": "Najstaršia chata vo Vysokých Tatrách (1301 m n.m.)",
+                "category": "hut",
+                "lat": 49.1665,
+                "lon": 20.2202,
+                "ele_ref": 1301,
+                "look_key": "vodopady",
+            },
+            "vodopady": {
+                "name": "Vodopády Studeného potoka",
+                "subtitle": "Kaskády a Obrovský vodopád (1340 m n.m.)",
+                "category": "water",
+                "lat": 49.1676,
+                "lon": 20.2218,
+                "ele_ref": 1340,
+                "look_key": "zamkovskeho",
+            },
+            "zamkovskeho": {
+                "name": "Zamkovského chata",
+                "subtitle": "Chata v ústí Malej Studenej doliny (1475 m n.m.)",
+                "category": "hut",
+                "lat": 49.1738,
+                "lon": 20.2188,
+                "ele_ref": 1475,
+                "look_key": "teryho_chata",
+            },
+            "teryho_chata": {
+                "name": "Téryho chata",
+                "subtitle": "Päť Spišských plies (2015 m n.m.)",
+                "category": "hut",
+                "lat": 49.1900,
+                "lon": 20.1991,
+                "ele_ref": 2015,
+                "look_key": "priecne_sedlo",
+            },
+            "priecne_sedlo": {
+                "name": "Priečne sedlo",
+                "subtitle": "Najťažšie sedlo s reťazami (2352 m n.m.)",
+                "category": "pass",
+                "lat": 49.1886,
+                "lon": 20.1846,
+                "ele_ref": 2352,
+                "look_key": "zbojnicka_chata",
+            },
+            "zbojnicka_chata": {
+                "name": "Zbojnícka chata",
+                "subtitle": "Veľká Studená dolina (1960 m n.m.)",
+                "category": "hut",
+                "lat": 49.1773,
+                "lon": 20.1674,
+                "ele_ref": 1960,
+                "look_key": "priecne_sedlo",
+            },
+            "lomnicky_stit": {
+                "name": "Lomnický štít",
+                "subtitle": "Druhý najvyšší štít Slovenska — výhľad (2634 m n.m.)",
+                "category": "peak",
+                "lat": 49.1952,
+                "lon": 20.2131,
+                "ele_ref": 2634,
+                "look_key": "teryho_chata",
+            },
+            "prostredny_hrot": {
+                "name": "Prostredný hrot",
+                "subtitle": "Dominanta nad oboma dolinami (2441 m n.m.)",
+                "category": "peak",
+                "lat": 49.1842,
+                "lon": 20.1945,
+                "ele_ref": 2441,
+                "look_key": "teryho_chata",
+            },
+        },
+        "tarn_anchors": ["velicke_pleso", "dlhe_pleso", "teryho_chata", "zbojnicka_chata"],
+        "tarn_max_dist": 1200.0,
+        "tarn_exclude_name_far": None,
+        "tarn_keywords": ("velick", "dlh", "kvetnic", "spissk", "spišsk", "zbojnick", "sestersk", "starolesnian", "ladov", "ľadov"),
+        "waterfalls": [
+            {
+                "id": "velicky_vodopad",
+                "name": "Velický vodopád",
+                "anchor": "velicky_vodopad",
+                "osm_substr": "velick",
+                "width": 10.5,
+            },
+            {
+                "id": "obrovsky_vodopad",
+                "name": "Obrovský vodopád",
+                "anchor": "vodopady",
+                "osm_substr": "obrovsk",
+                "width": 10.0,
+            },
+        ],
+        "ferrata_specs": [
+            {
+                "id": "polsky_hreben_chains",
+                "name": "Poľský hrebeň — reťaze",
+                "grade": "B",
+                "style": "chains",
+                "color": "green",
+                "anchor": "polsky_hreben",
+                "elev_min": 2095.0,
+                "elev_max": 2205.0,
+                "max_dist": 260.0,
+            },
+            {
+                "id": "priecne_sedlo_chains",
+                "name": "Priečne sedlo — reťaze",
+                "grade": "B/C",
+                "style": "chains",
+                "color": "yellow",
+                "anchor": "priecne_sedlo",
+                "elev_min": 2180.0,
+                "elev_max": 2360.0,
+                "max_dist": 360.0,
+            },
+        ],
+        "buildings": [
+            {"type": "sliezsky_dom", "name": "Horský hotel Sliezsky dom", "anchor": "sliezsky_dom", "face": "velicke_pleso"},
+            {"type": "trailhead", "name": "Tatranská Polianka", "anchor": "polianka", "face": "sliezsky_dom"},
+            {"type": "trailhead", "name": "Starý Smokovec", "anchor": "stary_smokovec", "face": "hrebienok"},
+            {"type": "chata", "style": "hrebienok", "name": "Hrebienok", "elev": 1285, "anchor": "hrebienok", "face": "rainerova_chata"},
+            {"type": "chata", "style": "rainer", "name": "Rainerova útulňa", "elev": 1301, "anchor": "rainerova_chata", "face": "vodopady"},
+            {"type": "chata", "style": "zamkovskeho", "name": "Zamkovského chata", "elev": 1475, "anchor": "zamkovskeho", "face": "teryho_chata"},
+            {"type": "chata", "style": "teryho", "name": "Téryho chata", "elev": 2015, "anchor": "teryho_chata", "face": "priecne_sedlo"},
+            {"type": "chata", "style": "zbojnicka", "name": "Zbojnícka chata", "elev": 1960, "anchor": "zbojnicka_chata", "face": "priecne_sedlo"},
+        ],
+        "signposts": [
+            {
+                "anchor": "polianka",
+                "title": "Tatranská Polianka • 1005 m",
+                "offset": [6.0, -6.0],
+                "arrows": [
+                    {"text": "Sliezsky dom 1h 45'", "color": "green", "target": "sliezsky_dom"},
+                    {"text": "Poľský hrebeň 3h 30'", "color": "green", "target": "polsky_hreben"},
+                ],
+            },
+            {
+                "anchor": "sliezsky_dom",
+                "title": "Sliezsky dom • 1670 m",
+                "offset": [16.0, 22.0],
+                "arrows": [
+                    {"text": "Poľský hrebeň 1h 45'", "color": "green", "target": "polsky_hreben"},
+                    {"text": "Východná Vysoká 2h 30'", "color": "yellow", "target": "vychodna_vysoka"},
+                    {"text": "Hrebienok 2h 00'", "color": "red", "target": "hrebienok"},
+                    {"text": "Batizovské pleso 1h 00'", "color": "red", "target": "magistrala_west"},
+                    {"text": "Tatr. Polianka 1h 15'", "color": "green", "target": "polianka"},
+                ],
+            },
+            {
+                "anchor": "velicky_vodopad",
+                "title": "Velický vodopád • 1730 m",
+                "offset": [12.0, 14.0],
+                "arrows": [
+                    {"text": "Kvetnica 0h 20'", "color": "green", "target": "kvetnica"},
+                    {"text": "Dlhé pleso 0h 45'", "color": "green", "target": "dlhe_pleso"},
+                    {"text": "Sliezsky dom 0h 15'", "color": "green", "target": "sliezsky_dom"},
+                ],
+            },
+            {
+                "anchor": "dlhe_pleso",
+                "title": "Dlhé pleso • 1939 m",
+                "offset": [14.0, 12.0],
+                "arrows": [
+                    {"text": "Poľský hrebeň 0h 55'", "color": "green", "target": "polsky_hreben"},
+                    {"text": "Sliezsky dom 0h 50'", "color": "green", "target": "sliezsky_dom"},
+                ],
+            },
+            {
+                "anchor": "polsky_hreben",
+                "title": "Poľský hrebeň • 2200 m",
+                "offset": [8.0, 10.0],
+                "arrows": [
+                    {"text": "Východná Vysoká 0h 45'", "color": "yellow", "target": "vychodna_vysoka"},
+                    {"text": "Zbojnícka chata 1h 45'", "color": "blue", "target": "zbojnicka_chata"},
+                    {"text": "Sliezsky dom 1h 25'", "color": "green", "target": "sliezsky_dom"},
+                ],
+            },
+            {
+                "anchor": "vychodna_vysoka",
+                "title": "Východná Vysoká • 2429 m",
+                "offset": [4.0, 6.0],
+                "arrows": [
+                    {"text": "Poľský hrebeň 0h 35'", "color": "yellow", "target": "polsky_hreben"},
+                ],
+            },
+            {
+                "anchor": "stary_smokovec",
+                "title": "Starý Smokovec • 1010 m",
+                "offset": [6.0, -8.0],
+                "arrows": [
+                    {"text": "Hrebienok 0h 45'", "color": "green", "target": "hrebienok"},
+                    {"text": "Téryho chata 3h 45'", "color": "green", "target": "teryho_chata"},
+                ],
+            },
+            {
+                "anchor": "hrebienok",
+                "title": "Hrebienok • 1285 m",
+                "offset": [12.0, -10.0],
+                "arrows": [
+                    {"text": "Rainerova útulňa 0h 20'", "color": "red", "target": "rainerova_chata"},
+                    {"text": "Zamkovského chata 1h 00'", "color": "red", "target": "zamkovskeho"},
+                    {"text": "Zbojnícka chata 2h 30'", "color": "blue", "target": "zbojnicka_chata"},
+                    {"text": "Sliezsky dom 2h 15'", "color": "red", "target": "sliezsky_dom"},
+                    {"text": "Starý Smokovec 0h 35'", "color": "green", "target": "stary_smokovec"},
+                ],
+            },
+            {
+                "anchor": "rainerova_chata",
+                "title": "Rainerova útulňa • 1301 m",
+                "offset": [10.0, 8.0],
+                "arrows": [
+                    {"text": "Zamkovského chata 0h 35'", "color": "red", "target": "zamkovskeho"},
+                    {"text": "Zbojnícka chata 2h 15'", "color": "blue", "target": "zbojnicka_chata"},
+                    {"text": "Hrebienok 0h 15'", "color": "red", "target": "hrebienok"},
+                ],
+            },
+            {
+                "anchor": "zamkovskeho",
+                "title": "Zamkovského chata • 1475 m",
+                "offset": [12.0, 10.0],
+                "arrows": [
+                    {"text": "Téryho chata 2h 00'", "color": "green", "target": "teryho_chata"},
+                    {"text": "Rainerova útulňa 0h 25'", "color": "red", "target": "rainerova_chata"},
+                ],
+            },
+            {
+                "anchor": "teryho_chata",
+                "title": "Téryho chata • 2015 m",
+                "offset": [14.0, 12.0],
+                "arrows": [
+                    {"text": "Priečne sedlo 1h 30'", "color": "yellow", "target": "priecne_sedlo"},
+                    {"text": "Zbojnícka chata 3h 00'", "color": "yellow", "target": "zbojnicka_chata"},
+                    {"text": "Zamkovského chata 1h 30'", "color": "green", "target": "zamkovskeho"},
+                ],
+            },
+            {
+                "anchor": "priecne_sedlo",
+                "title": "Priečne sedlo • 2352 m",
+                "offset": [6.0, 8.0],
+                "arrows": [
+                    {"text": "Zbojnícka chata 1h 15'", "color": "yellow", "target": "zbojnicka_chata"},
+                    {"text": "Téryho chata 1h 00'", "color": "yellow", "target": "teryho_chata"},
+                ],
+            },
+            {
+                "anchor": "zbojnicka_chata",
+                "title": "Zbojnícka chata • 1960 m",
+                "offset": [14.0, 10.0],
+                "arrows": [
+                    {"text": "Priečne sedlo 1h 45'", "color": "yellow", "target": "priecne_sedlo"},
+                    {"text": "Poľský hrebeň 1h 55'", "color": "blue", "target": "polsky_hreben"},
+                    {"text": "Hrebienok 2h 00'", "color": "blue", "target": "hrebienok"},
+                ],
+            },
+        ],
+    },
     "krivan": {
         "region_name": "Kriváň — Vysoké Tatry (1:1)",
         "e0": 427300.0,
@@ -751,7 +1150,7 @@ def build_dem(e0: float, n0: float, allow_legacy: bool) -> tuple[array.array, fl
             if done % 7 == 0 or done == len(jobs):
                 print(f"  [DEM] {done}/{len(jobs)} tiles ready ({time.monotonic() - t0:.1f}s)", flush=True)
 
-    print("[DEM] Resampling 1m GeoTIFF tiles to 2048x2048 @ 3.5m...", flush=True)
+    print(f"[DEM] Resampling 1m GeoTIFF tiles to {DEM_SIZE}x{DEM_SIZE} @ {VERTEX_SPACING:.1f}m...", flush=True)
     asl = array.array("f", [math.nan]) * (DEM_SIZE * DEM_SIZE)
     t1 = time.monotonic()
     for iz in range(TILES_PER_AXIS):
@@ -1123,8 +1522,8 @@ def extract_features(route_id: str, cfg: dict[str, Any], osm: dict[str, Any], as
             }
         )
     water_bodies.sort(key=lambda wb: wb["radius"], reverse=True)
-    # Keep top 6 primary tarns so shader supports every tarn cleanly
-    water_bodies = water_bodies[:6]
+    max_tarns = int(cfg.get("max_tarns", 6))
+    water_bodies = water_bodies[:max_tarns]
     print(f"[OSM] Tarns ({len(water_bodies)}): {[(w['name'], w['elev_asl'], w['radius']) for w in water_bodies]}", flush=True)
 
     carved_px = 0
@@ -1244,7 +1643,15 @@ def extract_features(route_id: str, cfg: dict[str, Any], osm: dict[str, Any], as
     for key, spec in cfg["landmarks"].items():
         scol = spec.get("snap_color")
         sbox = spec.get("snap_box")
-        if scol and sbox:
+        srad = spec.get("snap_radius")
+        if scol and srad is not None:
+            tx, tz = lm_coords[key]
+            r_lim = float(srad)
+            cands = [p for t in trails if t["color"] == scol for p in t["points"] if math.hypot(p[0] - tx, p[1] - tz) <= r_lim]
+            if cands:
+                best = min(cands, key=lambda p: math.hypot(p[0] - tx, p[1] - tz))
+                lm_coords[key] = (best[0], best[1])
+        elif scol and sbox:
             xlo, xhi, zlo, zhi = sbox
             cands = [p for t in trails if t["color"] == scol for p in t["points"] if xlo <= p[0] <= xhi and zlo <= p[1] <= zhi]
             if cands:
@@ -1332,10 +1739,16 @@ def extract_features(route_id: str, cfg: dict[str, Any], osm: dict[str, Any], as
 
 
 def build_route(route_id: str) -> int:
+    global VERTEX_SPACING, WORLD_SIZE, HALF_WORLD, PLAY_LIMIT, TILES_PER_AXIS
     cfg = ROUTES[route_id]
+    VERTEX_SPACING = float(cfg.get("vertex_spacing", 3.5))
+    TILES_PER_AXIS = int(cfg.get("tiles_per_axis", 7))
+    WORLD_SIZE = DEM_SIZE * VERTEX_SPACING
+    HALF_WORLD = WORLD_SIZE * 0.5
+    PLAY_LIMIT = float(cfg.get("play_limit", HALF_WORLD - 164.0))
     e0 = float(cfg["e0"])
     n0 = float(cfg["n0"])
-    print(f"=== Building High Tatras route: {route_id} ({cfg['region_name']}) ===", flush=True)
+    print(f"=== Building High Tatras route: {route_id} ({cfg['region_name']}) | {WORLD_SIZE:.0f}x{WORLD_SIZE:.0f}m @ {VERTEX_SPACING:.1f}m ===", flush=True)
 
     asl, real_min, real_max = build_dem(e0, n0, bool(cfg.get("legacy_tile_cache", False)))
     osm = fetch_overpass(route_id, cfg["bbox"])

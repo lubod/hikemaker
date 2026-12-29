@@ -334,7 +334,7 @@ func _build_velicka_terrain3d() -> void:
 	_set_terrain_param("water_y", -9999.0)
 	_set_terrain_param("real_tatry_mode", true)
 	_set_terrain_param("real_base_asl", elevation_offset_m)
-	for ti in range(6):
+	for ti in range(12):
 		var tv := Vector4(0.0, 0.0, 0.0, -9999.0)
 		if ti < real_tarns.size():
 			var trn: Dictionary = real_tarns[ti]
@@ -383,13 +383,23 @@ func _build_velicka_water_and_waterfall() -> void:
 		add_child(mi)
 		real_water_meshes.append(mi)
 
-	# Build ReflectionProbe over Velické pleso
-	if not real_tarns.is_empty():
-		var t0: Dictionary = real_tarns[0]
-		var c0: Vector2 = t0["center"]
+	# Build ReflectionProbes over major tarns (up to 2 across separate valleys)
+	var probe_centers: Array[Vector2] = []
+	for trn_p in real_tarns:
+		if probe_centers.size() >= 2:
+			break
+		var cp: Vector2 = trn_p["center"]
+		var too_close := false
+		for ec in probe_centers:
+			if cp.distance_to(ec) < 1200.0:
+				too_close = true
+				break
+		if too_close:
+			continue
+		probe_centers.append(cp)
 		var lp := ReflectionProbe.new()
-		lp.position = Vector3(c0.x, float(t0["water_y"]) + 16.0, c0.y)
-		var rad := float(t0["radius"]) * 2.8
+		lp.position = Vector3(cp.x, float(trn_p["water_y"]) + 16.0, cp.y)
+		var rad := float(trn_p["radius"]) * 2.8
 		lp.size = Vector3(rad, 80.0, rad)
 		lp.interior = false
 		lp.enable_shadows = false
@@ -398,10 +408,10 @@ func _build_velicka_water_and_waterfall() -> void:
 		add_child(lp)
 		lake_probes.append(lp)
 
-	# Build Velický vodopád cascade chute + soft mist
+	# Build all real waterfall cascade chutes + soft mist (Velický vodopád, Obrovský vodopád, etc.)
 	var wfs: Array = real_map_data.get("waterfalls", [])
-	if not wfs.is_empty():
-		var wf: Dictionary = wfs[0]
+	for wf_i in range(wfs.size()):
+		var wf: Dictionary = wfs[wf_i]
 		var ta: Array = wf.get("top", [0.0, 820.0, -1100.0])
 		var ba: Array = wf.get("bottom", [0.0, 805.0, -1080.0])
 		var p_top := Vector3(float(ta[0]), float(ta[1]), float(ta[2]))
@@ -432,30 +442,30 @@ func _build_velicka_water_and_waterfall() -> void:
 		wf_st.generate_normals()
 		var wf_mesh := wf_st.commit()
 
-		waterfall_mesh = MeshInstance3D.new()
-		waterfall_mesh.mesh = wf_mesh
-		waterfall_mesh.material_override = waterfall_material
-		waterfall_mesh.position = Vector3(p_top.x, p_bot.y + 0.8, p_top.z)
-		waterfall_mesh.rotation.y = yaw
-		waterfall_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(waterfall_mesh)
+		var w_mi := MeshInstance3D.new()
+		w_mi.mesh = wf_mesh
+		w_mi.material_override = waterfall_material
+		w_mi.position = Vector3(p_top.x, p_bot.y + 0.8, p_top.z)
+		w_mi.rotation.y = yaw
+		w_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(w_mi)
 
-		waterfall_veil_material = waterfall_material.duplicate() as ShaderMaterial
-		waterfall_veil_material.set_shader_parameter("u_veil", 1.0)
-		waterfall_veil_mesh = MeshInstance3D.new()
-		waterfall_veil_mesh.mesh = wf_mesh
-		waterfall_veil_mesh.material_override = waterfall_veil_material
-		waterfall_veil_mesh.position = waterfall_mesh.position + Vector3(0.0, 1.2, 0.0)
-		waterfall_veil_mesh.rotation.y = yaw
-		waterfall_veil_mesh.scale = Vector3(1.12, 1.0, 1.0)
-		waterfall_veil_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(waterfall_veil_mesh)
+		var v_mat := waterfall_material.duplicate() as ShaderMaterial
+		v_mat.set_shader_parameter("u_veil", 1.0)
+		var v_mi := MeshInstance3D.new()
+		v_mi.mesh = wf_mesh
+		v_mi.material_override = v_mat
+		v_mi.position = w_mi.position + Vector3(0.0, 1.2, 0.0)
+		v_mi.rotation.y = yaw
+		v_mi.scale = Vector3(1.12, 1.0, 1.0)
+		v_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(v_mi)
 
-		mist_particles = GPUParticles3D.new()
-		mist_particles.amount = 220
-		mist_particles.lifetime = 2.6
-		mist_particles.position = p_bot + Vector3(0.0, 1.2, 0.0)
-		mist_particles.visibility_aabb = AABB(Vector3(-18.0, -4.0, -18.0), Vector3(36.0, 26.0, 36.0))
+		var m_part := GPUParticles3D.new()
+		m_part.amount = 220
+		m_part.lifetime = 2.6
+		m_part.position = p_bot + Vector3(0.0, 1.2, 0.0)
+		m_part.visibility_aabb = AABB(Vector3(-18.0, -4.0, -18.0), Vector3(36.0, 26.0, 36.0))
 		var pm := ParticleProcessMaterial.new()
 		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 		pm.emission_box_extents = Vector3(wf_w * 0.7, 1.0, 3.5)
@@ -466,7 +476,7 @@ func _build_velicka_water_and_waterfall() -> void:
 		pm.gravity = Vector3(0.0, -0.7, 0.0)
 		pm.scale_min = 3.2
 		pm.scale_max = 6.5
-		mist_particles.process_material = pm
+		m_part.process_material = pm
 		var quad := QuadMesh.new()
 		quad.size = Vector2(1.0, 1.0)
 		var mist_mat := StandardMaterial3D.new()
@@ -477,8 +487,13 @@ func _build_velicka_water_and_waterfall() -> void:
 		mist_mat.albedo_texture = _create_soft_mist_texture()
 		mist_mat.albedo_color = Color(0.90, 0.95, 0.98, 0.18)
 		quad.material = mist_mat
-		mist_particles.draw_pass_1 = quad
-		add_child(mist_particles)
+		m_part.draw_pass_1 = quad
+		add_child(m_part)
+		if wf_i == 0:
+			waterfall_mesh = w_mi
+			waterfall_veil_material = v_mat
+			waterfall_veil_mesh = v_mi
+			mist_particles = m_part
 
 func _load_tatry_dem() -> void:
 	var meta_path := "res://assets/terrain/tatry_dem_meta.json"
