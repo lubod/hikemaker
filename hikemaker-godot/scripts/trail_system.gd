@@ -65,7 +65,8 @@ func _find_or_create_node(x: float, z: float) -> Dictionary:
 	var deck_y := buildings_ref.get_walkable_height(x, z) if buildings_ref != null else -9999.0
 	if ferrata_ref != null:
 		deck_y = maxf(deck_y, ferrata_ref.get_walkable_height(x, z))
-	var y := maxf(maxf(terrain_ref.get_terrain_height(x, z), deck_y), TerrainMath.WATER_Y + 0.15)
+	var base_y := maxf(terrain_ref.get_terrain_height(x, z), deck_y)
+	var y := maxf(base_y, terrain_ref.get_water_surface_y(x, z) + 0.15) if terrain_ref.is_water_at(x, z) else base_y
 	var node := {"id": _make_id("tn"), "x": x, "y": y, "z": z}
 	nodes.append(node)
 	_node_by_id[node["id"]] = node
@@ -164,11 +165,16 @@ func add_path_segment(x1: float, z1: float, x2: float, z2: float, surface: Strin
 		var deck_y := buildings_ref.get_walkable_height(px, pz) if buildings_ref != null else -9999.0
 		if ferrata_ref != null:
 			deck_y = maxf(deck_y, ferrata_ref.get_walkable_height(px, pz))
-		var cand_y := maxf(maxf(terrain_ref.get_terrain_height(px, pz), deck_y), TerrainMath.WATER_Y + 0.15)
+		var cand_y := maxf(terrain_ref.get_terrain_height(px, pz), deck_y)
+		if terrain_ref.is_water_at(px, pz):
+			cand_y = maxf(cand_y, terrain_ref.get_water_surface_y(px, pz) + 0.15)
 		var prev_deck := buildings_ref.get_walkable_height(prev_x, prev_z) if buildings_ref != null else -9999.0
 		if ferrata_ref != null:
 			prev_deck = maxf(prev_deck, ferrata_ref.get_walkable_height(prev_x, prev_z))
-		var prev_y := float(prev["y"]) if prev != null else maxf(maxf(terrain_ref.get_terrain_height(prev_x, prev_z), prev_deck), TerrainMath.WATER_Y + 0.15)
+		var prev_raw_y := maxf(terrain_ref.get_terrain_height(prev_x, prev_z), prev_deck)
+		if terrain_ref.is_water_at(prev_x, prev_z):
+			prev_raw_y = maxf(prev_raw_y, terrain_ref.get_water_surface_y(prev_x, prev_z) + 0.15)
+		var prev_y := float(prev["y"]) if prev != null else prev_raw_y
 		var cand_len := Vector2(px - prev_x, pz - prev_z).length()
 		var cand_slope := rad_to_deg(atan2(absf(cand_y - prev_y), maxf(0.5, cand_len)))
 		if not on_br and not prev_on_br and cand_slope > max_grade:
@@ -402,6 +408,8 @@ func _build_edge_prop(edge: Dictionary, a: Dictionary, b: Dictionary) -> void:
 		add_child(holder)
 		return
 
+	if terrain_ref != null and terrain_ref.map_mode == "velicka":
+		return
 	var holder := Node3D.new()
 	if true:
 		var dash := MeshInstance3D.new()

@@ -4,12 +4,19 @@ extends Control
 signal map_open_changed(is_open: bool)
 signal waypoint_changed(active: bool, label: String)
 signal waypoint_arrived(label: String)
+signal teleport_requested(pos: Vector2, label: String)
 
-const MAP_HALF := 735.0
-const MAP_SPAN := 1470.0
 const TEX_SIZE := 512
 const GRID_N := 256
-const MINIMAP_HALF_M := 120.0
+
+var map_half := 735.0
+var map_span := 1470.0
+var minimap_half_m := 120.0
+var _contour_minor := 5.0
+var _contour_major := 20.0
+var _grid_step := 200.0
+var _elev_offset := 0.0
+var _is_real_tatry := false
 
 const KST_MAP_COLORS := {
 	"red": Color(0.84, 0.16, 0.14),
@@ -55,6 +62,8 @@ var _wp_status_lbl: Label = null
 var _tooltip_panel: PanelContainer = null
 var _tooltip_lbl: Label = null
 var _clear_wp_btn: Button = null
+var _teleport_btn: Button = null
+var _map_title_lbl: Label = null
 
 var _dragging := false
 var _drag_moved := false
@@ -113,6 +122,29 @@ func set_world_refs(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildi
 	ferrata_ref = ferrata
 	buildings_ref = buildings
 	caves_ref = caves
+	if terrain_ref != null and terrain_ref.map_mode == "velicka":
+		_is_real_tatry = true
+		map_half = terrain_ref.half_world
+		map_span = terrain_ref.world_size
+		minimap_half_m = 320.0
+		_contour_minor = 25.0
+		_contour_major = 100.0
+		_grid_step = 1000.0
+		_elev_offset = terrain_ref.elevation_offset_m
+		if _map_title_lbl != null:
+			_map_title_lbl.text = "Turistická mapa — Velická dolina (Vysoké Tatry 1:1)"
+		base_texture = null
+	else:
+		_is_real_tatry = false
+		map_half = 735.0
+		map_span = 1470.0
+		minimap_half_m = 120.0
+		_contour_minor = 5.0
+		_contour_major = 20.0
+		_grid_step = 200.0
+		_elev_offset = 0.0
+		if _map_title_lbl != null:
+			_map_title_lbl.text = "Turistická mapa — Vysoké Tatry & Dolina"
 	if base_texture == null and terrain_ref != null:
 		bake_terrain_map(terrain_ref)
 	refresh_catalog()
@@ -210,11 +242,11 @@ func _build_ui() -> void:
 	hdr.add_theme_constant_override("separation", 8)
 	root_vb.add_child(hdr)
 
-	var title_l := Label.new()
-	title_l.text = "Turistická mapa — Vysoké Tatry & Dolina"
-	title_l.add_theme_font_size_override("font_size", 16)
-	title_l.add_theme_color_override("font_color", Color(0.96, 0.89, 0.68))
-	hdr.add_child(title_l)
+	_map_title_lbl = Label.new()
+	_map_title_lbl.text = "Turistická mapa — Vysoké Tatry & Dolina"
+	_map_title_lbl.add_theme_font_size_override("font_size", 16)
+	_map_title_lbl.add_theme_color_override("font_color", Color(0.96, 0.89, 0.68))
+	hdr.add_child(_map_title_lbl)
 
 	_wp_status_lbl = Label.new()
 	_wp_status_lbl.text = "Klikni na atrakciu alebo na mapu pre navigáciu"
@@ -248,6 +280,16 @@ func _build_ui() -> void:
 		_map_canvas.queue_redraw()
 	)
 	hdr.add_child(center_btn)
+
+	_teleport_btn = Button.new()
+	_teleport_btn.text = "⚡ Presunúť na cieľ"
+	_style_map_btn(_teleport_btn, true)
+	_teleport_btn.disabled = true
+	_teleport_btn.pressed.connect(func():
+		if waypoint_active:
+			teleport_requested.emit(waypoint_pos, waypoint_label)
+	)
+	hdr.add_child(_teleport_btn)
 
 	_clear_wp_btn = Button.new()
 	_clear_wp_btn.text = "Zrušiť cieľ"
@@ -365,14 +407,14 @@ func bake_terrain_map(terrain: TerrainSystem) -> void:
 	wgrid.resize(GRID_N * GRID_N)
 
 	for gz in range(GRID_N):
-		var wz := -MAP_HALF + (float(gz) / float(GRID_N - 1)) * MAP_SPAN
+		var wz := -map_half + (float(gz) / float(GRID_N - 1)) * map_span
 		for gx in range(GRID_N):
-			var wx := -MAP_HALF + (float(gx) / float(GRID_N - 1)) * MAP_SPAN
+			var wx := -map_half + (float(gx) / float(GRID_N - 1)) * map_span
 			var idx := gz * GRID_N + gx
 			hgrid[idx] = terrain.get_terrain_height(wx, wz)
 			wgrid[idx] = 1 if terrain.is_water_at(wx, wz) else 0
 
-	var cell_m := MAP_SPAN / float(GRID_N - 1)
+	var cell_m := map_span / float(GRID_N - 1)
 	var light_dir := Vector3(-0.62, 0.64, -0.45).normalized()
 	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGBA8)
 
@@ -415,32 +457,44 @@ func bake_terrain_map(terrain: TerrainSystem) -> void:
 				var slope := clampf(sqrt(hx_d * hx_d + hz_d * hz_d), 0.0, 2.5)
 				var shade := clampf(0.56 + nrm.dot(light_dir) * 0.56, 0.42, 1.18)
 
-				if h < 16.0:
-					col = c_meadow.lerp(c_forest, clampf((h - 9.0) / 7.0, 0.0, 1.0))
-				elif h < 34.0:
-					col = c_forest.lerp(c_dwarf, clampf((h - 16.0) / 18.0, 0.0, 1.0))
-				elif h < 58.0:
-					col = c_dwarf.lerp(c_rock, clampf((h - 34.0) / 24.0, 0.0, 1.0))
+				var h_asl := h + _elev_offset
+				if _is_real_tatry:
+					if h_asl < 1450.0:
+						col = c_forest.lerp(c_meadow, clampf((1450.0 - h_asl) / 500.0, 0.0, 0.6))
+					elif h_asl < 1780.0:
+						col = c_forest.lerp(c_dwarf, clampf((h_asl - 1450.0) / 330.0, 0.0, 1.0))
+					elif h_asl < 2180.0:
+						col = c_dwarf.lerp(c_rock, clampf((h_asl - 1780.0) / 400.0, 0.0, 1.0))
+					else:
+						col = c_rock.lerp(c_snow, clampf((h_asl - 2180.0) / 420.0, 0.0, 1.0))
 				else:
-					col = c_rock.lerp(c_snow, clampf((h - 58.0) / 28.0, 0.0, 1.0))
+					if h < 16.0:
+						col = c_meadow.lerp(c_forest, clampf((h - 9.0) / 7.0, 0.0, 1.0))
+					elif h < 34.0:
+						col = c_forest.lerp(c_dwarf, clampf((h - 16.0) / 18.0, 0.0, 1.0))
+					elif h < 58.0:
+						col = c_dwarf.lerp(c_rock, clampf((h - 34.0) / 24.0, 0.0, 1.0))
+					else:
+						col = c_rock.lerp(c_snow, clampf((h - 58.0) / 28.0, 0.0, 1.0))
 				# Expose granite grey on steep slopes
 				if slope > 0.65:
 					col = col.lerp(c_rock * 0.90, clampf((slope - 0.65) * 0.75, 0.0, 0.72))
 				col = Color(col.r * shade, col.g * shade, col.b * shade, 1.0)
 
-				# Topographic contour lines (5m thin, 20m bold index)
-				var m5 := fposmod(h, 5.0)
-				var m20 := fposmod(h, 20.0)
-				var band := clampf(0.18 + slope * 0.25, 0.16, 0.55)
-				if m20 < band * 1.45 or m20 > 20.0 - band * 1.45:
+				# Topographic contour lines
+				var m_min := fposmod(h_asl, _contour_minor)
+				var m_maj := fposmod(h_asl, _contour_major)
+				var band := clampf((0.18 + slope * 0.25) * (_contour_minor / 5.0), 0.16, _contour_minor * 0.22)
+				if m_maj < band * 1.45 or m_maj > _contour_major - band * 1.45:
 					col = col.lerp(c_contour_idx, 0.48)
-				elif m5 < band or m5 > 5.0 - band:
+				elif m_min < band or m_min > _contour_minor - band:
 					col = col.lerp(c_contour, 0.24)
 
-				# Subtle grid lines every 200m
-				var wx := -MAP_HALF + (float(px) / float(TEX_SIZE - 1)) * MAP_SPAN
-				var wz := -MAP_HALF + (float(py) / float(TEX_SIZE - 1)) * MAP_SPAN
-				if absf(fposmod(wx + 1000.0, 200.0)) < 2.2 or absf(fposmod(wz + 1000.0, 200.0)) < 2.2:
+				# Subtle grid lines
+				var wx := -map_half + (float(px) / float(TEX_SIZE - 1)) * map_span
+				var wz := -map_half + (float(py) / float(TEX_SIZE - 1)) * map_span
+				var gw := _grid_step * 0.011
+				if absf(fposmod(wx + map_span, _grid_step)) < gw or absf(fposmod(wz + map_span, _grid_step)) < gw:
 					col = col.lerp(Color(0.18, 0.22, 0.20), 0.16)
 
 			img.set_pixel(px, py, col)
@@ -457,14 +511,23 @@ func refresh_catalog() -> void:
 			var cat := "sight"
 			var icon := "◆"
 			var col := Color(0.95, 0.80, 0.34)
-			if id in ["lake", "waterfall", "azure_tarn", "hotsprings"]:
+			var lm_cat := String(lm.get("category", ""))
+			if lm_cat == "water" or id in ["lake", "waterfall", "azure_tarn", "hotsprings", "velicke_pleso", "dlhe_pleso", "velicky_vodopad"]:
 				cat = "water"
 				icon = "≈"
 				col = Color(0.38, 0.84, 0.98)
-			elif id in ["summit", "sunridge", "crag", "highland_pass"]:
+			elif lm_cat in ["peak", "pass"] or id in ["summit", "sunridge", "crag", "highland_pass", "vychodna_vysoka", "gerlach", "polsky_hreben"]:
 				cat = "peak"
 				icon = "▲"
 				col = Color(0.96, 0.62, 0.38)
+			elif lm_cat == "hut":
+				cat = "sight"
+				icon = "⌂"
+				col = Color(0.98, 0.78, 0.42)
+			elif lm_cat == "start":
+				cat = "sight"
+				icon = "★"
+				col = Color(0.46, 0.92, 0.52)
 			elif id in ["crystal_grotto", "echo_tunnel", "frostfang_ice"]:
 				cat = "cave"
 				icon = "∩"
@@ -481,7 +544,7 @@ func refresh_catalog() -> void:
 				"icon": icon,
 				"color": col,
 				"pos": Vector2(p3.x, p3.z),
-				"elev": int(round(p3.y)),
+				"elev": int(round(p3.y + _elev_offset)),
 				"discovered": bool(lm.get("discovered", false)),
 				"grade": ""
 			})
@@ -502,7 +565,7 @@ func refresh_catalog() -> void:
 				"icon": "⛓",
 				"color": Color(0.98, 0.52, 0.16),
 				"pos": Vector2(s0.x, s0.z),
-				"elev": int(round(s0.y)),
+				"elev": int(round(s0.y + _elev_offset)),
 				"discovered": false,
 				"grade": grade
 			})
@@ -622,6 +685,8 @@ func set_waypoint(pos: Vector2, label: String, kind: String = "") -> void:
 	waypoint_kind = kind
 	if _clear_wp_btn != null:
 		_clear_wp_btn.disabled = false
+	if _teleport_btn != null:
+		_teleport_btn.disabled = false
 	if _wp_status_lbl != null:
 		var d := int(round(Vector2(player_pos.x, player_pos.z).distance_to(pos)))
 		var brg := _bearing_cardinal(Vector2(player_pos.x, player_pos.z), pos)
@@ -642,6 +707,8 @@ func clear_waypoint() -> void:
 	waypoint_kind = ""
 	if _clear_wp_btn != null:
 		_clear_wp_btn.disabled = true
+	if _teleport_btn != null:
+		_teleport_btn.disabled = true
 	if _wp_status_lbl != null:
 		_wp_status_lbl.text = "Klikni na atrakciu alebo na mapu pre navigáciu"
 		_wp_status_lbl.add_theme_color_override("font_color", Color(0.76, 0.82, 0.74))
@@ -722,21 +789,21 @@ func _adjust_zoom(factor: float) -> void:
 		_map_canvas.queue_redraw()
 
 func _clamp_view_center() -> void:
-	var half_x := MAP_HALF / view_zoom
-	var half_y := MAP_HALF / view_zoom
+	var half_x := map_half / view_zoom
+	var half_y := map_half / view_zoom
 	if _map_canvas != null and _map_canvas.size.x > 1.0 and _map_canvas.size.y > 1.0:
 		var xf := _full_map_xform(_map_canvas.size)
 		var ppm := maxf(0.0001, float(xf["px_per_m"]))
 		half_x = (_map_canvas.size.x * 0.5) / ppm
 		half_y = (_map_canvas.size.y * 0.5) / ppm
-	var lim_x := maxf(0.0, MAP_HALF - half_x)
-	var lim_y := maxf(0.0, MAP_HALF - half_y)
+	var lim_x := maxf(0.0, map_half - half_x)
+	var lim_y := maxf(0.0, map_half - half_y)
 	view_center.x = clampf(view_center.x, -lim_x, lim_x)
 	view_center.y = clampf(view_center.y, -lim_y, lim_y)
 
 func _full_map_xform(canvas_sz: Vector2) -> Dictionary:
 	var side := minf(canvas_sz.x, canvas_sz.y)
-	var px_per_m := (side / MAP_SPAN) * view_zoom
+	var px_per_m := (side / map_span) * view_zoom
 	return {"px_per_m": px_per_m, "center_px": canvas_sz * 0.5, "view_center": view_center}
 
 func _w2s(w: Vector2, xf: Dictionary) -> Vector2:
@@ -785,10 +852,10 @@ func _handle_map_click(click_px: Vector2, xf: Dictionary) -> void:
 		set_waypoint(hit["pos"] as Vector2, String(hit["name"]), String(hit["category"]))
 	else:
 		var wp := _s2w(click_px, xf)
-		wp.x = clampf(wp.x, -MAP_HALF, MAP_HALF)
-		wp.y = clampf(wp.y, -MAP_HALF, MAP_HALF)
-		var elev := int(round(terrain_ref.get_terrain_height(wp.x, wp.y))) if terrain_ref != null else 0
-		set_waypoint(wp, "Bod na mape (%d m)" % elev, "pin")
+		wp.x = clampf(wp.x, -map_half, map_half)
+		wp.y = clampf(wp.y, -map_half, map_half)
+		var elev := int(round(terrain_ref.get_terrain_height(wp.x, wp.y) + _elev_offset)) if terrain_ref != null else 0
+		set_waypoint(wp, "Bod na mape (%d m n.m.)" % elev, "pin")
 
 func _find_entry_at_px(px: Vector2, xf: Dictionary, radius: float) -> Dictionary:
 	var best_d := radius
@@ -841,18 +908,19 @@ func _draw_dashed_line(ctrl: Control, a: Vector2, b: Vector2, col: Color, width:
 func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void:
 	var clip_rect := Rect2(Vector2(-30, -30), ctrl.size + Vector2(60, 60))
 
-	# 1. Cave underground tunnel paths
-	for cave_var in TerrainMath.CAVE_DEFS:
-		var cave: Dictionary = cave_var
-		var pts: Array = cave["points"]
-		var c_col: Color = cave["accent_color"]
-		for i in range(pts.size() - 1):
-			var p0: Vector3 = (pts[i] as Dictionary)["pos"]
-			var p1: Vector3 = (pts[i + 1] as Dictionary)["pos"]
-			var s0 := _w2s(Vector2(p0.x, p0.z), xf)
-			var s1 := _w2s(Vector2(p1.x, p1.z), xf)
-			if clip_rect.has_point(s0) or clip_rect.has_point(s1):
-				_draw_dashed_line(ctrl, s0, s1, Color(c_col.r, c_col.g, c_col.b, 0.72), 2.2 if detailed else 1.5, 5.0, 4.0)
+	# 1. Cave underground tunnel paths (wilderness only)
+	if not _is_real_tatry:
+		for cave_var in TerrainMath.CAVE_DEFS:
+			var cave: Dictionary = cave_var
+			var pts: Array = cave["points"]
+			var c_col: Color = cave["accent_color"]
+			for i in range(pts.size() - 1):
+				var p0: Vector3 = (pts[i] as Dictionary)["pos"]
+				var p1: Vector3 = (pts[i + 1] as Dictionary)["pos"]
+				var s0 := _w2s(Vector2(p0.x, p0.z), xf)
+				var s1 := _w2s(Vector2(p1.x, p1.z), xf)
+				if clip_rect.has_point(s0) or clip_rect.has_point(s1):
+					_draw_dashed_line(ctrl, s0, s1, Color(c_col.r, c_col.g, c_col.b, 0.72), 2.2 if detailed else 1.5, 5.0, 4.0)
 
 	# 2. KST Hiking Trails (casing + color line)
 	if trails_ref != null:
@@ -1012,8 +1080,8 @@ func _draw_full_map() -> void:
 		return
 	var sz := _map_canvas.size
 	var xf := _full_map_xform(sz)
-	var tl := _w2s(Vector2(-MAP_HALF, -MAP_HALF), xf)
-	var br := _w2s(Vector2(MAP_HALF, MAP_HALF), xf)
+	var tl := _w2s(Vector2(-map_half, -map_half), xf)
+	var br := _w2s(Vector2(map_half, map_half), xf)
 	_map_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.12, 0.16, 0.13))
 	_map_canvas.draw_texture_rect(base_texture, Rect2(tl, br - tl), false)
 	_draw_world_overlays(_map_canvas, xf, true)
@@ -1027,7 +1095,7 @@ func _draw_full_map() -> void:
 	_map_canvas.draw_string(font, cp + Vector2(-4, -2), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.96, 0.84))
 
 	# Scale Bar (bottom-left)
-	var bar_m := 100.0 if view_zoom >= 1.8 else 200.0
+	var bar_m := (500.0 if view_zoom >= 1.8 else 1000.0) if _is_real_tatry else (100.0 if view_zoom >= 1.8 else 200.0)
 	var bar_px := bar_m * float(xf["px_per_m"])
 	var bp := Vector2(16, sz.y - 22)
 	_map_canvas.draw_rect(Rect2(bp - Vector2(6, 18), Vector2(bar_px + 12, 26)), Color(0.05, 0.07, 0.06, 0.78))
@@ -1040,10 +1108,10 @@ func _draw_minimap() -> void:
 	if _minimap_canvas == null or base_texture == null:
 		return
 	var sz := _minimap_canvas.size
-	var px_per_m := sz.x / (MINIMAP_HALF_M * 2.0)
+	var px_per_m := sz.x / (minimap_half_m * 2.0)
 	var xf := {"px_per_m": px_per_m, "center_px": sz * 0.5, "view_center": Vector2(player_pos.x, player_pos.z)}
-	var tl := _w2s(Vector2(-MAP_HALF, -MAP_HALF), xf)
-	var br := _w2s(Vector2(MAP_HALF, MAP_HALF), xf)
+	var tl := _w2s(Vector2(-map_half, -map_half), xf)
+	var br := _w2s(Vector2(map_half, map_half), xf)
 	_minimap_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.10, 0.14, 0.11))
 	_minimap_canvas.draw_texture_rect(base_texture, Rect2(tl, br - tl), false)
 	_draw_world_overlays(_minimap_canvas, xf, false)

@@ -64,7 +64,15 @@
           <h2 id="settingsHeading">Nastavenia spustenia</h2>
         </div>
 
-        <form id="settingsForm" class="settings-grid">
+        <form id="settingsForm" class="settings-grid" aria-labelledby="settingsHeading">
+          <div class="field">
+            <label for="mapSelect">Mapa</label>
+            <select id="mapSelect" name="map">
+              <option value="velicka" selected>Vysoké Tatry — Velická dolina (1:1 reálna)</option>
+              <option value="wilderness">Tatry Wilderness (sandbox)</option>
+            </select>
+          </div>
+
           <div class="field">
             <label for="qualitySelect">Kvalita</label>
             <select id="qualitySelect" name="quality">

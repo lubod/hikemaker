@@ -55,6 +55,11 @@ uniform sampler2D asphalt_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 
 uniform float world_size = 1500.0;
 uniform float water_y = 7.5;
+uniform bool real_tatry_mode = false;
+uniform float real_base_asl = 920.0;
+uniform vec4 real_tarn_0 = vec4(0.0, 0.0, 0.0, -9999.0);
+uniform vec4 real_tarn_1 = vec4(0.0, 0.0, 0.0, -9999.0);
+uniform vec4 real_tarn_2 = vec4(0.0, 0.0, 0.0, -9999.0);
 uniform bool slope_overlay = false;
 uniform float u_time = 0.0;
 uniform float u_cloud_strength = 0.44;
@@ -212,6 +217,12 @@ vec3 triplanar_world_normal(sampler2D ntex, vec3 wp, vec3 wn, float scale, float
 }
 
 float local_water_y(vec2 xz) {
+	if (real_tatry_mode) {
+		if (real_tarn_0.w > -900.0 && distance(xz, real_tarn_0.xy) < real_tarn_0.z) return real_tarn_0.w;
+		if (real_tarn_1.w > -900.0 && distance(xz, real_tarn_1.xy) < real_tarn_1.z) return real_tarn_1.w;
+		if (real_tarn_2.w > -900.0 && distance(xz, real_tarn_2.xy) < real_tarn_2.z) return real_tarn_2.w;
+		return -9999.0;
+	}
 	if (distance(xz, vec2(0.0, -68.0)) < 23.0) return 33.0;
 	if (distance(xz, vec2(235.0, -225.0)) < 54.0) return 28.0;
 	if (distance(xz, vec2(-195.0, -205.0)) < 28.0) return 25.0;
@@ -332,11 +343,12 @@ void fragment() {
 		BINORMAL = normalize(mat3(VIEW_MATRIX) * o_bin);
 	} else {
 		float h = wp.y;
+		float h_biome = real_tatry_mode ? ((h + real_base_asl - 900.0) * 0.044 + 8.0) : h;
 		float loc_wy = local_water_y(wp.xz);
 		vec2 uv = wp.xz * 0.11;
 		vec2 ddx_uv = dFdx(uv);
 		vec2 ddy_uv = dFdy(uv);
-		float macro = fbm(wp.xz * 0.032);
+		float macro = fbm(wp.xz * (real_tatry_mode ? 0.012 : 0.032));
 		float tile_blend = smoothstep(0.28, 0.74, noise2(wp.xz * 0.055 + vec2(9.1, 2.3)));
 
 		// Distance-faded 4-step Parallax Occlusion Mapping (POM) within 18m with explicit gradients
@@ -348,7 +360,7 @@ void fragment() {
 			vec2 cur_uv = uv;
 			float layer_d = 0.0;
 			float shore_w = 1.0 - smoothstep(loc_wy - 0.2, loc_wy + 1.0, h);
-			float for_w = smoothstep(0.36, 0.68, macro) * smoothstep(10.0, 17.0, h);
+			float for_w = smoothstep(0.36, 0.68, macro) * smoothstep(10.0, 17.0, h_biome);
 			for (int pi = 0; pi < 4; pi++) {
 				float hm = textureGrad(meadow_orm, cur_uv, ddx_uv, ddy_uv).b;
 				float hf = textureGrad(forest_orm, cur_uv * 1.15, ddx_uv * 1.15, ddy_uv * 1.15).b;
@@ -376,7 +388,9 @@ void fragment() {
 		meadow_tint = mix(meadow_tint, vec3(0.44, 0.37, 0.23), smoothstep(0.64, 0.90, loam_var) * 0.28);
 		m_alb *= meadow_tint;
 
-		float forest_fac = smoothstep(0.36, 0.68, macro) * smoothstep(10.0, 17.0, h) * (1.0 - smoothstep(28.0, 42.0, h)) * 0.85;
+		float forest_fac = real_tatry_mode
+			? smoothstep(0.18, 0.56, macro) * (1.0 - smoothstep(32.0, 40.0, h_biome)) * (1.0 - smoothstep(0.32, 0.52, slope)) * 0.92
+			: smoothstep(0.36, 0.68, macro) * smoothstep(10.0, 17.0, h_biome) * (1.0 - smoothstep(28.0, 42.0, h_biome)) * 0.85;
 		vec3 f_alb = vec3(0.14, 0.22, 0.10);
 		vec3 f_nrm = vec3(0.0, 0.0, 1.0);
 		vec3 f_orm = vec3(1.0, 0.85, 0.5);
@@ -391,8 +405,8 @@ void fragment() {
 		vec2 splat_uv = wp.xz / world_size + vec2(0.5);
 		bool in_splat = splat_uv.x >= 0.0 && splat_uv.x <= 1.0 && splat_uv.y >= 0.0 && splat_uv.y <= 1.0;
 		vec4 sp = in_splat ? texture(splat_tex, splat_uv) : vec4(0.0);
-		float subalpine_band = smoothstep(19.0, 29.0, h) * (1.0 - smoothstep(46.0, 58.0, h));
-		float scree_w = smoothstep(0.19, 0.35, slope) * smoothstep(22.0, 32.0, h);
+		float subalpine_band = smoothstep(real_tatry_mode ? 28.0 : 19.0, real_tatry_mode ? 36.0 : 29.0, h_biome) * (1.0 - smoothstep(real_tatry_mode ? 48.0 : 46.0, real_tatry_mode ? 62.0 : 58.0, h_biome));
+		float scree_w = smoothstep(0.19, 0.35, slope) * smoothstep(22.0, 32.0, h_biome);
 		float gravel_var = (macro - 0.5) * 0.72 + (fbm(wp.xz * 0.14) - 0.5) * 0.45;
 		float shore_fac = clamp((1.0 - smoothstep(loc_wy - 0.25, loc_wy + 1.05 + gravel_var, h)) * 0.96, 0.0, 1.0);
 		bool need_cobble = (shore_fac > 0.005) || (subalpine_band > 0.005 && scree_w > 0.005) || (sp.g > 0.005);
@@ -405,10 +419,10 @@ void fragment() {
 			c_orm = sample_anti_tile(cobble_orm, uv * 1.35, tile_blend);
 		}
 
-		float snow_line = mix(59.0, 6.8, u_snow_cover) + slope * mix(26.0, 11.0, u_snow_cover) + (macro - 0.5) * 9.0 - (1.0 - v_ao) * mix(16.0, 6.0, u_snow_cover);
+		float snow_line = (real_tatry_mode ? mix(66.5, 16.0, u_snow_cover) : mix(59.0, 6.8, u_snow_cover)) + slope * mix(26.0, 11.0, u_snow_cover) + (macro - 0.5) * 9.0 - (1.0 - v_ao) * mix(16.0, 6.0, u_snow_cover);
 		float snow_ledge = smoothstep(mix(0.56, 0.26, u_snow_cover), mix(0.76, 0.54, u_snow_cover), wn.y + (1.0 - v_ao) * 0.16);
 		float snow_drift = (u_snow_cover > 0.01) ? clamp(0.85 + (fbm(wp.xz * 0.09) - 0.35) * 0.65, 0.4, 1.0) : 1.0;
-		float snow_fac = smoothstep(snow_line - 2.5, snow_line + 3.5, h) * snow_ledge * (1.0 - smoothstep(0.34, mix(0.56, 0.78, u_snow_cover), slope));
+		float snow_fac = smoothstep(snow_line - 2.5, snow_line + 3.5, h_biome) * snow_ledge * (1.0 - smoothstep(0.34, mix(0.56, 0.78, u_snow_cover), slope));
 		snow_fac = clamp(snow_fac * mix(1.0, snow_drift, u_snow_cover), 0.0, 1.0);
 		vec3 s_alb = vec3(0.94, 0.96, 1.0);
 		vec3 s_nrm = vec3(0.0, 0.0, 1.0);
@@ -419,7 +433,7 @@ void fragment() {
 			s_orm = sample_anti_tile(snow_orm, uv * 0.75, tile_blend);
 		}
 
-		float rock_fac = clamp(max(smoothstep(0.24, 0.43, slope), smoothstep(42.0, 58.0, h) * 0.90), 0.0, 1.0);
+		float rock_fac = clamp(max(smoothstep(0.24, 0.43, slope), smoothstep(42.0, 56.0, h_biome) * 0.92), 0.0, 1.0);
 		vec3 r_alb = vec3(0.5);
 		vec3 r_orm = vec3(1.0, 0.85, 0.5);
 		vec3 r_world_nrm = wn;
@@ -437,15 +451,17 @@ void fragment() {
 			float vert_joint = sin((wp.x * 0.22 - wp.z * 0.19) + rock_warp * 1.15);
 			float vert_flute = sin((wp.x * 0.36 - wp.z * 0.30) + fbm(wp.xz * 0.06) * 4.2);
 			float horz_strata = sin(wp.y * 0.32 + wp.x * 0.08 - wp.z * 0.07 + rock_warp * 0.75);
-			float dolomites_alt = smoothstep(46.0, 82.0, h);
+			float dolomites_alt = smoothstep(46.0, 82.0, h_biome);
 			vec3 low_rock_tint = mix(vec3(0.36, 0.39, 0.43), vec3(0.62, 0.61, 0.58), smoothstep(-0.45, 0.65, dip_bed));
-			vec3 high_dolomite_tint = mix(vec3(0.58, 0.61, 0.66), vec3(0.88, 0.85, 0.80), smoothstep(-0.35, 0.60, horz_strata));
+			vec3 high_dolomite_tint = real_tatry_mode
+				? mix(vec3(0.42, 0.44, 0.48), vec3(0.68, 0.67, 0.66), smoothstep(-0.35, 0.60, horz_strata))
+				: mix(vec3(0.58, 0.61, 0.66), vec3(0.88, 0.85, 0.80), smoothstep(-0.35, 0.60, horz_strata));
 			vec3 rock_tint = mix(low_rock_tint, high_dolomite_tint, dolomites_alt);
 			float seam = 1.0 - smoothstep(0.76, 0.99, abs(horz_strata)) * 0.15 - smoothstep(0.82, 0.99, abs(vert_joint)) * 0.11 - smoothstep(0.76, 0.99, abs(vert_flute)) * 0.16;
 			r_alb = r_base * rock_tint * seam;
-			float rock_lichen = smoothstep(0.58, 0.85, fbm(wp.xz * 0.16 + vec2(7.3, 1.9))) * (1.0 - smoothstep(32.0, 56.0, h));
+			float rock_lichen = smoothstep(0.58, 0.85, fbm(wp.xz * 0.16 + vec2(7.3, 1.9))) * (1.0 - smoothstep(32.0, 56.0, h_biome));
 			r_alb = mix(r_alb, vec3(0.46, 0.48, 0.30) * r_luma, rock_lichen * 0.35);
-			float rock_ledge_green = smoothstep(0.60, 0.84, wn.y) * (1.0 - smoothstep(26.0, 44.0, h)) * smoothstep(0.32, 0.68, fbm(wp.xz * 0.11));
+			float rock_ledge_green = smoothstep(0.60, 0.84, wn.y) * (1.0 - smoothstep(26.0, 44.0, h_biome)) * smoothstep(0.32, 0.68, fbm(wp.xz * 0.11));
 			r_alb = mix(r_alb, m_alb * vec3(0.76, 0.90, 0.64), rock_ledge_green * 0.65);
 			float rock_seep = smoothstep(0.62, 0.88, fbm(vec2(wp.x * 0.30 + wp.z * 0.30, wp.y * 0.045))) * smoothstep(0.18, 0.55, slope);
 			r_alb *= mix(1.0, 0.64, rock_seep);
@@ -460,12 +476,12 @@ void fragment() {
 		vec3 base_nrm = mix(m_nrm, f_nrm, forest_mask);
 		vec3 cur_orm = mix(m_orm, f_orm, forest_mask);
 
-		// High/Low Tatras subalpine hoľné lúky + dark kosodrevina belts + pale Dolomites talus/scree fans (h = 19..58m)
+		// High/Low Tatras subalpine hoľné lúky + dark kosodrevina belts + pale Dolomites talus/scree fans (h_biome = 19..58m)
 		if (subalpine_band > 0.005) {
 			float koso_patch = smoothstep(0.44, 0.68, fbm(wp.xz * 0.075 + vec2(3.1, -5.4))) * (1.0 - smoothstep(0.24, 0.40, slope));
 			vec3 alpine_turf = m_alb * vec3(0.88, 1.02, 0.62);
 			vec3 koso_col = vec3(0.07, 0.18, 0.08) * (0.85 + 0.30 * macro);
-			vec3 scree_col = c_alb * mix(vec3(0.74, 0.77, 0.81), vec3(0.90, 0.91, 0.92), smoothstep(32.0, 56.0, h));
+			vec3 scree_col = c_alb * mix(vec3(0.74, 0.77, 0.81), vec3(0.90, 0.91, 0.92), smoothstep(32.0, 56.0, h_biome));
 			vec3 subalpine_col = mix(alpine_turf, koso_col, koso_patch * 0.78);
 			subalpine_col = mix(subalpine_col, scree_col, scree_w);
 			float subalpine_fac = subalpine_band * max(koso_patch * 0.80, scree_w * 0.92);

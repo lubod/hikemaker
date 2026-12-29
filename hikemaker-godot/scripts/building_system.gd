@@ -186,7 +186,7 @@ func compute_bridge_plan(x: float, z: float, manual_rot: float, auto_align: bool
 func can_place(id: String, x: float, z: float, rotation_y: float = 0.0, auto_align: bool = false) -> Dictionary:
 	if not CATALOG.has(id):
 		return {"ok": false, "reason": "Unknown structure"}
-	var max_b := TerrainMath.PLAY_LIMIT - 16.0
+	var max_b := (terrain_ref.play_limit if terrain_ref != null else TerrainMath.PLAY_LIMIT) - 16.0
 	if absf(x) > max_b or absf(z) > max_b:
 		return {"ok": false, "reason": "Too close to valley boundary"}
 	if caves_ref != null and caves_ref.is_near_portal(x, z, 10.0):
@@ -1358,3 +1358,131 @@ func import_data(list: Array) -> void:
 			max_id_num = maxi(max_id_num, int(id_s.substr(dash + 1)))
 		place_building(d["type"], float(d["x"]), float(d["z"]), float(d.get("rotation", 0.0)), d)
 	next_id = maxi(next_id, max_id_num + 1)
+
+func place_sliezsky_dom(x: float, z: float, yaw: float) -> Dictionary:
+	var y := terrain_ref.get_terrain_height(x, z)
+	var root := Node3D.new()
+	root.position = Vector3(x, y, z)
+	root.rotation.y = yaw
+
+	var stone_mat := StandardMaterial3D.new()
+	stone_mat.albedo_color = Color(0.56, 0.56, 0.55)
+	stone_mat.roughness = 0.88
+	var plaster_mat := StandardMaterial3D.new()
+	plaster_mat.albedo_color = Color(0.86, 0.84, 0.79)
+	plaster_mat.roughness = 0.82
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_color = Color(0.24, 0.25, 0.27)
+	roof_mat.roughness = 0.55
+	roof_mat.metallic = 0.35
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.36, 0.24, 0.14)
+	wood_mat.roughness = 0.86
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.10, 0.16, 0.22)
+	glass_mat.roughness = 0.08
+	glass_mat.metallic = 0.72
+	glass_mat.emission_enabled = true
+	glass_mat.emission = Color(1.0, 0.76, 0.42)
+	glass_mat.emission_energy_multiplier = 0.14
+
+	# Stone foundation terrace overlooking Velické pleso (sunk deep into slope)
+	var base := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(36.0, 10.0, 18.0)
+	base.mesh = bm
+	base.material_override = stone_mat
+	base.position = Vector3(0.0, -3.6, 0.0)
+	root.add_child(base)
+
+	# Main hotel body (3 stories)
+	var body := MeshInstance3D.new()
+	var bdm := BoxMesh.new()
+	bdm.size = Vector3(32.0, 10.5, 13.0)
+	body.mesh = bdm
+	body.material_override = plaster_mat
+	body.position = Vector3(0.0, 6.4, -0.5)
+	root.add_child(body)
+
+	# Timber balcony strips facing the tarn (+Z)
+	for floor_i in range(2):
+		var bal := MeshInstance3D.new()
+		var bal_m := BoxMesh.new()
+		bal_m.size = Vector3(30.0, 1.1, 1.4)
+		bal.mesh = bal_m
+		bal.material_override = wood_mat
+		bal.position = Vector3(0.0, 4.4 + float(floor_i) * 3.4, 6.4)
+		root.add_child(bal)
+
+	# Framed alpine hotel windows facing front & back
+	for side_z in [-7.05, 6.05]:
+		for row in range(3):
+			for col in range(-5, 6):
+				var frame := MeshInstance3D.new()
+				var fm := BoxMesh.new()
+				fm.size = Vector3(1.55, 1.48, 0.16)
+				frame.mesh = fm
+				frame.material_override = wood_mat
+				frame.position = Vector3(float(col) * 2.6, 3.2 + float(row) * 3.1, side_z)
+				root.add_child(frame)
+				var win := MeshInstance3D.new()
+				var wm := BoxMesh.new()
+				wm.size = Vector3(1.30, 1.24, 0.20)
+				win.mesh = wm
+				win.material_override = glass_mat
+				win.position = Vector3(float(col) * 2.6, 3.2 + float(row) * 3.1, side_z)
+				root.add_child(win)
+
+	# Iconic dark pitched alpine roof (two sloped slabs)
+	for side in [-1.0, 1.0]:
+		var rf := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(34.5, 0.65, 9.6)
+		rf.mesh = rm
+		rf.material_override = roof_mat
+		rf.position = Vector3(0.0, 13.5, -0.5 + side * 3.6)
+		rf.rotation.x = side * 0.44
+		root.add_child(rf)
+
+	# Wooden terrace railing
+	var rail := MeshInstance3D.new()
+	var rlm := BoxMesh.new()
+	rlm.size = Vector3(35.6, 1.0, 0.25)
+	rail.mesh = rlm
+	rail.material_override = wood_mat
+	rail.position = Vector3(0.0, 1.9, 8.7)
+	root.add_child(rail)
+
+	# Solid physics collision box
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 2
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(33.0, 12.0, 14.0)
+	cs.shape = bx
+	cs.position = Vector3(0.0, 6.0, -0.5)
+	sb.add_child(cs)
+	root.add_child(sb)
+
+	# Title sign facing trail
+	var lbl := Label3D.new()
+	lbl.text = "HORSKÝ HOTEL SLIEZSKY DOM  •  1670 m"
+	lbl.font_size = 42
+	lbl.pixel_size = 0.012
+	lbl.modulate = Color(1.0, 0.94, 0.78)
+	lbl.outline_size = 8
+	lbl.outline_modulate = Color(0.08, 0.08, 0.08)
+	lbl.position = Vector3(0.0, 11.2, 6.3)
+	root.add_child(lbl)
+
+	add_child(root)
+	var data := {
+		"id": "sliezsky_dom",
+		"type": "hut",
+		"name": "Sliezsky dom",
+		"x": x, "y": y, "z": z,
+		"rotation": yaw,
+		"scenic_score": 100
+	}
+	instances.append({"data": data, "root": root, "anim": Callable()})
+	return data

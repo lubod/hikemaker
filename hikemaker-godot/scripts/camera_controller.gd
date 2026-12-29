@@ -256,8 +256,11 @@ func clear_input_drags() -> void:
 	dragging_look = false
 	dragging_orbit = false
 
+func _play_limit() -> float:
+	return terrain_ref.play_limit if terrain_ref != null else TerrainMath.PLAY_LIMIT
+
 func get_feet_elevation() -> float:
-	return _avatar_feet_pos().y
+	return _avatar_feet_pos().y + (terrain_ref.elevation_offset_m if terrain_ref != null else 0.0)
 
 func _safe_look_at(cam_node: Node3D, target: Vector3) -> void:
 	var diff := target - cam_node.position
@@ -344,6 +347,8 @@ func setup(terrain: TerrainSystem, buildings: BuildingSystem = null, nature: Nat
 	nature_ref = nature
 	caves_ref = caves
 	world_features_ref = world_features
+	if camera != null and terrain_ref != null and terrain_ref.map_mode == "velicka":
+		camera.far = 9500.0
 	if avatar != null:
 		avatar.call("setup_world", terrain_ref, nature_ref)
 	reset_player_spawn()
@@ -641,9 +646,9 @@ func set_mode(next: String) -> void:
 			pointer_lock_changed.emit(false)
 		var look_dir := Vector3(-sin(yaw), 0.0, -cos(yaw))
 		orbit_target = Vector3(
-			clampf(player_pos.x + look_dir.x * 34.0, -TerrainMath.PLAY_LIMIT + 20.0, TerrainMath.PLAY_LIMIT - 20.0),
+			clampf(player_pos.x + look_dir.x * 34.0, -_play_limit() + 20.0, _play_limit() - 20.0),
 			terrain_ref.get_terrain_height(player_pos.x, player_pos.z) + 5.0,
-			clampf(player_pos.z + look_dir.z * 34.0, -TerrainMath.PLAY_LIMIT + 20.0, TerrainMath.PLAY_LIMIT - 20.0)
+			clampf(player_pos.z + look_dir.z * 34.0, -_play_limit() + 20.0, _play_limit() - 20.0)
 		)
 		orbit_yaw = yaw
 		orbit_pitch = 0.62
@@ -662,7 +667,8 @@ func set_mode(next: String) -> void:
 			player_pos.x = p2.x
 			player_pos.z = p2.y
 			var deck_y := _get_combined_deck_y(player_pos.x, player_pos.z)
-			var gy := maxf(maxf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z), deck_y), TerrainMath.WATER_Y - 0.62)
+			var w_floor := (terrain_ref.get_water_surface_y(player_pos.x, player_pos.z) - 0.62) if terrain_ref.is_water_at(player_pos.x, player_pos.z) else -9999.0
+			var gy := maxf(maxf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z), deck_y), w_floor)
 			player_pos.y = maxf(player_pos.y, gy + 1.85)
 		visual_eye_y = player_pos.y
 		if view_mode == "drone":
@@ -1146,8 +1152,8 @@ func _try_auto_climb(push_dir_2d: Vector2, min_dot: float = 0.55) -> bool:
 			snapped = (nature_ref.resolve_player_movement(snapped, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
 		if buildings_ref != null:
 			snapped = (buildings_ref.resolve_player_movement(snapped, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
-		player_pos.x = clampf(snapped.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-		player_pos.z = clampf(snapped.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+		player_pos.x = clampf(snapped.x, -_play_limit(), _play_limit())
+		player_pos.z = clampf(snapped.y, -_play_limit(), _play_limit())
 	_climb_air_frames = 0
 	climb_has_surface = false
 	_climb_visual_feet = Vector3(player_pos.x, player_pos.y - 1.85, player_pos.z)
@@ -1216,8 +1222,8 @@ func _simulate_swim_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pre
 		for _s in range(substeps):
 			var prev2 := Vector2(player_pos.x, player_pos.z)
 			var cand2 := Vector2(
-				clampf(prev2.x + step_dir.x * sub_len, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT),
-				clampf(prev2.y + step_dir.y * sub_len, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+				clampf(prev2.x + step_dir.x * sub_len, -_play_limit(), _play_limit()),
+				clampf(prev2.y + step_dir.y * sub_len, -_play_limit(), _play_limit())
 			)
 			var ch := terrain_ref.get_terrain_height(cand2.x, cand2.y)
 			var csl := terrain_ref.get_terrain_slope_deg(cand2.x, cand2.y)
@@ -1234,7 +1240,7 @@ func _simulate_swim_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pre
 					var tangent := step_dir - wn * step_dir.dot(wn)
 					if tangent.length_squared() > 0.04:
 						tangent = tangent.normalized() * sub_len * 0.72
-						cand2 = Vector2(clampf(prev2.x + tangent.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT), clampf(prev2.y + tangent.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT))
+						cand2 = Vector2(clampf(prev2.x + tangent.x, -_play_limit(), _play_limit()), clampf(prev2.y + tangent.y, -_play_limit(), _play_limit()))
 						if terrain_ref.get_terrain_height(cand2.x, cand2.y) > surf_y + 0.20 and terrain_ref.get_terrain_slope_deg(cand2.x, cand2.y) > 40.0:
 							swim_vel_xz *= 0.4
 							break
@@ -1306,7 +1312,7 @@ func _finish_obs_mantle(cand_xz: Vector2, surface_y: float, moved: float) -> flo
 	var base_xz := Vector2(player_pos.x, player_pos.z)
 	var in_proj := (cand_xz - base_xz).dot(-climb_normal)
 	var vault_xz := cand_xz if in_proj >= 0.78 else (base_xz - climb_normal * 0.90)
-	vault_xz = Vector2(clampf(vault_xz.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT), clampf(vault_xz.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT))
+	vault_xz = Vector2(clampf(vault_xz.x, -_play_limit(), _play_limit()), clampf(vault_xz.y, -_play_limit(), _play_limit()))
 	var hit_tag := String(climb_obs_col.get("hit", ""))
 	var is_rock_or_cliff := (hit_tag == "rock" or hit_tag == "cliff")
 	var land_feet := maxf(maxf(surface_y, climb_top_y), terrain_ref.get_terrain_height(vault_xz.x, vault_xz.y))
@@ -1337,16 +1343,16 @@ func _finish_obs_mantle(cand_xz: Vector2, surface_y: float, moved: float) -> flo
 			var spos: Vector2 = nproj["pos"]
 			climb_normal = nproj["normal"]
 			spos = (nature_ref.resolve_player_movement(spos, final_feet, PLAYER_RADIUS))["pos"]
-			player_pos.x = clampf(spos.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-			player_pos.z = clampf(spos.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+			player_pos.x = clampf(spos.x, -_play_limit(), _play_limit())
+			player_pos.z = clampf(spos.y, -_play_limit(), _play_limit())
 			player_pos.y = maxf(final_feet, terrain_ref.get_terrain_height(player_pos.x, player_pos.z)) + 1.85
 			visual_eye_y = lerpf(visual_eye_y, player_pos.y, 0.8)
 			_mantle_timer = 0.42
 			climb_grip_triggered.emit(true)
 			return maxf(moved, 0.5)
 
-	player_pos.x = clampf(vault_xz.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-	player_pos.z = clampf(vault_xz.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+	player_pos.x = clampf(vault_xz.x, -_play_limit(), _play_limit())
+	player_pos.z = clampf(vault_xz.y, -_play_limit(), _play_limit())
 	player_pos.y = final_feet + 1.85
 	visual_eye_y = player_pos.y
 	var v_sl := terrain_ref.get_terrain_slope_deg(player_pos.x, player_pos.z)
@@ -1381,13 +1387,13 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 		vel_y = 7.6
 		air_push_vel = climb_normal * 4.5
 		climb_cooldown = 0.50
-		var j_xz := Vector2(clampf(player_pos.x + climb_normal.x * 0.45, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT), clampf(player_pos.z + climb_normal.y * 0.45, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT))
+		var j_xz := Vector2(clampf(player_pos.x + climb_normal.x * 0.45, -_play_limit(), _play_limit()), clampf(player_pos.z + climb_normal.y * 0.45, -_play_limit(), _play_limit()))
 		if nature_ref != null:
 			j_xz = (nature_ref.resolve_player_movement(j_xz, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
 		if buildings_ref != null:
 			j_xz = (buildings_ref.resolve_player_movement(j_xz, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
-		player_pos.x = clampf(j_xz.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-		player_pos.z = clampf(j_xz.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+		player_pos.x = clampf(j_xz.x, -_play_limit(), _play_limit())
+		player_pos.z = clampf(j_xz.y, -_play_limit(), _play_limit())
 		footing_label = "Airborne"
 		jump_triggered.emit("wall_jump")
 		return 0.0
@@ -1397,13 +1403,13 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 		climb_is_ferrata = false
 		ferrata_ik_data = {}
 		climb_cooldown = 0.50
-		var d_xz := Vector2(clampf(player_pos.x + climb_normal.x * 0.45, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT), clampf(player_pos.z + climb_normal.y * 0.45, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT))
+		var d_xz := Vector2(clampf(player_pos.x + climb_normal.x * 0.45, -_play_limit(), _play_limit()), clampf(player_pos.z + climb_normal.y * 0.45, -_play_limit(), _play_limit()))
 		if nature_ref != null:
 			d_xz = (nature_ref.resolve_player_movement(d_xz, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
 		if buildings_ref != null:
 			d_xz = (buildings_ref.resolve_player_movement(d_xz, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
-		player_pos.x = clampf(d_xz.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-		player_pos.z = clampf(d_xz.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+		player_pos.x = clampf(d_xz.x, -_play_limit(), _play_limit())
+		player_pos.z = clampf(d_xz.y, -_play_limit(), _play_limit())
 		return 0.0
 
 	if climb_is_ferrata and ferrata_ref != null:
@@ -1446,8 +1452,8 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 				ed2 = Vector2(en3.x, en3.z)
 			ed2 = ed2.normalized() if ed2.length_squared() > 0.001 else Vector2.UP
 			var out2 := Vector2(
-				clampf(exit_p.x + ed2.x * 1.15, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT),
-				clampf(exit_p.z + ed2.y * 1.15, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+				clampf(exit_p.x + ed2.x * 1.15, -_play_limit(), _play_limit()),
+				clampf(exit_p.z + ed2.y * 1.15, -_play_limit(), _play_limit())
 			)
 			var deck_exit := _get_combined_deck_y(out2.x, out2.y)
 			var exit_y := maxf(terrain_ref.get_terrain_height(out2.x, out2.y), deck_exit)
@@ -1530,8 +1536,8 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 					next_xz = (nature_ref.resolve_player_movement(next_xz, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
 				if buildings_ref != null:
 					next_xz = (buildings_ref.resolve_player_movement(next_xz, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
-				player_pos.x = clampf(next_xz.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-				player_pos.z = clampf(next_xz.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+				player_pos.x = clampf(next_xz.x, -_play_limit(), _play_limit())
+				player_pos.z = clampf(next_xz.y, -_play_limit(), _play_limit())
 				var edge_sl := terrain_ref.get_terrain_slope_deg(player_pos.x, player_pos.z)
 				if edge_sl >= 34.0:
 					climb_is_obs = false
@@ -1556,8 +1562,8 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 			next_xz = (nature_ref.resolve_player_movement(next_xz, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
 		if buildings_ref != null:
 			next_xz = (buildings_ref.resolve_player_movement(next_xz, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
-		player_pos.x = clampf(next_xz.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-		player_pos.z = clampf(next_xz.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+		player_pos.x = clampf(next_xz.x, -_play_limit(), _play_limit())
+		player_pos.z = clampf(next_xz.y, -_play_limit(), _play_limit())
 		if climb_up >= 0.0:
 			player_pos.y = maxf(player_pos.y, terrain_ref.get_terrain_height(player_pos.x, player_pos.z) + 1.85)
 		moved = absf(player_pos.y - old_y) + absf(climb_side) * 2.4 * dt
@@ -1580,7 +1586,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 		var step2 := (-climb_normal * (climb_up * climb_spd * horiz_per_vert) + tangent * (climb_side * 2.4)) * dt
 		var px0 := player_pos.x
 		var pz0 := player_pos.z
-		var cand2 := Vector2(clampf(px0 + step2.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT), clampf(pz0 + step2.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT))
+		var cand2 := Vector2(clampf(px0 + step2.x, -_play_limit(), _play_limit()), clampf(pz0 + step2.y, -_play_limit(), _play_limit()))
 		var sup_y := -9999.0
 		var hit_k := ""
 		if nature_ref != null:
@@ -1603,8 +1609,8 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 				cand2 = (nature_ref.resolve_player_movement(cand2, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
 				if buildings_ref != null:
 					cand2 = (buildings_ref.resolve_player_movement(cand2, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
-				player_pos.x = clampf(cand2.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-				player_pos.z = clampf(cand2.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+				player_pos.x = clampf(cand2.x, -_play_limit(), _play_limit())
+				player_pos.z = clampf(cand2.y, -_play_limit(), _play_limit())
 				player_pos.y = maxf(player_pos.y + climb_up * climb_spd * dt, terrain_ref.get_terrain_height(player_pos.x, player_pos.z) + 1.85)
 				visual_eye_y = lerpf(visual_eye_y, player_pos.y, minf(1.0, dt * 16.0))
 				_align_climb_to_3d_surface(dt, true)
@@ -1612,16 +1618,16 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 				footing_label = "Bolted Climb" if near_crag else ("Wet Climb" if wetness > 0.45 else "Climbing")
 				return maxf(climb_spd * dt, 0.05)
 
-		player_pos.x = clampf(cand2.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-		player_pos.z = clampf(cand2.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+		player_pos.x = clampf(cand2.x, -_play_limit(), _play_limit())
+		player_pos.z = clampf(cand2.y, -_play_limit(), _play_limit())
 		var h_new := maxf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z), sup_y)
 		var dy := h_new + 1.85 - player_pos.y
 		player_pos.y = h_new + 1.85
 		if nature_ref != null and dy < -0.005:
 			var down_r := nature_ref.resolve_player_movement(Vector2(player_pos.x, player_pos.z), h_new, PLAYER_RADIUS)
 			var dp: Vector2 = down_r["pos"]
-			player_pos.x = clampf(dp.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-			player_pos.z = clampf(dp.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+			player_pos.x = clampf(dp.x, -_play_limit(), _play_limit())
+			player_pos.z = clampf(dp.y, -_play_limit(), _play_limit())
 			h_new = maxf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z), float(down_r.get("support_y", -9999.0)))
 			player_pos.y = maxf(player_pos.y, h_new + 1.85)
 		moved = sqrt((player_pos.x - px0) * (player_pos.x - px0) + (player_pos.z - pz0) * (player_pos.z - pz0) + dy * dy)
@@ -1634,7 +1640,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 		var new_sl := terrain_ref.get_terrain_slope_deg(player_pos.x, player_pos.z)
 		var crest_sl := terrain_ref.get_terrain_slope_deg(player_pos.x - climb_normal.x * 1.5, player_pos.z - climb_normal.y * 1.5)
 		if climb_up > 0.0 and new_sl < 26.0 and crest_sl < 28.0:
-			var crest_xz := Vector2(clampf(player_pos.x - climb_normal.x * 0.65, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT), clampf(player_pos.z - climb_normal.y * 0.65, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT))
+			var crest_xz := Vector2(clampf(player_pos.x - climb_normal.x * 0.65, -_play_limit(), _play_limit()), clampf(player_pos.z - climb_normal.y * 0.65, -_play_limit(), _play_limit()))
 			var crest_sup := -9999.0
 			if nature_ref != null:
 				var cnr := nature_ref.resolve_player_movement(crest_xz, player_pos.y - 1.85, PLAYER_RADIUS)
@@ -1642,8 +1648,8 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 				crest_sup = float(cnr.get("support_y", -9999.0))
 			if buildings_ref != null:
 				crest_xz = (buildings_ref.resolve_player_movement(crest_xz, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
-			player_pos.x = clampf(crest_xz.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-			player_pos.z = clampf(crest_xz.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+			player_pos.x = clampf(crest_xz.x, -_play_limit(), _play_limit())
+			player_pos.z = clampf(crest_xz.y, -_play_limit(), _play_limit())
 			player_pos.y = maxf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z), crest_sup) + 1.85
 			visual_eye_y = player_pos.y
 			loco_state = "walk"
@@ -1775,7 +1781,7 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 		current_surface = "water"
 		footing_label = "Shallows"
 		surf_mult = 0.60
-	elif snow_cover > 0.45 or h_here > 48.0:
+	elif snow_cover > 0.45 or ((terrain_ref.elevation_offset_m + h_here) >= 2280.0 if (terrain_ref != null and terrain_ref.map_mode == "velicka") else h_here > 48.0):
 		current_surface = "snow"
 		footing_label = "Snow"
 		surf_mult = 0.84
@@ -1794,8 +1800,8 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 
 	if not on_ground and air_push_vel.length_squared() > 0.01:
 		var push_cand := Vector2(
-			clampf(player_pos.x + air_push_vel.x * dt, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT),
-			clampf(player_pos.z + air_push_vel.y * dt, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+			clampf(player_pos.x + air_push_vel.x * dt, -_play_limit(), _play_limit()),
+			clampf(player_pos.z + air_push_vel.y * dt, -_play_limit(), _play_limit())
 		)
 		if in_cave and caves_ref != null:
 			var cpush := caves_ref.resolve_player_movement(push_cand, feet_y, PLAYER_RADIUS, current_cave_id)
@@ -1876,8 +1882,8 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 		for _s in range(substeps):
 			var prev2 := Vector2(player_pos.x, player_pos.z)
 			var cand2 := Vector2(
-				clampf(prev2.x + m2.x * sub_len, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT),
-				clampf(prev2.y + m2.y * sub_len, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+				clampf(prev2.x + m2.x * sub_len, -_play_limit(), _play_limit()),
+				clampf(prev2.y + m2.y * sub_len, -_play_limit(), _play_limit())
 			)
 			if not in_cave:
 				var chk := _can_step_onto(prev2.x, prev2.y, cand2.x, cand2.y, on_trail, feet_y)
@@ -1892,7 +1898,7 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 						var tangent := m2 - wall_n * m2.dot(wall_n)
 						if tangent.length_squared() > 0.04:
 							tangent = tangent.normalized() * sub_len * 0.78
-							var slide2 := Vector2(clampf(prev2.x + tangent.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT), clampf(prev2.y + tangent.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT))
+							var slide2 := Vector2(clampf(prev2.x + tangent.x, -_play_limit(), _play_limit()), clampf(prev2.y + tangent.y, -_play_limit(), _play_limit()))
 							var slide_chk := _can_step_onto(prev2.x, prev2.y, slide2.x, slide2.y, on_trail, feet_y)
 							if bool(slide_chk["ok"]):
 								cand2 = slide2
@@ -1993,7 +1999,7 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 			var down2 := Vector2(tn.x, tn.z)
 			if down2.length_squared() > 0.001:
 				var slide := down2.normalized() * ((slope_here - 44.0) * 0.35 * dt)
-				var sp2 := Vector2(clampf(player_pos.x + slide.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT), clampf(player_pos.z + slide.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT))
+				var sp2 := Vector2(clampf(player_pos.x + slide.x, -_play_limit(), _play_limit()), clampf(player_pos.z + slide.y, -_play_limit(), _play_limit()))
 				if nature_ref != null:
 					sp2 = (nature_ref.resolve_player_movement(sp2, feet_y, PLAYER_RADIUS))["pos"]
 				if buildings_ref != null:
@@ -2004,7 +2010,9 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 
 	var post_nat := nature_ref.resolve_player_movement(Vector2(player_pos.x, player_pos.z), player_pos.y - 1.85, PLAYER_RADIUS) if (not in_cave and nature_ref != null) else {"support_y": -9999.0}
 	var deck_y := _get_combined_deck_y(player_pos.x, player_pos.z) if not in_cave else -9999.0
-	var gy := cave_floor_y if in_cave else maxf(maxf(maxf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z), deck_y), float(post_nat.get("support_y", -9999.0))), TerrainMath.WATER_Y - 1.55)
+	var gy := cave_floor_y if in_cave else maxf(maxf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z), deck_y), float(post_nat.get("support_y", -9999.0)))
+	if not in_cave and terrain_ref.is_water_at(player_pos.x, player_pos.z):
+		gy = maxf(gy, terrain_ref.get_water_surface_y(player_pos.x, player_pos.z) - 1.55)
 	var eye_min := gy + 1.85
 
 	var was_on_ground := on_ground
@@ -2045,8 +2053,8 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 	if not in_cave and nature_ref != null and post_feet < feet_y - 0.005:
 		var drop_res := nature_ref.resolve_player_movement(Vector2(player_pos.x, player_pos.z), post_feet, PLAYER_RADIUS)
 		var drop_p: Vector2 = drop_res["pos"]
-		player_pos.x = clampf(drop_p.x, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
-		player_pos.z = clampf(drop_p.y, -TerrainMath.PLAY_LIMIT, TerrainMath.PLAY_LIMIT)
+		player_pos.x = clampf(drop_p.x, -_play_limit(), _play_limit())
+		player_pos.z = clampf(drop_p.y, -_play_limit(), _play_limit())
 		var drop_gy := maxf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z), float(drop_res.get("support_y", -9999.0)))
 		if player_pos.y < drop_gy + 1.85:
 			player_pos.y = drop_gy + 1.85
@@ -2228,7 +2236,7 @@ func _update_architect(dt: float) -> void:
 	if pan.length_squared() > 0.0:
 		pan = pan.normalized()
 		var spd := maxf(28.0, orbit_dist * 0.65)
-		var max_pan := TerrainMath.PLAY_LIMIT - 20.0
+		var max_pan := _play_limit() - 20.0
 		orbit_target.x = clampf(orbit_target.x + pan.x * spd * dt, -max_pan, max_pan)
 		orbit_target.z = clampf(orbit_target.z + pan.z * spd * dt, -max_pan, max_pan)
 

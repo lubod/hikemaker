@@ -48,9 +48,11 @@ ALLOWED_ORIGINS = {
     "http://127.0.0.1:8080",
 }
 
+VALID_MAPS = {"velicka", "wilderness"}
 VALID_QUALITIES = {"laptop", "low", "high", "ultra"}
 VALID_FPS = {30, 45, 60}
 DEFAULT_CONFIG: dict[str, Any] = {
+    "map": "velicka",
     "quality": "laptop",
     "fps": 60,
     "bitrate": 12000,
@@ -207,6 +209,10 @@ def _parse_config(payload: Any, fallback: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ValueError("JSON telo musí byť objekt.")
 
+    map_mode = payload.get("map", fallback.get("map", DEFAULT_CONFIG["map"]))
+    if not isinstance(map_mode, str) or map_mode not in VALID_MAPS:
+        raise ValueError(f"Neplatná mapa '{map_mode}'. Povolené: velicka, wilderness.")
+
     quality = payload.get("quality", fallback.get("quality", DEFAULT_CONFIG["quality"]))
     if not isinstance(quality, str) or quality not in VALID_QUALITIES:
         raise ValueError(f"Neplatná kvalita '{quality}'. Povolené: laptop, low, high, ultra.")
@@ -236,6 +242,7 @@ def _parse_config(payload: Any, fallback: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Parameter 'hidpi' musí byť boolean.")
 
     return {
+        "map": map_mode,
         "quality": quality,
         "fps": fps,
         "bitrate": bitrate,
@@ -314,6 +321,8 @@ def _start_locked(cfg: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     args = [
         "--hub",
         "--daemon",
+        "--map",
+        cfg.get("map", "velicka"),
         "--quality",
         cfg["quality"],
         "--fps",

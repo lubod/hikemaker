@@ -48,6 +48,7 @@ var sky_time := 0.0
 var weather_mode := "clear"
 var active_weather := "clear"
 var quality_preset := "high"
+var real_tatry_mode := false
 var auto_timer := 0.0
 var auto_idx := 0
 
@@ -278,6 +279,22 @@ func _build_mist_volumes() -> void:
 		fv.material = fm
 		add_child(fv)
 		mist_volumes.append(fv)
+
+func configure_for_map(map_mode: String, waterfall_pos: Vector3 = Vector3.ZERO, tarn_pos: Vector3 = Vector3.ZERO) -> void:
+	real_tatry_mode = (map_mode == "velicka")
+	if not real_tatry_mode:
+		return
+	if cam_attr != null:
+		cam_attr.dof_blur_far_distance = 1800.0
+		cam_attr.dof_blur_far_transition = 700.0
+	if mist_volumes.size() >= 4:
+		mist_volumes[0].position = waterfall_pos + Vector3(0.0, 4.0, 0.0)
+		mist_volumes[0].size = Vector3(26.0, 14.0, 26.0)
+		mist_volumes[1].position = tarn_pos + Vector3(0.0, 3.0, 0.0)
+		mist_volumes[1].size = Vector3(130.0, 9.0, 130.0)
+		mist_volumes[2].visible = false
+		mist_volumes[3].visible = false
+	apply_lighting(0.0)
 
 func is_night() -> bool:
 	return time_of_day < 5.85 or time_of_day > 18.25
@@ -611,9 +628,10 @@ func apply_lighting(vegas_index: float) -> void:
 	var night_fog := Color(0.06, 0.09, 0.16).lerp(Color(0.48, 0.12, 0.38), vegas_f * 0.85)
 	env.fog_light_color = night_fog.lerp(day_fog, daylight).lerp(Color(0.82, 0.90, 1.0), lightning_flash * 0.45)
 
-	var w_fog_density := 0.000075 + fog_amount * 0.0038 + snow_amount * 0.00050 + rain_amount * 0.00040
+	var base_fog := 0.000042 if real_tatry_mode else 0.000075
+	var w_fog_density := base_fog + fog_amount * 0.0028 + snow_amount * 0.00050 + rain_amount * 0.00038
 	env.fog_density = w_fog_density + vegas_f * 0.00040
-	env.fog_height_density = lerpf(0.0, 0.036, clampf(fog_amount * 0.90 + rain_amount * 0.25, 0.0, 1.0))
+	env.fog_height_density = 0.0 if real_tatry_mode else lerpf(0.0, 0.036, clampf(fog_amount * 0.90 + rain_amount * 0.25, 0.0, 1.0))
 	env.fog_sky_affect = clampf(0.06 + fog_amount * 0.52 + haze_amount * 0.26, 0.06, 0.86)
 
 	env.volumetric_fog_albedo = env.fog_light_color.lerp(Color.WHITE, 0.35)

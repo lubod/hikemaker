@@ -18,6 +18,7 @@ signal weather_cycle_requested()
 signal quality_cycle_requested()
 signal map_toggle_requested()
 signal minimap_toggle_requested()
+signal teleport_requested(pos: Vector2, label: String)
 signal save_requested()
 signal reset_confirmed()
 
@@ -61,6 +62,7 @@ var drone_btn: Button
 var blaze_btn: Button
 var fp_cta: Button
 var hiker_only_mode := false
+var custom_world_title := ""
 var total_landmarks_count := 15
 var current_view_mode := "first-person"
 var pointer_locked := false
@@ -551,7 +553,7 @@ func _add_tool_btn(parent: HBoxContainer, id: String, text: String, eco := false
 func update_metrics(m: Dictionary) -> void:
 	total_landmarks_count = int(m.get("total_landmarks", 15))
 	if hiker_only_mode:
-		title_lbl.text = "Tatry Wilderness — Hiker Mode"
+		title_lbl.text = custom_world_title if custom_world_title != "" else "Tatry Wilderness — Hiker Mode"
 	else:
 		title_lbl.text = m["park_title"]
 	budget_lbl.text = "$%s" % str(m["budget"])
@@ -685,9 +687,23 @@ func _refresh_pointer_hint() -> void:
 	else:
 		pointer_lbl.text = "Mouse-look • Shift/R Run • Space Jump • Esc free" if pointer_locked else "WASD • Shift/R Run • Space Jump • Click Look"
 
+func set_world_title(title: String, guide_title: String = "") -> void:
+	custom_world_title = title
+	if title_lbl != null:
+		title_lbl.text = title
+	if guide_dialog != null and guide_title != "":
+		guide_dialog.title = guide_title
+
 func setup_map(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildings: BuildingSystem, caves: CaveSystem = null) -> void:
+	if terrain != null:
+		total_landmarks_count = terrain.landmarks.size()
 	if hiking_map != null:
 		hiking_map.set_world_refs(terrain, trails, ferrata, buildings, caves)
+		if not hiking_map.teleport_requested.is_connected(_on_map_teleport):
+			hiking_map.teleport_requested.connect(_on_map_teleport)
+
+func _on_map_teleport(pos: Vector2, label: String) -> void:
+	teleport_requested.emit(pos, label)
 
 func is_map_open() -> bool:
 	return hiking_map != null and bool(hiking_map.is_map_open())

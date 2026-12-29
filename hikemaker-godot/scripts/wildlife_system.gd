@@ -1078,10 +1078,11 @@ func _update_overlay_color(idx: int, integrity: int) -> void:
 		mat.albedo_color = Color(0.95, 0.22, 0.25, 0.76)
 
 func set_overlay_visible(vis: bool) -> void:
-	overlay_root.visible = vis
+	if overlay_root != null:
+		overlay_root.visible = vis
 
 func is_overlay_visible() -> bool:
-	return overlay_root.visible
+	return overlay_root != null and overlay_root.visible
 
 func update_animals(dt: float, elapsed: float, buildings: Array, player_pos: Vector3 = Vector3(9999.0, 0.0, 9999.0)) -> void:
 	_update_fish(dt, elapsed, player_pos)

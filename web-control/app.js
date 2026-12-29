@@ -23,6 +23,7 @@
   const refreshLogsBtn = document.getElementById('refreshLogsBtn');
   const footerStatus = document.getElementById('footerStatus');
 
+  const mapSelect = document.getElementById('mapSelect');
   const qualitySelect = document.getElementById('qualitySelect');
   const fpsSelect = document.getElementById('fpsSelect');
   const bitrateSelect = document.getElementById('bitrateSelect');
@@ -54,6 +55,9 @@
 
   function applyConfigToForm(cfg) {
     if (!cfg) return;
+    if (mapSelect && ['velicka', 'wilderness'].includes(cfg.map)) {
+      mapSelect.value = cfg.map;
+    }
     if (['laptop', 'low', 'high', 'ultra'].includes(cfg.quality)) {
       qualitySelect.value = cfg.quality;
     }
@@ -68,6 +72,7 @@
 
   function readFormConfig() {
     return {
+      map: mapSelect ? mapSelect.value : 'velicka',
       quality: qualitySelect.value,
       fps: Number(fpsSelect.value),
       bitrate: Number(bitrateSelect.value),
@@ -78,6 +83,7 @@
   function configsEqual(a, b) {
     if (!a || !b) return true;
     return (
+      (a.map || 'velicka') === (b.map || 'velicka') &&
       a.quality === b.quality &&
       Number(a.fps) === Number(b.fps) &&
       Number(a.bitrate) === Number(b.bitrate) &&
@@ -98,9 +104,10 @@
 
   function formatProfile(cfg) {
     if (!cfg) return '—';
+    const mapLbl = cfg.map === 'wilderness' ? 'Wilderness' : 'Velická';
     const scale = cfg.hidpi ? '2×' : '1×';
     const kbps = cfg.bitrate ? `${Math.round(cfg.bitrate / 1000)}M` : '';
-    return `${cfg.quality} · ${cfg.fps} fps · ${kbps} · ${scale}`;
+    return `${mapLbl} · ${cfg.quality} · ${cfg.fps} fps · ${kbps} · ${scale}`;
   }
 
   function formatSystem(sys) {
@@ -264,8 +271,8 @@
     updateDirtyNote();
   }
 
-  [qualitySelect, fpsSelect, bitrateSelect, hidpiSelect].forEach((el) => {
-    el.addEventListener('change', handleSettingChange);
+  [mapSelect, qualitySelect, fpsSelect, bitrateSelect, hidpiSelect].forEach((el) => {
+    if (el) el.addEventListener('change', handleSettingChange);
   });
 
   startBtn.addEventListener('click', () => {
