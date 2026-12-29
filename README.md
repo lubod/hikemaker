@@ -45,8 +45,10 @@ Or open the Godot Project Manager → **Import** → select `hikemaker-godot/pro
 
 | Key / Input | Action |
 | --- | --- |
-| `W A S D` | Move / Swim / Climb |
-| Mouse click | Toggle mouse-look (`Esc` releases cursor) |
+| `W A S D` / `↑ ↓` | Move forward/back/strafe / Swim / Climb |
+| `← →` / `Q E` | Turn camera left/right (while climbing: `← →` traverse sideways) |
+| `PgUp` / `PgDn` | Tilt camera pitch up/down |
+| Mouse click / Right-drag | Toggle mouse-look (`Esc` releases cursor) or hold right button to look |
 | `Shift` / `R` | Sprint / Toggle run |
 | `Space` | Jump / Wall-jump / Swim up |
 | `C` | Dive underwater / Drop from climb |
@@ -55,6 +57,26 @@ Or open the Godot Project Manager → **Import** → select `hikemaker-godot/pro
 | `N` | Toggle corner minimap |
 | `V` | Cycle weather (`Clear`, `Mist`, `Rain`, `Storm`, `Snow`, `Auto`) |
 | `G` | Cycle graphics preset (`High` → `Laptop` → `Low` → `Ultra`) |
+
+### Remote Browser Play (Linux GPU Server)
+
+On a headless Linux server with a GPU and [Selkies](https://github.com/selkies-project/selkies), you can stream the game at 60 FPS with VA-API H.264, Opus audio, Pointer Lock, and `--keyboard-keys-only=true|locked` (fixes macOS Press-and-Hold intercepting `WASD`):
+
+```bash
+# Tailscale HTTPS mode (for direct browser access / Prod Sites Hub on port 8088)
+./hikemaker-godot/tools/play_remote.sh --hub --daemon
+./hikemaker-godot/tools/play_remote.sh --hub status
+./hikemaker-godot/tools/play_remote.sh --hub stop
+
+# Localhost-only SSH tunnel mode (port 8080)
+./hikemaker-godot/tools/play_remote.sh --daemon
+ssh -L 8080:127.0.0.1:8080 <user>@<server>
+# Then open http://localhost:8080/
+```
+
+Useful options: `--quality laptop|low|high|ultra`, `--res WxH`, `--hidpi`, `--fps N`, `--bitrate KBPS`, `--editor`, `--perf-log`.
+
+CLI flags supported directly by Godot after `--`: `--quality <preset>`, `--fps-cap <N>`, `--perf-log`, `--perf-exit <N>`.
 
 ## Automated Verification
 

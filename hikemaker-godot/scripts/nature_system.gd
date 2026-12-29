@@ -1449,14 +1449,14 @@ func setup(terrain: TerrainSystem, animal_polys: Array, caves: CaveSystem = null
 		if pr_stump_lod0 != null:
 			_spawn_single_chunk(c, b_stumps[c], pr_stump_lod0, null, true, false, true, 110.0)
 		if pr_root_cluster != null:
-			_spawn_single_chunk(c, b_micro_roots[c], pr_root_cluster, null, true, false, true, 48.0)
+			_spawn_single_chunk(c, b_micro_roots[c], pr_root_cluster, null, true, false, true, 72.0)
 		if pr_dry_branches != null:
-			_spawn_single_chunk(c, b_micro_branches[c], pr_dry_branches, null, true, false, true, 48.0)
+			_spawn_single_chunk(c, b_micro_branches[c], pr_dry_branches, null, true, false, true, 72.0)
 		if pr_moss_clump != null:
-			_spawn_single_chunk(c, b_micro_moss[c], pr_moss_clump, null, true, false, true, 48.0)
+			_spawn_single_chunk(c, b_micro_moss[c], pr_moss_clump, null, true, false, true, 72.0)
 		if pr_pebble_small != null:
-			_spawn_single_chunk(c, b_micro_pebbles[c], pr_pebble_small, mossy_rock_mat, true, false, true, 48.0)
-		_spawn_single_chunk(c, b_micro_cones[c], pine_cone_mesh, pine_cone_mat, true, false, true, 48.0)
+			_spawn_single_chunk(c, b_micro_pebbles[c], pr_pebble_small, mossy_rock_mat, true, false, true, 72.0)
+		_spawn_single_chunk(c, b_micro_cones[c], pine_cone_mesh, pine_cone_mat, true, false, true, 72.0)
 		_spawn_single_chunk(c, b_kelp[c], kelp_mesh, aquatic_flora_mat, true, false, false, 105.0)
 		_spawn_single_chunk(c, b_riverweed[c], riverweed_mesh, aquatic_flora_mat, true, false, false, 95.0)
 		_spawn_single_chunk(c, b_lily_pads[c], lily_pad_mesh, lily_mat, true, false, false, 115.0)
@@ -1859,7 +1859,6 @@ func _load_photoreal_mesh(
 	var prop_shader := load("res://shaders/photoreal_prop.gdshader")
 	var moss_tex := _load_tex("forest_albedo.png")
 
-	var out_mesh := ArrayMesh.new()
 	var im := ImporterMesh.new()
 	var total_tris := 0
 	var s_out_idx := 0
@@ -1964,9 +1963,6 @@ func _load_photoreal_mesh(
 					_photoreal_prop_mats.append(sh_mat)
 
 			var s_mat: Material = sh_mat if sh_mat != null else src_mat
-			out_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-			if s_mat != null:
-				out_mesh.surface_set_material(s_out_idx, s_mat)
 			im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, s_mat)
 			if arr[Mesh.ARRAY_INDEX] is PackedInt32Array and (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
 				total_tris += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
@@ -1979,9 +1975,9 @@ func _load_photoreal_mesh(
 		return null
 	if total_tris > 800:
 		im.generate_lods(deg_to_rad(25.0), deg_to_rad(60.0), [])
-		var lod_mesh := im.get_mesh()
-		if lod_mesh != null and lod_mesh.get_surface_count() == s_out_idx:
-			out_mesh = lod_mesh
+	var out_mesh := im.get_mesh()
+	if out_mesh == null or out_mesh.get_surface_count() != s_out_idx:
+		return null
 	photoreal_loaded_count += 1
 	return out_mesh
 
@@ -2728,6 +2724,9 @@ func apply_quality_scale(lod_scale: float, grass_fade_scale: float, preset: Stri
 	var lod1_s := lod_scale
 	var detail_s := grass_fade_scale
 	var hide_lod0 := false
+	var hide_small_lod0 := false
+	var lod0_min_end := 14.0
+	var detail_min_end := 16.0
 	var shadow_trunks := false
 	var shadow_small_rocks := true
 	if preset == "ultra":
@@ -2735,20 +2734,26 @@ func apply_quality_scale(lod_scale: float, grass_fade_scale: float, preset: Stri
 		lod1_s = 1.20
 		detail_s = 1.15
 		hide_lod0 = false
+		hide_small_lod0 = false
 		shadow_trunks = true
 		shadow_small_rocks = true
 	elif preset == "laptop":
-		lod0_s = 0.34
+		lod0_s = 0.62
 		lod1_s = 0.44
-		detail_s = 0.60
+		detail_s = 0.65
 		hide_lod0 = false
+		hide_small_lod0 = true
+		lod0_min_end = 68.0
+		detail_min_end = 68.0
 		shadow_trunks = false
 		shadow_small_rocks = false
 	elif preset == "low":
 		lod0_s = 0.0
 		lod1_s = 0.38
-		detail_s = 0.48
+		detail_s = 0.55
 		hide_lod0 = true
+		hide_small_lod0 = true
+		detail_min_end = 56.0
 		shadow_trunks = false
 		shadow_small_rocks = false
 	else:
@@ -2756,6 +2761,7 @@ func apply_quality_scale(lod_scale: float, grass_fade_scale: float, preset: Stri
 		lod1_s = 1.0
 		detail_s = 1.0
 		hide_lod0 = false
+		hide_small_lod0 = false
 		shadow_trunks = false
 		shadow_small_rocks = true
 
@@ -2770,26 +2776,26 @@ func apply_quality_scale(lod_scale: float, grass_fade_scale: float, preset: Stri
 		var role := String(rec["role"])
 		var base_sh := bool(rec.get("base_shadow", false))
 		if role == "lod0":
-			if hide_lod0:
+			if hide_lod0 or (hide_small_lod0 and b_end < 70.0):
 				mmi.visible = false
 			else:
 				mmi.visible = true
-				mmi.visibility_range_end = maxf(14.0, b_end * lod0_s)
+				mmi.visibility_range_end = maxf(lod0_min_end, b_end * lod0_s)
 				mmi.visibility_range_end_margin = maxf(2.0, b_mar * minf(1.0, lod0_s))
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if base_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif role in ["tree_trunk_lod1", "tree_canopy_lod1", "rock_lod1", "landmark_lod1", "lod1"]:
-			if hide_lod0 or b_beg <= 0.0:
+			if hide_lod0 or b_beg <= 0.0 or (hide_small_lod0 and b_beg < 70.0):
 				mmi.visibility_range_begin = 0.0
 				mmi.visibility_range_begin_margin = 0.0
 			else:
-				mmi.visibility_range_begin = maxf(14.0, b_beg * lod0_s)
+				mmi.visibility_range_begin = maxf(lod0_min_end, b_beg * lod0_s)
 				mmi.visibility_range_begin_margin = maxf(2.0, b_mar * minf(1.0, lod0_s))
-			mmi.visibility_range_end = maxf(40.0, b_end * lod1_s) if b_end > 0.0 else 0.0
+			mmi.visibility_range_end = maxf(68.0, b_end * lod1_s) if b_end > 0.0 else 0.0
 			var allow_sh := base_sh and not (role == "tree_trunk_lod1" and not shadow_trunks) and not (role == "rock_lod1" and not shadow_small_rocks)
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if allow_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			if b_end > 0.0:
-				mmi.visibility_range_end = maxf(16.0, b_end * detail_s)
+				mmi.visibility_range_end = maxf(detail_min_end, b_end * detail_s)
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if base_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if grass_mat != null:
 		grass_mat.set_shader_parameter("fade_start", 60.0 * detail_s)

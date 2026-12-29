@@ -570,7 +570,8 @@ func _update_lizards(dt: float, player_pos: Vector3) -> void:
 		if not on_boulder:
 			var nrm := terrain_ref.get_terrain_normal(pos.x, pos.z)
 			var up_n := nrm.normalized() if nrm.length_squared() > 0.01 else Vector3.UP
-			var right := up_n.cross(fwd).normalized()
+			var up_cross := up_n.cross(fwd)
+			var right := up_cross.normalized() if up_cross.length_squared() > 1e-6 else Vector3.RIGHT
 			var aligned_fwd := right.cross(up_n).normalized()
 			basis = Basis(right, up_n, aligned_fwd)
 		var xf := Transform3D(basis.scaled(Vector3.ONE * float(l["scale"])), pos)
@@ -720,7 +721,8 @@ func _update_rabbits(dt: float, player_pos: Vector3) -> void:
 		r["spd"] = cur_spd
 
 		var yaw := float(r["yaw"])
-		var fwd := Vector3(sin(yaw), pitch_tilt, cos(yaw)).normalized()
+		var safe_pitch := clampf(pitch_tilt, -0.85, 0.85)
+		var fwd := Vector3(sin(yaw), safe_pitch, cos(yaw)).normalized()
 		var xf := Transform3D(Basis.looking_at(-fwd, Vector3.UP).scaled(Vector3.ONE * float(r["scale"])), pos + Vector3(0.0, hop_y, 0.0))
 		mm_rabbit.set_instance_transform(idx, xf)
 		mm_rabbit.set_instance_custom_data(idx, Color(phase, cur_spd, 1.0, 0.0))

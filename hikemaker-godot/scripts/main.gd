@@ -1009,7 +1009,7 @@ func _check_discoveries() -> void:
 			hud.push_toast(t_title, lm["subtitle"], "discovery")
 			found = true
 	if found:
-		if HIKER_ONLY_MODE and verify_dir == "":
+		if HIKER_ONLY_MODE and verify_dir == "" and verify_routes_path == "":
 			_save_hiker_progress()
 		if hud.hiking_map != null:
 			hud.hiking_map.refresh_catalog()
@@ -1040,14 +1040,14 @@ func _compute_ambient_look_target() -> Vector3:
 			continue
 		var tgt := root.global_position + Vector3(0.0, 1.1, 0.0)
 		var d := p.distance_to(tgt)
-		if d < 28.0 and d < best_d and (tgt - p).normalized().dot(fwd) > 0.20:
+		if d > 0.01 and d < 28.0 and d < best_d and (tgt - p).normalized().dot(fwd) > 0.20:
 			best_d = d
 			best_pt = tgt
 	if best_pt == Vector3.INF:
 		for lm in terrain.landmarks:
 			var lpos: Vector3 = lm["pos"]
 			var d := p.distance_to(lpos)
-			if d < 35.0 and d < best_d and (lpos - p).normalized().dot(fwd) > 0.25:
+			if d > 0.01 and d < 35.0 and d < best_d and (lpos - p).normalized().dot(fwd) > 0.25:
 				best_d = d
 				best_pt = lpos
 	return best_pt
