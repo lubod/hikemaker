@@ -73,6 +73,7 @@ var _pulse_t := 0.0
 var _pulse_redraw_accum := 0.0
 var _minimap_bottom_margin := 74.0
 var _last_catalog_refresh := -10.0
+var _last_vp_size := Vector2.ZERO
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -85,16 +86,18 @@ func _sync_viewport_layout() -> void:
 	var vp := get_viewport_rect().size
 	if vp.x < 10.0 or vp.y < 10.0:
 		return
+	_last_vp_size = vp
 	position = Vector2.ZERO
 	size = vp
 	if map_backdrop != null:
 		map_backdrop.position = Vector2.ZERO
 		map_backdrop.size = vp
 	if map_panel != null:
-		var pad_x := clampf(vp.x * 0.045, 24.0, 72.0)
-		var pad_y := clampf(vp.y * 0.055, 24.0, 56.0)
+		var pad_x := clampf(vp.x * 0.03, 14.0, 48.0)
+		var pad_y := clampf(vp.y * 0.04, 14.0, 40.0)
 		map_panel.position = Vector2(pad_x, pad_y)
 		map_panel.size = Vector2(vp.x - pad_x * 2.0, vp.y - pad_y * 2.0)
+		map_panel.clip_contents = true
 	if minimap_panel != null:
 		minimap_panel.position = Vector2(vp.x - 212.0, vp.y - 196.0 - _minimap_bottom_margin)
 		minimap_panel.size = Vector2(196.0, 196.0)
@@ -106,6 +109,9 @@ func set_minimap_bottom_margin(margin: float) -> void:
 	_sync_viewport_layout()
 
 func _process(dt: float) -> void:
+	var cur_vp := get_viewport_rect().size
+	if cur_vp != _last_vp_size:
+		_sync_viewport_layout()
 	if map_open or (minimap_visible and waypoint_active):
 		_pulse_t += dt * 3.8
 		_pulse_redraw_accum += dt
@@ -246,17 +252,22 @@ func _build_ui() -> void:
 	_map_title_lbl.text = "Turistická mapa — Vysoké Tatry & Dolina"
 	_map_title_lbl.add_theme_font_size_override("font_size", 16)
 	_map_title_lbl.add_theme_color_override("font_color", Color(0.96, 0.89, 0.68))
+	_map_title_lbl.clip_text = true
+	_map_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_map_title_lbl.custom_minimum_size = Vector2(220, 0)
+	_map_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_title_lbl.size_flags_stretch_ratio = 1.4
 	hdr.add_child(_map_title_lbl)
 
 	_wp_status_lbl = Label.new()
 	_wp_status_lbl.text = "Klikni na atrakciu alebo na mapu pre navigáciu"
 	_wp_status_lbl.add_theme_font_size_override("font_size", 12)
 	_wp_status_lbl.add_theme_color_override("font_color", Color(0.76, 0.82, 0.74))
+	_wp_status_lbl.clip_text = true
+	_wp_status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_wp_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wp_status_lbl.size_flags_stretch_ratio = 1.0
 	hdr.add_child(_wp_status_lbl)
-
-	var h_sp := Control.new()
-	h_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(h_sp)
 
 	var z_out := Button.new()
 	z_out.text = "−"
@@ -353,7 +364,7 @@ func _build_ui() -> void:
 	side_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side_vb.size_flags_stretch_ratio = 1.0
-	side_vb.custom_minimum_size = Vector2(275, 0)
+	side_vb.custom_minimum_size = Vector2(250, 0)
 	side_vb.add_theme_constant_override("separation", 6)
 	body_hb.add_child(side_vb)
 

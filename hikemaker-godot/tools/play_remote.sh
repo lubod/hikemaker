@@ -355,7 +355,7 @@ else
   {
     printf '%s\n' '#!/usr/bin/env bash'
     printf '%s\n' 'export SDL_VIDEODRIVER=wayland'
-    printf 'exec %s%q --path %q --display-driver wayland --rendering-driver vulkan --gpu-index 0 -- %s\n' \
+    printf 'exec %s%q --path %q --display-driver wayland --rendering-driver vulkan --gpu-index 0 --fullscreen -- %s\n' \
       "$LAUNCH_PREFIX" "$GODOT_BIN" "$PROJECT_DIR" "$EXTRA_QUOTED"
   } >"$LAUNCH_SCRIPT"
 fi
@@ -401,8 +401,8 @@ if [[ "$USE_DESKTOP" -eq 1 ]]; then
 else
   SELKIES_ARGS+=(
     "--session=$LAUNCH_SCRIPT"
-    "--desktop=false"
-    "--wm-maximize=true"
+    "--desktop=false|locked"
+    "--wm-maximize=true|locked"
     "--wm-decorations=false"
     "--wm-keybinds=false"
     "--wm-menus=false"

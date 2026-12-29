@@ -54,6 +54,8 @@ var _cli_perf_log: bool = false
 var _cli_perf_exit: int = 0
 var _perf_log_count: int = 0
 var _perf_log_accum: float = 0.0
+var _last_screen_sz := Vector2i.ZERO
+var _screen_sync_accum := 0.0
 var _verify_run_start := Vector2(36.0, 92.0)
 var _verify_run_end := Vector2(18.0, 68.0)
 
@@ -221,6 +223,27 @@ func _ready() -> void:
 		cam_ctrl.drone_dist = 4.6
 		cam_ctrl.drone_pitch = 0.24
 		cam_ctrl._sync_immediate()
+	_sync_window_to_screen()
+
+func _sync_window_to_screen() -> void:
+	if DisplayServer.get_name() == "headless" or verify_dir != "" or verify_velicka_dir != "":
+		return
+	var scr := DisplayServer.screen_get_size()
+	if scr.x < 640 or scr.y < 400:
+		return
+	if scr != _last_screen_sz:
+		_last_screen_sz = scr
+		var win := DisplayServer.window_get_size()
+		if absi(win.x - scr.x) > 4 or absi(win.y - scr.y) > 4:
+			var wmode := DisplayServer.window_get_mode()
+			if wmode == DisplayServer.WINDOW_MODE_FULLSCREEN or wmode == DisplayServer.WINDOW_MODE_MAXIMIZED:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				DisplayServer.window_set_size(scr)
+				DisplayServer.window_set_mode(wmode)
+			else:
+				DisplayServer.window_set_size(scr)
+		if hud != null and hud.hiking_map != null:
+			hud.hiking_map._sync_viewport_layout()
 
 func _parse_cli_args() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -1226,6 +1249,10 @@ func _process(dt: float) -> void:
 	var step_dt := minf(0.05, dt)
 	elapsed += step_dt
 	steep_toast_cd = maxf(0.0, steep_toast_cd - step_dt)
+	_screen_sync_accum += step_dt
+	if _screen_sync_accum >= 0.5:
+		_screen_sync_accum = 0.0
+		_sync_window_to_screen()
 
 	var ui_blocking := hud.guide_dialog.visible or hud.reset_dialog.visible or hud.is_map_open()
 	if ui_blocking:
