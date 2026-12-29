@@ -474,7 +474,7 @@ func _build_ui() -> void:
 
 	guide_dialog = AcceptDialog.new()
 	guide_dialog.title = "HikeMaker 3D — Field Guide"
-	guide_dialog.dialog_text = "First-Person / Follow-Drone Explorer:\n• F toggles Follow-Drone 3rd-person camera (Scroll zooms closer/higher, Mouse/Right-Drag orbits)\n• WASD / Arrows Move (↑↓ forward/back, ←→ turn; while climbing ←→ traverse), Hold Shift or press R to Run, Space Jump\n• Swim (Auto): Walk or jump into rivers/lakes to swim; C dives, Space rises\n• Climb (Auto): Walk straight into boulders or steep cliffs to climb automatically; W/S or ↑/↓ up/down, A/D or ←/→ traverse, Space wall-jump, C drop\n• Click scene for mouse-look (Esc releases), or Right-Drag / Q·E / ←·→ (PgUp/PgDn pitch)\n• B toggles Blaze Trail while hiking • Tab flies to 3D Architect • V cycles weather\n\n3D Architect Builder:\n• Right/Middle-Drag Orbit, Scroll Zoom, WASD / Arrows Pan, X Demolish\n• R / Shift+R / Shift+Scroll rotates structures in 15° steps\n• Bridges auto-align across rivers & span bank-to-bank (R for manual)"
+	guide_dialog.dialog_text = "First-Person / Follow-Drone Explorer:\n• F toggles Follow-Drone 3rd-person camera (Scroll zooms closer/higher, Mouse/Right-Drag orbits)\n• WASD Move / Strafe, Hold Shift or press R to Run, Space Jump\n• Arrows (← → ↑ ↓) Look / Rotate camera only (never move); Q·E / PgUp·PgDn also look\n• Swim (Auto): Walk or jump into rivers/lakes to swim; C dives, Space rises\n• Climb (Auto): Walk straight into boulders or steep cliffs to climb automatically; W/S up/down, A/D traverse, Space wall-jump, C drop\n• Click scene for mouse-look (Esc releases), or Right-Drag / Arrows / Q·E / PgUp·PgDn\n• B toggles Blaze Trail while hiking • Tab flies to 3D Architect • V cycles weather\n\n3D Architect Builder:\n• Right/Middle-Drag Orbit, Scroll Zoom, WASD Pan, Arrows Orbit, X Demolish\n• R / Shift+R / Shift+Scroll rotates structures in 15° steps\n• Bridges auto-align across rivers & span bank-to-bank (R for manual)"
 	add_child(guide_dialog)
 
 	reset_dialog = ConfirmationDialog.new()
@@ -535,7 +535,7 @@ func set_hiker_only_mode(enabled: bool) -> void:
 		title_lbl.add_theme_color_override("font_color", Color(0.94, 0.88, 0.74))
 		sights_lbl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.48))
 		guide_dialog.title = "Tatry Wilderness — Hiker Field Guide"
-		guide_dialog.dialog_text = "Hiking & Exploration Controls:\n• M opens full interactive Topographic Tourist Map (zoom, pan, attractions, click-to-navigate)\n• N toggles live Corner Minimap (click minimap to open full map)\n• WASD / Arrows Move along marked trails (↑↓ forward/back, ←→ turn / climb traverse)\n• Follow wooden rázcestník signposts to lakes, waterfalls, caves, wooden boardwalks & via ferratas\n• Hold Shift or press R to Run • Space Jump\n• F toggles 3rd-person Follow Camera / First-Person view • Scroll zooms\n• Walk into rivers/lakes to Swim (C dives, Space rises)\n• Walk into boulders, cliffs, or via ferrata rungs to Climb automatically (W/S or ↑/↓ up/down, A/D or ←/→ traverse, Space wall-jump)\n• Click scene for mouse-look (Esc releases) • V cycles Weather • G cycles Graphics quality"
+		guide_dialog.dialog_text = "Hiking & Exploration Controls:\n• M opens full interactive Topographic Tourist Map (zoom, pan, attractions, click-to-navigate)\n• N toggles live Corner Minimap (click minimap to open full map)\n• WASD Move along marked trails • Arrows (← → ↑ ↓) Look / Rotate camera only\n• Follow wooden rázcestník signposts to lakes, waterfalls, caves, wooden boardwalks & via ferratas\n• Hold Shift or press R to Run • Space Jump\n• F toggles 3rd-person Follow Camera / First-Person view • Scroll zooms\n• Walk into rivers/lakes to Swim (C dives, Space rises)\n• Walk into boulders, cliffs, or via ferrata rungs to Climb automatically (W/S up/down, A/D traverse, Space wall-jump)\n• Click scene for mouse-look (Esc releases) • V cycles Weather • G cycles Graphics quality"
 	else:
 		top_panel.add_theme_stylebox_override("panel", _glass_style())
 		fp_bar.add_theme_stylebox_override("panel", _glass_style())
@@ -681,7 +681,7 @@ func is_stamina_visible() -> bool:
 
 func _refresh_pointer_hint() -> void:
 	if hiker_only_mode:
-		pointer_lbl.text = "WASD • R beh • Space skok • M mapa"
+		pointer_lbl.text = "WASD pohyb • Šípky pohľad • R beh • Space skok • M mapa"
 	elif current_view_mode == "drone":
 		pointer_lbl.text = "Mouse Orbit • Shift/R Run • Space Jump • Scroll" if pointer_locked else "WASD • Shift/R Run • Space Jump • Scroll Zoom"
 	else:

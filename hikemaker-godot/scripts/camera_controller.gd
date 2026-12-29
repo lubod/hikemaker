@@ -2106,16 +2106,16 @@ func _key_held(k: Key) -> bool:
 	return Input.is_key_pressed(k) or Input.is_physical_key_pressed(k)
 
 func _update_first_person(dt: float, snow_cover: float = 0.0, wetness: float = 0.0) -> float:
-	if _key_held(KEY_Q) or (loco_state != "climb" and _key_held(KEY_LEFT)):
+	if _key_held(KEY_Q) or _key_held(KEY_LEFT):
 		yaw += dt * 1.9
-	if _key_held(KEY_E) or (loco_state != "climb" and _key_held(KEY_RIGHT)):
+	if _key_held(KEY_E) or _key_held(KEY_RIGHT):
 		yaw -= dt * 1.9
-	if _key_held(KEY_PAGEUP):
+	if _key_held(KEY_PAGEUP) or _key_held(KEY_UP):
 		if view_mode == "drone":
 			drone_pitch = clampf(drone_pitch - dt * 0.85, 0.06, 1.15)
 		else:
 			pitch = clampf(pitch + dt * 1.2, -1.28, 1.28)
-	if _key_held(KEY_PAGEDOWN):
+	if _key_held(KEY_PAGEDOWN) or _key_held(KEY_DOWN):
 		if view_mode == "drone":
 			drone_pitch = clampf(drone_pitch + dt * 0.85, 0.06, 1.15)
 		else:
@@ -2126,21 +2126,17 @@ func _update_first_person(dt: float, snow_cover: float = 0.0, wetness: float = 0
 	var move := Vector3.ZERO
 	var climb_up := 0.0
 	var climb_side := 0.0
-	if _key_held(KEY_W) or _key_held(KEY_UP):
+	if _key_held(KEY_W):
 		move += fwd
 		climb_up += 1.0
-	if _key_held(KEY_S) or _key_held(KEY_DOWN):
+	if _key_held(KEY_S):
 		move -= fwd
 		climb_up -= 1.0
 	if _key_held(KEY_D):
 		move += right
 		climb_side += 1.0
-	elif loco_state == "climb" and _key_held(KEY_RIGHT):
-		climb_side += 1.0
 	if _key_held(KEY_A):
 		move -= right
-		climb_side -= 1.0
-	elif loco_state == "climb" and _key_held(KEY_LEFT):
 		climb_side -= 1.0
 
 	var sprinting := _key_held(KEY_SHIFT) or run_toggle
@@ -2220,18 +2216,22 @@ func _update_architect(dt: float) -> void:
 	var fwd := Vector3(-sin(orbit_yaw), 0.0, -cos(orbit_yaw))
 	var right := Vector3(cos(orbit_yaw), 0.0, -sin(orbit_yaw))
 	var pan := Vector3.ZERO
-	if _key_held(KEY_W) or _key_held(KEY_UP):
+	if _key_held(KEY_W):
 		pan += fwd
-	if _key_held(KEY_S) or _key_held(KEY_DOWN):
+	if _key_held(KEY_S):
 		pan -= fwd
-	if _key_held(KEY_D) or _key_held(KEY_RIGHT):
+	if _key_held(KEY_D):
 		pan += right
-	if _key_held(KEY_A) or _key_held(KEY_LEFT):
+	if _key_held(KEY_A):
 		pan -= right
-	if _key_held(KEY_Q):
+	if _key_held(KEY_Q) or _key_held(KEY_LEFT):
 		orbit_yaw += dt * 1.5
-	if _key_held(KEY_E):
+	if _key_held(KEY_E) or _key_held(KEY_RIGHT):
 		orbit_yaw -= dt * 1.5
+	if _key_held(KEY_UP):
+		orbit_pitch = clampf(orbit_pitch - dt * 0.9, 0.18, 1.35)
+	if _key_held(KEY_DOWN):
+		orbit_pitch = clampf(orbit_pitch + dt * 0.9, 0.18, 1.35)
 
 	if pan.length_squared() > 0.0:
 		pan = pan.normalized()
