@@ -213,8 +213,11 @@ else
 fi
 
 RUN_USER="${USER:-$(id -un)}"
+RUN_UID="$(id -u)"
 if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" && -w "$XDG_RUNTIME_DIR" ]]; then
   RUN_DIR="$XDG_RUNTIME_DIR"
+elif [[ -d "/run/user/$RUN_UID" && -w "/run/user/$RUN_UID" ]]; then
+  RUN_DIR="/run/user/$RUN_UID"
 else
   RUN_DIR="/tmp"
 fi

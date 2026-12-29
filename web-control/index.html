@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18'%3E%E2%9B%B0%EF%B8%8F%3C/text%3E%3C/svg%3E">
+  <title>HikeMaker 3D — Ovládanie</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="page-header">
+      <div class="brand">
+        <h1><span aria-hidden="true">⛰️</span> HikeMaker 3D</h1>
+        <p>Vysoké Tatry — ovládanie vzdialeného streamu</p>
+      </div>
+      <a class="back-link" href="http://100.64.0.7:8080/">← Prod Hub</a>
+    </header>
+
+    <main class="stack">
+      <section class="card" aria-labelledby="statusHeading">
+        <div class="card-head">
+          <h2 id="statusHeading">Stav a ovládanie</h2>
+          <span id="statusBadge" class="badge unknown">◌ Načítavam…</span>
+        </div>
+
+        <dl class="metrics">
+          <div class="metric">
+            <dt>Selkies / Godot</dt>
+            <dd id="metricProcs">—</dd>
+          </div>
+          <div class="metric">
+            <dt>Beží</dt>
+            <dd id="metricUptime">—</dd>
+          </div>
+          <div class="metric">
+            <dt>Aktívny profil</dt>
+            <dd id="metricProfile">—</dd>
+          </div>
+          <div class="metric">
+            <dt>GPU / Voľná RAM</dt>
+            <dd id="metricSystem">—</dd>
+          </div>
+        </dl>
+
+        <div class="actions">
+          <button id="startBtn" class="btn primary" type="button">▶ Spustiť hru</button>
+          <button id="stopBtn" class="btn danger" type="button" disabled>■ Zastaviť hru</button>
+          <button id="restartBtn" class="btn" type="button" disabled>↻ Reštartovať</button>
+          <a id="openLink" class="btn open" href="https://100.64.0.7:8088/" target="_blank" rel="noopener" aria-disabled="true">↗ Otvoriť hru (HTTPS)</a>
+        </div>
+
+        <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
+
+        <p class="hint">
+          Pri prvom otvorení streamu potvrď v prehliadači self-signed HTTPS certifikát (povolí WebCodecs H.264, Opus audio a Pointer Lock).
+          Po dohraní hru zastav, aby sa uvoľnila GPU a pamäť.
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="settingsHeading">
+        <div class="card-head">
+          <h2 id="settingsHeading">Nastavenia spustenia</h2>
+        </div>
+
+        <form id="settingsForm" class="settings-grid">
+          <div class="field">
+            <label for="qualitySelect">Kvalita</label>
+            <select id="qualitySelect" name="quality">
+              <option value="laptop" selected>Laptop (odporúčané pre iGPU)</option>
+              <option value="low">Low (najvyššie FPS)</option>
+              <option value="high">High (vyššie detaily)</option>
+              <option value="ultra">Ultra (maximum)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="fpsSelect">FPS</label>
+            <select id="fpsSelect" name="fps">
+              <option value="60" selected>60 FPS</option>
+              <option value="45">45 FPS</option>
+              <option value="30">30 FPS</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="bitrateSelect">Bitrate videa</label>
+            <select id="bitrateSelect" name="bitrate">
+              <option value="8000">8 000 kbps (šetrné)</option>
+              <option value="12000" selected>12 000 kbps (vyvážené)</option>
+              <option value="18000">18 000 kbps (ostrejšie)</option>
+              <option value="25000">25 000 kbps (maximum)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="hidpiSelect">Škálovanie</label>
+            <select id="hidpiSelect" name="hidpi">
+              <option value="false" selected>1× CSS (odporúčané pre Mac Retina)</option>
+              <option value="true">2× HiDPI (natívne Retina)</option>
+            </select>
+          </div>
+        </form>
+
+        <p id="dirtyNote" class="dirty-note" hidden>
+          Zmeny sa prejavia pri ďalšom spustení alebo po Reštarte.
+        </p>
+      </section>
+
+      <details id="logsDetails" class="card logs-card">
+        <summary class="logs-summary">
+          <span>Posledné logy</span>
+          <span class="logs-summary-right">
+            <button id="refreshLogsBtn" class="btn small" type="button">↻ Obnoviť</button>
+            <span class="chev" aria-hidden="true">▼</span>
+          </span>
+        </summary>
+        <div class="logs-body">
+          <pre id="logsPre" class="logs-pre">Zatiaľ žiadne logy.</pre>
+        </div>
+      </details>
+    </main>
+
+    <footer id="footerStatus" class="footer">Kontrolujem stav ovládača…</footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
