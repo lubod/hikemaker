@@ -1159,9 +1159,15 @@ func _compute_climb_ik(dt: float, feet_pos: Vector3, climb_normal: Vector2, clim
 		var fr_arm_root: Vector3 = _rest_pos_char[int(_bones["r_arm"])]
 		var fl_leg_root: Vector3 = _rest_pos_char[int(_bones["l_upleg"])]
 		var fr_leg_root: Vector3 = _rest_pos_char[int(_bones["r_upleg"])]
-		out_f["l_arm"] = _solve_two_bone_ik_char(fl_arm_root, _world_to_char(_ferrata_smoothed_holds[0]), Vector3(-0.35, -0.35, 0.85).normalized(), _upper_arm_len, _forearm_len)
+		var lh_c := _world_to_char(_ferrata_smoothed_holds[0])
+		lh_c.z = minf(lh_c.z, -0.10)
+		lh_c.y = clampf(lh_c.y, 1.05, 1.78)
+		var rh_c := _world_to_char(_ferrata_smoothed_holds[1])
+		rh_c.z = minf(rh_c.z, -0.10)
+		rh_c.y = clampf(rh_c.y, 1.05, 1.78)
+		out_f["l_arm"] = _solve_two_bone_ik_char(fl_arm_root, lh_c, Vector3(-0.35, -0.35, 0.85).normalized(), _upper_arm_len, _forearm_len)
 		out_f["l_arm"]["pole_dir"] = Vector3(-0.35, -0.35, 0.85).normalized()
-		out_f["r_arm"] = _solve_two_bone_ik_char(fr_arm_root, _world_to_char(_ferrata_smoothed_holds[1]), Vector3(0.35, -0.35, 0.85).normalized(), _upper_arm_len, _forearm_len)
+		out_f["r_arm"] = _solve_two_bone_ik_char(fr_arm_root, rh_c, Vector3(0.35, -0.35, 0.85).normalized(), _upper_arm_len, _forearm_len)
 		out_f["r_arm"]["pole_dir"] = Vector3(0.35, -0.35, 0.85).normalized()
 		out_f["l_leg"] = _solve_two_bone_ik_char(fl_leg_root, _world_to_char(_ferrata_smoothed_holds[2]), Vector3(-0.42, 0.12, -0.88).normalized(), _thigh_len, _shin_len)
 		out_f["l_leg"]["pole_dir"] = Vector3(-0.42, 0.12, -0.88).normalized()
@@ -1270,22 +1276,29 @@ func _compute_slope_foot_ik(dt: float, feet_pos: Vector3, moving: bool, on_struc
 
 	var l_hip_c: Vector3 = _rest_pos_char[int(_bones["l_upleg"])]
 	var r_hip_c: Vector3 = _rest_pos_char[int(_bones["r_upleg"])]
-	var l_foot_rest_w := _char_to_world(Vector3(l_hip_c.x, 0.06, -0.02))
-	var r_foot_rest_w := _char_to_world(Vector3(r_hip_c.x, 0.06, -0.02))
+	var l_foot_c: Vector3 = _rest_pos_char[int(_bones["l_foot"])]
+	var r_foot_c: Vector3 = _rest_pos_char[int(_bones["r_foot"])]
+	var l_foot_rest_w := _char_to_world(Vector3(l_foot_c.x, l_foot_c.y, l_foot_c.z))
+	var r_foot_rest_w := _char_to_world(Vector3(r_foot_c.x, r_foot_c.y, r_foot_c.z))
 	var l_gh := terrain_ref.get_terrain_height(l_foot_rest_w.x, l_foot_rest_w.z)
 	var r_gh := terrain_ref.get_terrain_height(r_foot_rest_w.x, r_foot_rest_w.z)
 	var l_dy := clampf(l_gh - feet_pos.y, -0.26, 0.22)
 	var r_dy := clampf(r_gh - feet_pos.y, -0.26, 0.22)
-	var target_pelvis := minf(0.0, minf(l_dy, r_dy))
+	var target_pelvis := clampf(minf(0.0, minf(l_dy, r_dy)), -0.22, 0.0)
 	_pelvis_y_offset = lerpf(_pelvis_y_offset, target_pelvis, minf(1.0, dt * 14.0))
+	if body_rig_piv != null:
+		body_rig_piv.position = body_pivot.position + Vector3(0.0, _pelvis_y_offset, 0.0)
+		body_rig_piv.rotation = body_pivot.rotation
+		if char_space_node != null:
+			char_space_node.force_update_transform()
 
 	if moving or (slope < 6.0 and absf(l_dy - r_dy) < 0.03):
 		return {}
 
 	slope_ik_active = true
 	var out := {}
-	var l_target_w := Vector3(l_foot_rest_w.x, feet_pos.y + l_dy + 0.08, l_foot_rest_w.z)
-	var r_target_w := Vector3(r_foot_rest_w.x, feet_pos.y + r_dy + 0.08, r_foot_rest_w.z)
+	var l_target_w := Vector3(l_foot_rest_w.x, feet_pos.y + l_dy + l_foot_c.y, l_foot_rest_w.z)
+	var r_target_w := Vector3(r_foot_rest_w.x, feet_pos.y + r_dy + r_foot_c.y, r_foot_rest_w.z)
 	out["l_leg"] = _solve_two_bone_ik_char(l_hip_c, _world_to_char(l_target_w), Vector3(-0.08, 0.0, -1.0).normalized(), _thigh_len, _shin_len)
 	out["l_leg"]["pole_dir"] = Vector3(-0.08, 0.0, -1.0).normalized()
 	var ln_w := terrain_ref.get_terrain_normal(l_foot_rest_w.x, l_foot_rest_w.z)
@@ -1491,7 +1504,7 @@ func update_pose(
 		_lerp_joint(l_ankle_piv, Vector3(0.18, 0.0, 0.0), snap)
 		_lerp_joint(r_ankle_piv, Vector3(0.18, 0.0, 0.0), snap)
 		if body_rig_piv != null:
-			body_rig_piv.position = Vector3(body_pivot.position.x, body_pivot.position.y - 0.94, body_pivot.position.z)
+			body_rig_piv.position = body_pivot.position
 			body_rig_piv.rotation = body_pivot.rotation
 			if char_space_node != null:
 				char_space_node.force_update_transform()
@@ -1573,10 +1586,10 @@ func update_pose(
 		var rb := _run_blend
 		var uphill := clampf(slope_grade_rad / 0.40, 0.0, 1.0)
 		var downhill := clampf(-slope_grade_rad / 0.40, 0.0, 1.0)
-		var walk_y := 0.94 + absf(sin(walk_bob)) * 0.032
-		var run_y := 0.90 + pow(absf(sin(walk_bob)), 0.72) * 0.115
+		var walk_y := 0.94 - absf(sin(walk_bob)) * 0.038 + absf(cos(walk_bob)) * 0.012
+		var run_y := 0.90 + pow(absf(sin(walk_bob)), 0.72) * 0.095
 		var bob_y := lerpf(walk_y, run_y, rb) - downhill * 0.035
-		var stride_amp := lerpf(0.44, 0.92, rb) * (1.0 - downhill * 0.10)
+		var stride_amp := lerpf(0.42, 0.92, rb) * (1.0 - downhill * 0.10)
 		var arm_amp := lerpf(0.36, 0.98, rb) + uphill * 0.14
 		var target_lean := lerpf(-0.05, -0.24, rb) - uphill * 0.12 + downhill * lerpf(0.09, 0.03, rb)
 
@@ -1594,7 +1607,7 @@ func update_pose(
 		var r_swing := maxf(0.0, -cos(walk_bob))
 		var l_stance := maxf(0.0, -cos(walk_bob))
 		var r_stance := maxf(0.0, cos(walk_bob))
-		var knee_swing_amp := lerpf(0.66, 1.62, rb) + uphill * 0.24
+		var knee_swing_amp := lerpf(0.58, 1.62, rb) + uphill * 0.24
 		var knee_stance_dip := lerpf(0.04, 0.28, rb) + downhill * 0.12
 
 		_lerp_joint(l_leg_piv, Vector3(l_hip, 0.0, -0.02), smooth)
@@ -1604,8 +1617,8 @@ func update_pose(
 		_lerp_joint(l_ankle_piv, Vector3(cos(walk_bob) * lerpf(0.22, 0.36, rb) - maxf(0.0, -sin(walk_bob)) * (0.24 * rb), 0.0, 0.0), smooth)
 		_lerp_joint(r_ankle_piv, Vector3(-cos(walk_bob) * lerpf(0.22, 0.36, rb) - maxf(0.0, sin(walk_bob)) * (0.24 * rb), 0.0, 0.0), smooth)
 
-		var l_elb := lerpf(0.42, 1.62, rb) + maxf(0.0, -sin(walk_bob)) * lerpf(0.32, 0.24, rb)
-		var r_elb := lerpf(0.42, 1.62, rb) + maxf(0.0, sin(walk_bob)) * lerpf(0.32, 0.24, rb)
+		var l_elb := lerpf(0.18, 1.48, rb) + maxf(0.0, -sin(walk_bob)) * lerpf(0.20, 0.24, rb)
+		var r_elb := lerpf(0.18, 1.48, rb) + maxf(0.0, sin(walk_bob)) * lerpf(0.20, 0.24, rb)
 		var arm_flare := lerpf(0.09, 0.14, rb)
 		_lerp_joint(l_arm_piv, Vector3(-sin(walk_bob) * arm_amp, -0.16 * rb * sin(walk_bob), -arm_flare), smooth)
 		_lerp_joint(r_arm_piv, Vector3(sin(walk_bob) * arm_amp, 0.16 * rb * sin(walk_bob), arm_flare), smooth)
@@ -1636,7 +1649,7 @@ func update_pose(
 		_lerp_joint(r_ankle_piv, Vector3.ZERO, smooth)
 
 	if body_rig_piv != null:
-		body_rig_piv.position = Vector3(body_pivot.position.x, body_pivot.position.y - 0.94 + _pelvis_y_offset, body_pivot.position.z)
+		body_rig_piv.position = body_pivot.position + Vector3(0.0, _pelvis_y_offset, 0.0)
 		body_rig_piv.rotation = body_pivot.rotation
 		if char_space_node != null:
 			char_space_node.force_update_transform()

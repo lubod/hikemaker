@@ -579,13 +579,15 @@ func sample_ferrata_at(ferrata_id: String, s_in: float, climb_phase: float = 0.0
 
 	# Alternate hand & boot rungs organically with climb_phase while keeping EVERY grip on real steel bars
 	var cu := 0.5 + 0.5 * sin(climb_phase)
-	var is_trav := String(route["style"]) == "traverse" or absf(tang.y) < 0.45
+	var is_trav := String(route["style"]) == "traverse" or absf(tang.y) < 0.22
 	var lh: Vector3
 	var rh: Vector3
 	var lf: Vector3
 	var rf: Vector3
 	if is_trav:
-		var hand_up := Vector3(0.0, 1.32, 0.0) + n * 0.22
+		var up_w := Vector3.UP - n * n.y
+		up_w = Vector3.UP if up_w.length_squared() < 0.001 else up_w.normalized()
+		var hand_up := up_w * 1.32 - n * 0.04
 		lh = _find_nearest_rung(rungs, clampf(s + lerpf(-0.18, 0.22, cu), 0.0, total_len), "left") + hand_up
 		rh = _find_nearest_rung(rungs, clampf(s + lerpf(0.22, -0.18, cu), 0.0, total_len), "right") + hand_up
 		lf = _find_nearest_rung(rungs, clampf(s + lerpf(-0.12, 0.16, 1.0 - cu), 0.0, total_len), "left")
