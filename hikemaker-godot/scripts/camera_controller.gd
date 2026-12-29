@@ -1007,13 +1007,15 @@ func _probe_climb_surface_3d(feet_pos: Vector3, wall_n2: Vector2) -> Dictionary:
 		if hit.is_empty():
 			continue
 		var hn: Vector3 = hit["normal"]
+		var hp: Vector3 = hit["position"]
+		if not hn.is_finite() or not hp.is_finite():
+			continue
 		if hn.dot(n3) < -0.15:
 			hn = -hn
 		var is_boulder := climb_is_obs and String(climb_obs_col.get("hit", "")) == "rock"
 		var max_ny := 0.95 if is_boulder else (0.90 if climb_is_obs else 0.91)
 		if hn.dot(n3) <= 0.04 or hn.y >= max_ny:
 			continue
-		var hp: Vector3 = hit["position"]
 		var f_dist := (hp - base_p).dot(-n3)
 		sum_p += hp
 		sum_n += hn
@@ -1062,8 +1064,11 @@ func _probe_mantle_top_3d(feet_pos: Vector3, wall_n2: Vector2) -> Dictionary:
 		if hit.is_empty():
 			continue
 		var hn: Vector3 = hit["normal"]
+		var hp: Vector3 = hit["position"]
+		if not hn.is_finite() or not hp.is_finite():
+			continue
 		if hn.y >= 0.62:
-			return {"ok": true, "pos": hit["position"], "normal": hn}
+			return {"ok": true, "pos": hp, "normal": hn}
 	return {"ok": false}
 
 func _align_climb_to_3d_surface(dt: float, immediate: bool = false, pre_probe: Dictionary = {}) -> Dictionary:

@@ -919,6 +919,8 @@ func _probe_rock_hold(ideal_world: Vector3, wall_n3: Vector3, feet_pos: Vector3,
 				if not hit.is_empty():
 					var hp: Vector3 = hit["position"]
 					var hn: Vector3 = hit["normal"]
+					if not hp.is_finite() or not hn.is_finite():
+						continue
 					if hn.dot(wall_n3) > 0.15 and hn.y < 0.90:
 						out_pos = hp + hn * 0.025
 						out_n = hn

@@ -55,6 +55,7 @@ var _verify_run_start := Vector2(36.0, 92.0)
 var _verify_run_end := Vector2(18.0, 68.0)
 
 func _ready() -> void:
+	get_viewport().physics_object_picking = false
 	atmosphere = AtmosphereSystem.new()
 	terrain = TerrainSystem.new()
 	caves = CaveSystem.new()
