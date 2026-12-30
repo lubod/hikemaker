@@ -53,6 +53,7 @@ var map_open := false
 var minimap_visible := true
 
 var player_pos := Vector3(33.2, 12.0, 91.2)
+var hiker_at := Vector2.INF # where the hiker waits while the drone flies
 var player_yaw := 0.0
 
 var waypoint_active := false
@@ -1223,6 +1224,11 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 				ctrl.draw_string(font, sp + Vector2(13, 3), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.99, 0.96, 0.88))
 
 	# 8. Player Marker (View Cone + Arrow)
+	if hiker_at != Vector2.INF:
+		var h_sp := _w2s(hiker_at, xf)
+		ctrl.draw_circle(h_sp, 7.0, Color(0.10, 0.07, 0.03))
+		ctrl.draw_circle(h_sp, 5.5, Color(1.0, 0.55, 0.16))
+		ctrl.draw_circle(h_sp, 2.2, Color(1.0, 0.97, 0.90))
 	var fwd := Vector2(-sin(player_yaw), -cos(player_yaw))
 	var right := Vector2(-fwd.y, fwd.x)
 	var cone_len := 22.0 if detailed else 18.0

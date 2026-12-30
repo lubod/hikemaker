@@ -650,7 +650,14 @@ void fragment() {
 			float trees = cover.r * smoothstep(2300.0, 3000.0, cam_dist);
 			float bushes = cover.g * smoothstep(300.0, 420.0, cam_dist) * 0.9;
 			base_col = mix(base_col, vec3(0.034, 0.058, 0.026) * mottle, trees * (1.0 - u_snow_cover * 0.45));
-			base_col = mix(base_col, vec3(0.050, 0.082, 0.030) * mottle, bushes * (1.0 - u_snow_cover * 0.55));
+			vec3 bush_col = vec3(0.050, 0.082, 0.030) * mottle;
+			// From above single bushes can be told apart, almost black with light gaps
+			float from_above = bushes * smoothstep(0.25, 0.65, (cam_pos.y - wp.y) / max(cam_dist, 1.0)) * (1.0 - smoothstep(900.0, 2200.0, cam_dist));
+			if (from_above > 0.01) {
+				float gap = smoothstep(0.42, 0.72, noise2(wp.xz * 0.36) * 0.75 + noise2(wp.xz * 0.11 + 5.0) * 0.25);
+				bush_col = mix(bush_col, mix(vec3(0.011, 0.021, 0.009), vec3(0.060, 0.098, 0.036), gap), from_above);
+			}
+			base_col = mix(base_col, bush_col, bushes * (1.0 - u_snow_cover * 0.55));
 		}
 		ALBEDO = base_col;
 		float orm_rough = clamp(cur_orm.g, 0.25, 0.98);

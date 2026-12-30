@@ -158,6 +158,7 @@ func _ready() -> void:
 
 	cam_ctrl.mode_changed.connect(func(m: String): hud.update_mode(m))
 	cam_ctrl.view_mode_changed.connect(func(vm: String): hud.update_view_mode(vm))
+	cam_ctrl.flight_changed.connect(func(on: bool): hud.update_flight(on))
 	cam_ctrl.pointer_lock_changed.connect(func(l: bool): hud.update_pointer_lock(l))
 	cam_ctrl.footstep_triggered.connect(func(surf: String):
 		audio.play_footstep(surf, cam_ctrl.is_running)
@@ -182,6 +183,7 @@ func _ready() -> void:
 	hud.blaze_toggle_requested.connect(_toggle_blaze)
 	hud.run_toggle_requested.connect(_toggle_run)
 	hud.drone_toggle_requested.connect(_toggle_drone_cam)
+	hud.flight_toggle_requested.connect(_toggle_flight)
 	hud.day0_toggle_requested.connect(_toggle_day0)
 	hud.wildlife_overlay_requested.connect(func(): wildlife.set_overlay_visible(not wildlife.is_overlay_visible()))
 	hud.slope_overlay_requested.connect(_toggle_slope)
@@ -356,6 +358,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif ke.keycode == KEY_F and cam_ctrl.mode == "first-person":
 			_toggle_drone_cam()
 			get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_T and cam_ctrl.mode == "first-person":
+			_toggle_flight()
+			get_viewport().set_input_as_handled()
+		elif ke.keycode in [KEY_ENTER, KEY_KP_ENTER] and cam_ctrl.flight.active:
+			_land_here()
+			get_viewport().set_input_as_handled()
 		elif ke.keycode == KEY_B and cam_ctrl.mode == "first-person" and not HIKER_ONLY_MODE:
 			_toggle_blaze()
 		elif ke.keycode == KEY_R and cam_ctrl.mode == "first-person":
@@ -514,8 +522,44 @@ func _toggle_run() -> void:
 	var on := cam_ctrl.toggle_run()
 	hud.update_run_toggle(on)
 
+# The drone flies up, or comes back to the hiker, who has not moved
+func _toggle_flight() -> void:
+	if cam_ctrl.flight.active:
+		cam_ctrl.end_flight()
+		_load_around(cam_ctrl.player_pos)
+		return
+	var why_not := cam_ctrl.start_flight()
+	if why_not != "":
+		hud.push_toast("Dron", why_not, "warning")
+	elif cam_ctrl.flight.active:
+		hud.push_toast("Dron letí", "WASD let • Space / C hore a dole • Shift rýchlo • koliesko mení rýchlosť • Enter pristáť tu • T späť k turistovi", "discovery")
+
+# The hiker goes on from the place under the drone
+func _land_here() -> void:
+	var from := Vector2(cam_ctrl.flight.pos.x, cam_ctrl.flight.pos.z)
+	var at := _find_landing(from)
+	if at == Vector2.INF:
+		hud.push_toast("Tu sa pristáť nedá", "Pod dronom je voda alebo príliš strmý svah.", "warning")
+		return
+	var ahead := at + Vector2(-sin(cam_ctrl.yaw), -cos(cam_ctrl.yaw)) * 50.0
+	_place_fp_at(at.x, at.y, ahead, 0.0)
+	hud.push_toast("Pristátie", "Nachádzate sa vo výške %d m n.m." % int(round(cam_ctrl.get_feet_elevation())), "discovery")
+
+# The nearest dry place where one can stand
+func _find_landing(from: Vector2) -> Vector2:
+	for r in [0.0, 3.0, 6.0, 10.0, 15.0, 22.0, 30.0, 40.0]:
+		for k in range(1 if r == 0.0 else 12):
+			var p: Vector2 = from + Vector2.from_angle(TAU * k / 12.0) * r
+			p = p.clamp(-terrain.play_limit, terrain.play_limit)
+			if terrain.is_water_at(p.x, p.y) or terrain.get_terrain_slope_deg(p.x, p.y) > 30.0:
+				continue
+			var y := terrain.get_terrain_height(p.x, p.y)
+			p = buildings.resolve_player_movement(p, y, 1.0)["pos"]
+			return nature.resolve_player_movement(p, y, 0.6)["pos"]
+	return Vector2.INF
+
 func _toggle_drone_cam() -> void:
-	if cam_ctrl.mode != "first-person":
+	if cam_ctrl.mode != "first-person" or cam_ctrl.flight.active:
 		return
 	var next_vm := cam_ctrl.toggle_view_mode()
 	hud.push_toast(
@@ -529,11 +573,11 @@ func _toggle_map() -> void:
 	if open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		hud.update_pointer_lock(false)
-	hud.update_map_player(cam_ctrl.player_pos, cam_ctrl.yaw)
+	hud.update_map_player(cam_ctrl.view_pos(), cam_ctrl.yaw)
 
 func _toggle_minimap() -> void:
 	hud.toggle_minimap()
-	hud.update_map_player(cam_ctrl.player_pos, cam_ctrl.yaw)
+	hud.update_map_player(cam_ctrl.view_pos(), cam_ctrl.yaw)
 
 func _toggle_instruments() -> void:
 	hud.set_instruments_visible(not hud.instruments.visible)
@@ -1322,7 +1366,7 @@ func _nearest_landmark() -> Variant:
 		if lm["discovered"]:
 			continue
 		var p: Vector3 = lm["pos"]
-		var d := Vector2(cam_ctrl.player_pos.x - p.x, cam_ctrl.player_pos.z - p.z).length()
+		var d := Vector2(cam_ctrl.view_pos().x - p.x, cam_ctrl.view_pos().z - p.z).length()
 		if d < best_d:
 			best_d = d
 			best = {"name": lm["name"], "distance": int(round(d))}
@@ -1389,6 +1433,7 @@ func _process(dt: float) -> void:
 
 	var vegas_i := float(latest_metrics.get("vegas_index", 0))
 	var placed := buildings.get_placed()
+	atmosphere.rise_above_haze(step_dt, cam_ctrl.flight.above_ground() if cam_ctrl.flight.active else 0.0)
 	atmosphere.update_atmosphere(step_dt, vegas_i)
 	atmosphere.sync_camera(cam_ctrl.camera, cam_ctrl.in_cave, cam_ctrl.get_camera_underwater())
 	var w_state := atmosphere.get_weather_state()
@@ -1396,13 +1441,15 @@ func _process(dt: float) -> void:
 
 	terrain.update_weather(elapsed, w_state)
 	if trails.real_trails != null:
-		_update_around(cam_ctrl.player_pos)
-		_check_oneway(step_dt)
-		nature.real.update(cam_ctrl.player_pos)
-		nature.set_camera_behind(cam_ctrl.view_mode == "drone")
-		terrain.update_lake_probes(cam_ctrl.player_pos)
+		var seen_from := cam_ctrl.view_pos()
+		_update_around(seen_from)
+		if not cam_ctrl.flight.active:
+			_check_oneway(step_dt)
+		nature.real.update(seen_from)
+		nature.set_camera_behind(cam_ctrl.view_mode == "drone" or cam_ctrl.flight.active)
+		terrain.update_lake_probes(seen_from)
 	if lifts != null:
-		lifts.update(elapsed, cam_ctrl.player_pos)
+		lifts.update(elapsed, cam_ctrl.view_pos())
 	var u_swim := fposmod(cam_ctrl.swim_phase, TAU) / TAU
 	var kick_pulse := exp(-pow((u_swim - 0.65) / 0.14, 2.0))
 	terrain.update_swimmer_water(elapsed, cam_ctrl.player_pos, cam_ctrl.swim_vel_xz, cam_ctrl.loco_state == "swim", kick_pulse)
@@ -1429,15 +1476,16 @@ func _process(dt: float) -> void:
 			latest_metrics["budget"] = budget
 			hud.update_metrics(latest_metrics)
 
-	hud.update_view(step_dt, cam_ctrl._avatar_feet_pos(), cam_ctrl.camera, cam_ctrl.in_cave or cam_ctrl.get_camera_underwater() or cam_ctrl.mode != "first-person")
+	hud.update_view(step_dt, cam_ctrl._avatar_feet_pos(), cam_ctrl.camera, cam_ctrl.in_cave or cam_ctrl.get_camera_underwater() or cam_ctrl.mode != "first-person", cam_ctrl.flight)
 	hud_accum += step_dt
 	if hud_accum >= 0.16:
 		hud_accum = 0.0
-		hud.update_map_player(cam_ctrl.player_pos, cam_ctrl.yaw, cam_ctrl.in_cave)
-		var r_info := trails.get_nearest_route_info(cam_ctrl.player_pos.x, cam_ctrl.player_pos.z)
+		var at := cam_ctrl.view_pos()
+		hud.update_map_player(at, cam_ctrl.yaw, cam_ctrl.in_cave)
+		var r_info := trails.get_nearest_route_info(at.x, at.z)
 		hud.update_tick(
 			cam_ctrl.get_heading_cardinal(),
-			int(round(cam_ctrl.get_feet_elevation())),
+			int(round(at.y + terrain.elevation_offset_m if cam_ctrl.flight.active else cam_ctrl.get_feet_elevation())),
 			_nearest_landmark(),
 			atmosphere.time_of_day,
 			day0_peek,
@@ -1509,6 +1557,7 @@ func _new_verifier(path: String, args: Array = []) -> RefCounted:
 	return script.callv("new", args)
 
 func _place_fp_at(px: float, pz: float, look_target: Vector2, p_pitch: float = -0.04) -> void:
+	cam_ctrl.end_flight()
 	cam_ctrl.set_mode("first-person")
 	cam_ctrl.transitioning = false
 	cam_ctrl.reset_motion_state()
@@ -1523,12 +1572,17 @@ func _place_fp_at(px: float, pz: float, look_target: Vector2, p_pitch: float = -
 	cam_ctrl.avatar_yaw = cam_ctrl.yaw
 	cam_ctrl.pitch = p_pitch
 	cam_ctrl._sync_immediate()
-	if trails.real_trails != null:
-		trails.real_trails.load_now(cam_ctrl.player_pos, 200.0)
-		for part: CellStreamer in [streams, gorge_ways]:
-			if part != null:
-				part.load_now(cam_ctrl.player_pos, 200.0)
-		nature.real.load_now(cam_ctrl.player_pos, verify_routes_path == "")
+	_load_around(cam_ctrl.player_pos)
+
+# After a jump to another place: everything near is there before the next frame
+func _load_around(p: Vector3) -> void:
+	if trails.real_trails == null:
+		return
+	trails.real_trails.load_now(p, 200.0)
+	for part: CellStreamer in [streams, gorge_ways]:
+		if part != null:
+			part.load_now(p, 200.0)
+	nature.real.load_now(p, verify_routes_path == "")
 
 func _find_dry_pos(sx: float, sz: float) -> Vector2:
 	if not terrain.is_water_at(sx, sz):

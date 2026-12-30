@@ -9,6 +9,7 @@ signal swim_stroke_triggered(underwater: bool)
 signal water_splash_triggered(entering: bool)
 signal climb_grip_triggered(mantle: bool)
 signal jump_triggered(kind: String)
+signal flight_changed(on: bool)
 
 const PLAYER_RADIUS := 0.44
 const CLIMB_MASK := 3
@@ -84,6 +85,8 @@ var drone_roll := 0.0
 var drone_hover_t := 0.0
 var _prev_drone_yaw := 0.22
 var _last_move_vec := Vector3.ZERO
+var flight := FlyingDrone.new() # free flight, the hiker waits
+var _look_before_flight := Vector2.ZERO
 var _last_sprinting := false
 var run_toggle := false
 var is_running := false
@@ -220,7 +223,7 @@ func _build_fp_hands_rig() -> void:
 func _update_fp_hands(dt: float, moving: bool) -> void:
 	if fp_hands_rig == null or _fp_l_arm == null or _fp_r_arm == null:
 		return
-	var show_fp := (mode == "first-person" and view_mode == "first-person" and (loco_state == "climb" or loco_state == "swim"))
+	var show_fp := (mode == "first-person" and view_mode == "first-person" and not flight.active and (loco_state == "climb" or loco_state == "swim"))
 	fp_hands_rig.visible = show_fp
 	if not show_fp:
 		return
@@ -263,6 +266,10 @@ func clear_input_drags() -> void:
 
 func _play_limit() -> Vector2:
 	return terrain_ref.play_limit if terrain_ref != null else Vector2.ONE * TerrainMath.PLAY_LIMIT
+
+# Where the scene is seen from: the drone when it flies, otherwise the hiker
+func view_pos() -> Vector3:
+	return flight.pos if flight.active else player_pos
 
 func get_feet_elevation() -> float:
 	return _avatar_feet_pos().y + (terrain_ref.elevation_offset_m if terrain_ref != null else 0.0)
@@ -455,7 +462,7 @@ func is_avatar_visible() -> bool:
 func _sync_avatar(dt: float, moving: bool, sprinting: bool, immediate: bool = false) -> void:
 	if avatar == null or terrain_ref == null:
 		return
-	avatar.visible = (mode == "architect" or view_mode == "drone")
+	avatar.visible = (mode == "architect" or view_mode == "drone" or flight.active)
 	_update_fp_hands(dt, moving)
 	if not avatar.visible and not immediate:
 		avatar.position = _avatar_feet_pos()
@@ -596,11 +603,69 @@ func toggle_view_mode() -> String:
 	set_view_mode(nxt, false)
 	return nxt
 
+# Returns why the drone cannot take off, empty when it flies
+func start_flight() -> String:
+	if flight.active or mode != "first-person" or terrain_ref == null:
+		return ""
+	if in_cave:
+		return "V jaskyni dron nevzlietne, najprv vyjdi von."
+	if is_underwater:
+		return "Pod vodou dron nevzlietne, najprv sa vynor."
+	_look_before_flight = Vector2(yaw, pitch)
+	is_running = false
+	var back := Vector3(sin(yaw), 0.0, cos(yaw))
+	trans_start_xform = camera.global_transform
+	# Behind the hiker, in a narrow gorge closer or straight above
+	for away in [5.0, 3.0, 1.5, 0.0]:
+		flight.start(terrain_ref, buildings_ref, nature_ref, _play_limit(), player_pos + back * away + Vector3.UP * 4.0)
+		if flight.pos.y < player_pos.y + 5.0:
+			break
+	trans_end_xform = _flight_xform()
+	trans_t = 0.0
+	transitioning = true
+	_sync_avatar(0.016, false, false, true)
+	flight_changed.emit(true)
+	return ""
+
+# Back to the hiker, who has not moved
+func end_flight() -> void:
+	if not flight.active:
+		return
+	flight.active = false
+	yaw = _look_before_flight.x
+	pitch = _look_before_flight.y
+	transitioning = false
+	_sync_immediate()
+	flight_changed.emit(false)
+
+func _flight_xform() -> Transform3D:
+	return Transform3D(Basis.from_euler(Vector3(flight.pitch, yaw, -flight.roll)), flight.pos)
+
+func _look_in_flight(turn: float, up: float) -> void:
+	yaw += turn
+	flight.pitch = clampf(flight.pitch + up, -1.5, 1.2)
+
+func _update_flight(dt: float) -> void:
+	_look_in_flight(
+		(float(_key_held(KEY_Q) or _key_held(KEY_LEFT)) - float(_key_held(KEY_E) or _key_held(KEY_RIGHT))) * dt * 1.6,
+		(float(_key_held(KEY_PAGEUP) or _key_held(KEY_UP)) - float(_key_held(KEY_PAGEDOWN) or _key_held(KEY_DOWN))) * dt * 1.0
+	)
+	var ahead := float(_key_held(KEY_W)) - float(_key_held(KEY_S))
+	var side := float(_key_held(KEY_D)) - float(_key_held(KEY_A))
+	var up := float(_key_held(KEY_SPACE)) - float(_key_held(KEY_C)) # without Ctrl, Ctrl+W closes the tab of a remote player
+	flight.step(dt, Vector3(cos(yaw) * side - sin(yaw) * ahead, up, -sin(yaw) * side - cos(yaw) * ahead), _key_held(KEY_SHIFT) or run_toggle, yaw)
+	camera.global_transform = _flight_xform()
+	# Whoever sent the drone up in the middle of a jump still lands
+	if loco_state == "walk" and not on_ground:
+		simulate_walk_step(Vector3.ZERO, dt, false, false)
+	_update_run_fov(dt, false)
+	_sync_avatar(dt, false, false)
+
 func adjust_drone_zoom(delta: float) -> void:
 	drone_dist = clampf(drone_dist + delta, 2.4, 18.0)
 
 func get_camera_underwater() -> bool:
-	if mode != "first-person" or terrain_ref == null:
+	if mode != "first-person" or terrain_ref == null or flight.active:
 		return false
 	if view_mode == "first-person":
 		return is_underwater
@@ -608,7 +673,9 @@ func get_camera_underwater() -> bool:
 
 func _sync_immediate() -> void:
 	visual_eye_y = player_pos.y
-	if mode == "first-person":
+	if flight.active:
+		camera.global_transform = _flight_xform()
+	elif mode == "first-person":
 		if view_mode == "drone":
 			_snap_drone_immediate()
 			camera.position = drone_pos
@@ -632,6 +699,7 @@ func _compute_orbit_pos() -> Vector3:
 func set_mode(next: String) -> void:
 	if mode == next:
 		return
+	end_flight()
 	clear_input_drags()
 	mode = next
 	if next == "architect":
@@ -704,6 +772,9 @@ func handle_unhandled_input(event: InputEvent) -> void:
 					pointer_lock_changed.emit(true)
 			elif mb.button_index == MOUSE_BUTTON_RIGHT:
 				dragging_look = mb.pressed
+			elif flight.active and mb.pressed:
+				if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+					flight.change_speed(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 			elif view_mode == "drone" and mb.pressed:
 				if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 					adjust_drone_zoom(-0.9)
@@ -720,7 +791,11 @@ func handle_unhandled_input(event: InputEvent) -> void:
 
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		if mode == "first-person":
+		if flight.active:
+			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or dragging_look:
+				var rate := 0.0024 if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else 0.004
+				_look_in_flight(-mm.relative.x * rate, -mm.relative.y * rate)
+		elif mode == "first-person":
 			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 				yaw -= mm.relative.x * 0.0024
 				if view_mode == "drone":
@@ -856,6 +931,8 @@ func get_is_underwater() -> bool:
 	return is_underwater
 
 func get_footing_label() -> String:
+	if flight.active:
+		return "Dron"
 	if loco_state == "walk" and blocked_timer > 0.0 and blocked_msg != "":
 		return blocked_msg
 	return footing_label
@@ -870,6 +947,9 @@ func update_camera(dt: float, snow_cover: float = 0.0, wetness: float = 0.0) -> 
 			_sync_immediate()
 		return 0.0
 
+	if flight.active:
+		_update_flight(dt)
+		return 0.0
 	if mode == "first-person":
 		return _update_first_person(dt, snow_cover, wetness)
 	_update_architect(dt)

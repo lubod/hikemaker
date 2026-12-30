@@ -9,6 +9,7 @@ signal rotate_requested()
 signal blaze_toggle_requested()
 signal run_toggle_requested()
 signal drone_toggle_requested()
+signal flight_toggle_requested()
 signal day0_toggle_requested()
 signal wildlife_overlay_requested()
 signal slope_overlay_requested()
@@ -66,6 +67,8 @@ var hint_lbl: Label
 var pointer_lbl: Label
 var run_btn: Button
 var drone_btn: Button
+var flight_btn: Button
+var flying := false
 var blaze_btn: Button
 var fp_cta: Button
 var hiker_only_mode := false
@@ -400,6 +403,13 @@ func _build_ui() -> void:
 	drone_btn.pressed.connect(func(): drone_toggle_requested.emit())
 	fp_hb.add_child(drone_btn)
 
+	flight_btn = Button.new()
+	flight_btn.text = "Dron (T)"
+	flight_btn.toggle_mode = true
+	_style_button(flight_btn)
+	flight_btn.pressed.connect(func(): flight_toggle_requested.emit())
+	fp_hb.add_child(flight_btn)
+
 	blaze_btn = Button.new()
 	blaze_btn.text = "Blaze (B): OFF"
 	blaze_btn.toggle_mode = true
@@ -566,7 +576,7 @@ func set_hiker_only_mode(enabled: bool) -> void:
 		title_lbl.add_theme_color_override("font_color", Color(0.94, 0.88, 0.74))
 		sights_lbl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.48))
 		guide_dialog.title = "Tatry Wilderness — Hiker Field Guide"
-		guide_dialog.dialog_text = "Hiking & Exploration Controls:\n• M opens full interactive Topographic Tourist Map (zoom, pan, attractions, click-to-navigate)\n• N toggles live Corner Minimap (click minimap to open full map)\n• L shows the names of summits, huts, tarns and other places you can see • I toggles the compass, altitude, speed and slope\n• WASD Move along marked trails • Arrows (← → ↑ ↓) Look / Rotate camera only\n• Follow wooden rázcestník signposts to lakes, waterfalls, caves, wooden boardwalks & via ferratas\n• Hold Shift or press R to Run • Space Jump\n• F toggles 3rd-person Follow Camera / First-Person view • Scroll zooms\n• Walk into rivers/lakes to Swim (C dives, Space rises)\n• Walk into boulders, cliffs, or via ferrata rungs to Climb automatically (W/S up/down, A/D traverse, Space wall-jump)\n• Click scene for mouse-look (Esc releases) • V cycles Weather • G cycles Graphics quality"
+		guide_dialog.dialog_text = "Hiking & Exploration Controls:\n• M opens full interactive Topographic Tourist Map (zoom, pan, attractions, click-to-navigate)\n• N toggles live Corner Minimap (click minimap to open full map)\n• L shows the names of summits, huts, tarns and other places you can see • I toggles the compass, altitude, speed and slope\n• WASD Move along marked trails • Arrows (← → ↑ ↓) Look / Rotate camera only\n• Follow wooden rázcestník signposts to lakes, waterfalls, caves, wooden boardwalks & via ferratas\n• Hold Shift or press R to Run • Space Jump\n• F toggles 3rd-person Follow Camera / First-Person view • Scroll zooms\n• T sends up a drone: WASD fly, Space / C up and down, Shift fast, Scroll sets the speed, Enter lands the hiker there, T returns\n• Walk into rivers/lakes to Swim (C dives, Space rises)\n• Walk into boulders, cliffs, or via ferrata rungs to Climb automatically (W/S up/down, A/D traverse, Space wall-jump)\n• Click scene for mouse-look (Esc releases) • V cycles Weather • G cycles Graphics quality"
 	else:
 		top_panel.add_theme_stylebox_override("panel", _glass_style())
 		fp_bar.add_theme_stylebox_override("panel", _glass_style())
@@ -607,7 +617,7 @@ func update_mode(mode: String) -> void:
 	var is_fp := mode == "first-person"
 	fp_bar.visible = is_fp
 	arch_bar.visible = (not is_fp) and (not hiker_only_mode)
-	crosshair.visible = is_fp and current_view_mode != "drone"
+	crosshair.visible = is_fp and current_view_mode != "drone" and not flying
 	if not is_fp:
 		underwater_overlay.visible = false
 		stamina_panel.visible = false
@@ -711,7 +721,9 @@ func is_stamina_visible() -> bool:
 	return stamina_panel != null and stamina_panel.visible
 
 func _refresh_pointer_hint() -> void:
-	if hiker_only_mode:
+	if flying:
+		pointer_lbl.text = "T späť • Enter pristáť • WASD let • Space / C hore, dole • Shift rýchlo"
+	elif hiker_only_mode:
 		pointer_lbl.text = "WASD pohyb • Šípky pohľad • R beh • Space skok • M mapa"
 	elif current_view_mode == "drone":
 		pointer_lbl.text = "Mouse Orbit • Shift/R Run • Space Jump • Scroll" if pointer_locked else "WASD • Shift/R Run • Space Jump • Scroll Zoom"
@@ -776,11 +788,11 @@ func set_labels_visible(on: bool) -> void:
 	labels_btn.set_pressed_no_signal(on)
 
 # Every frame
-func update_view(dt: float, feet: Vector3, camera: Camera3D, no_view: bool) -> void:
+func update_view(dt: float, feet: Vector3, camera: Camera3D, no_view: bool, flight: FlyingDrone) -> void:
 	var target: Variant = null
 	if hiking_map != null and hiking_map.waypoint_active:
 		target = hiking_map.waypoint_pos
-	instruments.track(dt, feet, camera, target)
+	instruments.track(dt, feet, camera, target, flight if flight.active else null)
 	place_labels.update(dt, camera, no_view or is_map_open())
 
 func update_map_player(p_pos: Vector3, p_yaw: float, in_cave: bool = false) -> void:
@@ -796,8 +808,19 @@ func update_view_mode(vm: String) -> void:
 		else:
 			drone_btn.text = "Drone (F): ON" if is_drone else "Drone (F): OFF"
 		drone_btn.set_pressed_no_signal(is_drone)
-	crosshair.visible = fp_bar.visible and not is_drone
+	crosshair.visible = fp_bar.visible and not is_drone and not flying
 	_refresh_pointer_hint()
+
+func update_flight(on: bool) -> void:
+	flying = on
+	flight_btn.set_pressed_no_signal(on)
+	drone_btn.disabled = on
+	update_view_mode(current_view_mode)
+	if on:
+		hiking_map.hiker_at = Vector2(hiking_map.player_pos.x, hiking_map.player_pos.z)
+	else:
+		hiking_map.hiker_at = Vector2.INF
+		instruments.forget_place()
 
 func update_pointer_lock(locked: bool) -> void:
 	pointer_locked = locked

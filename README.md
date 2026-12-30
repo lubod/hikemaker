@@ -28,6 +28,7 @@ The trails, boardwalks, ferratas, caves, landmarks and wildlife listed here are 
 - **3 Explorable Caves:** `Crystal Grotto Cave`, `Silverveil Echo Cavern` (through-tunnel), and `Frostfang Ice Cavern` with VoxelGI, volumetric shafts, subterranean water pool, and cave-specific landmark discovery.
 - **15 Landmarks & Interactive Topographic Map:** Live corner minimap (`N`) and full interactive topographic tourist map (`M`) with zoom, pan, search, category filters, click-to-navigate waypoints, and international cardinal bearings (`N/NE/E/SE/S/SW/W/NW`).
 - **Locomotion & Physics:** First-person and 3rd-person follow-drone camera, walking, running, jumping, automatic rock/cliff/ferrata climbing with 4-point IK, wall-jumping, and automatic swimming & diving with surface ripples and underwater tint.
+- **Flying Drone (all maps):** `T` sends up a drone that flies freely over the whole map while the hiker waits; it climbs over slopes by itself, shows its altitude, height above the ground and speed, and can set the hiker down in another place.
 - **Living World & Dynamic Atmosphere:** Photogrammetric CC0 Poly Haven flora, aquatic plants, 268 submerged fish, rigged wildlife (`stag`, `deer`, `wolf`, `fox`, `eagle`, `goat`), micro-fauna (butterflies, dragonflies, lizards, squirrels, rabbits, fireflies), NPC hikers, volumetric clouds, dynamic day/night cycle, weather modes (`Clear`, `Mist`, `Rain`, `Storm`, `Snow`, `Auto`), and procedural alpine audio.
 
 ## Requirements
@@ -73,6 +74,7 @@ Or open the Godot Project Manager → **Import** → select `hikemaker-godot/pro
 | `Space` | Jump / Wall-jump / Swim up |
 | `C` | Dive underwater / Drop from climb |
 | `F` | Toggle 1st-person / 3rd-person follow camera (Scroll zooms) |
+| `T` | Send up the drone / return to the hiker. In flight `W A S D` fly, `Space` / `C` up and down, `Shift` fast, Scroll sets the speed (18 to 288 km/h, 2.5 times more with `Shift`), `Enter` lands the hiker under the drone |
 | `M` | Open / close full interactive topographic tourist map (search, teleport, another map) |
 | `N` | Toggle corner minimap |
 | `L` | Toggle the names of the summits, huts, tarns and other places in view, with their altitude and distance |
@@ -110,7 +112,7 @@ CLI flags supported directly by Godot after `--`: `--quality <preset>`, `--fps-c
 godot --headless --path hikemaker-godot --audio-driver Dummy -- --verify-routes /tmp/hikemaker_routes.json
 ```
 
-With `--map tatry`, `nizke_tatry`, `slovensky_raj`, `velicka` or `teryho` it walks every trail of that real map instead, climbs its iron chains and ladders, and checks its waterfalls, lifts, landmark starting points, signposts, the instruments and the names of the places in view:
+With `--map tatry`, `nizke_tatry`, `slovensky_raj`, `velicka` or `teryho` it walks every trail of that real map instead, climbs its iron chains and ladders, and checks its waterfalls, lifts, buildings, the flight of the drone, landmark starting points, signposts, the instruments and the names of the places in view:
 
 ```bash
 godot --headless --path hikemaker-godot --audio-driver Dummy -- --map velicka --verify-routes /tmp/hikemaker_routes_velicka.json

@@ -57,6 +57,7 @@ var cloud_cover := 0.34
 var storm_darkness := 0.0
 var haze_amount := 0.02
 var fog_amount := 0.0
+var _above_haze := 0.0
 var rain_amount := 0.0
 var snow_amount := 0.0
 var wind_level := 1.0
@@ -496,6 +497,10 @@ func get_weather_state() -> Dictionary:
 		"lightning_flash": lightning_flash
 	}
 
+# A drone high above the ground looks down through less haze than a hiker looks along it
+func rise_above_haze(dt: float, height: float) -> void:
+	_above_haze = lerpf(_above_haze, smoothstep(40.0, 450.0, height), minf(1.0, dt * 1.5))
+
 func sync_camera(cam: Camera3D, in_cave: bool = false, underwater: bool = false) -> void:
 	if cam == null:
 		return
@@ -635,7 +640,7 @@ func apply_lighting(vegas_index: float) -> void:
 
 	var base_fog := 0.000042 if real_tatry_mode else 0.000075
 	var w_fog_density := base_fog + fog_amount * 0.0028 + snow_amount * 0.00050 + rain_amount * 0.00038
-	env.fog_density = w_fog_density + vegas_f * 0.00040
+	env.fog_density = (w_fog_density + vegas_f * 0.00040) * lerpf(1.0, 0.4, _above_haze)
 	env.fog_height_density = 0.0 if real_tatry_mode else lerpf(0.0, 0.036, clampf(fog_amount * 0.90 + rain_amount * 0.25, 0.0, 1.0))
 	env.fog_sky_affect = clampf(0.06 + fog_amount * 0.52 + haze_amount * 0.26, 0.06, 0.86)
 

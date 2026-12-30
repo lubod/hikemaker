@@ -106,17 +106,26 @@ func step_real_map() -> void:
 			_go_to_real_shot(sh[0], sh[1], sh[2], float(sh[3]))
 		elif step == SHOT_FRAMES - 1:
 			_save_real_shot("%02d_%s.png" % [k + 1, sh[0] if sh[0] is String else "trail"])
-	elif k == shots.size() and step == 0:
-		main.hud.set_map_open(true)
+	elif k == shots.size() and step == 0: # the first place from the drone
+		main.hud.set_labels_visible(true)
+		_go_to_real_shot(shots[0][0], shots[0][1], shots[0][2], 0.0)
+		main.cam_ctrl.start_flight()
+		main.cam_ctrl.flight.pos.y += 220.0
+		main.cam_ctrl.flight.pitch = -0.35
 	elif k == shots.size() and step == SHOT_FRAMES - 1:
+		_save_real_shot("%02d_drone.png" % (k + 1))
+		main.cam_ctrl.end_flight()
+	elif k == shots.size() + 1 and step == 0:
+		main.hud.set_map_open(true)
+	elif k == shots.size() + 1 and step == SHOT_FRAMES - 1:
 		_save_real_shot("%02d_map.png" % (k + 1))
 		main.hud.hiking_map.view_zoom = 1.0
 		main.hud.hiking_map._clamp_view_center()
 		main.hud.hiking_map._maps_popup.visible = true
-	elif k == shots.size() + 1 and step == SHOT_FRAMES - 1:
+	elif k == shots.size() + 2 and step == SHOT_FRAMES - 1:
 		_save_real_shot("%02d_choice.png" % (k + 1))
-		var all_ok := _ok_count == shots.size() + 2
-		print("REAL_VERIFY_DONE saved=%d expected=%d ok=%s" % [_ok_count, shots.size() + 2, str(all_ok)])
+		var all_ok := _ok_count == shots.size() + 3
+		print("REAL_VERIFY_DONE saved=%d expected=%d ok=%s" % [_ok_count, shots.size() + 3, str(all_ok)])
 		main.get_tree().quit(0 if all_ok else 1)
 
 func _go_to_real_shot(id: Variant, look_id: Variant, offset: Vector2, pitch: float) -> void:

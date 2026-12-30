@@ -935,11 +935,12 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 	print("ROUTE_BUILDINGS ok=%s count=%d" % [str(buildings_ok), main_node.buildings.instances.size()])
 
 	var display_ok := _check_display(main_node, terrain)
+	var flight_ok := _check_flight(main_node, terrain)
 
-	var overall: bool = trails_ok and ferratas_ok and falls_ok and landmarks_ok and bool(sp_audit["ok"]) and lifts_ok and buildings_ok and display_ok
+	var overall: bool = trails_ok and ferratas_ok and falls_ok and landmarks_ok and bool(sp_audit["ok"]) and lifts_ok and buildings_ok and display_ok and flight_ok
 	report["overall_ok"] = overall
-	print("=== ROUTE_VERIFIER DONE map=%s overall_ok=%s km=%.1f (trails=%s ferratas=%s waterfalls=%s landmarks=%s signposts=%s lifts=%s buildings=%s display=%s) ===" % [
-		terrain.map_mode, str(overall), total_m / 1000.0, str(trails_ok), str(ferratas_ok), str(falls_ok), str(landmarks_ok), str(sp_audit["ok"]), str(lifts_ok), str(buildings_ok), str(display_ok)
+	print("=== ROUTE_VERIFIER DONE map=%s overall_ok=%s km=%.1f (trails=%s ferratas=%s waterfalls=%s landmarks=%s signposts=%s lifts=%s buildings=%s display=%s flight=%s) ===" % [
+		terrain.map_mode, str(overall), total_m / 1000.0, str(trails_ok), str(ferratas_ok), str(falls_ok), str(landmarks_ok), str(sp_audit["ok"]), str(lifts_ok), str(buildings_ok), str(display_ok), str(flight_ok)
 	])
 	_write_report(report, report_path)
 	return overall
@@ -1085,6 +1086,67 @@ func _near_ferrata(p: Vector2, reach: float = 12.0) -> bool:
 	return false
 
 # G. The instruments must measure a known walk, and the names must not show places behind a mountain
+# The drone crosses the map low and fast without touching the ground, keeps inside the map, and the hiker waits or lands
+static func _check_flight(main_node: Node, terrain: TerrainSystem) -> bool:
+	var cam_ctrl: CameraController = main_node.cam_ctrl
+	var start: Vector3 = terrain.landmarks[0]["pos"]
+	main_node._place_fp_at(start.x, start.z, Vector2(start.x, start.z - 100.0))
+	for _i in range(20):
+		cam_ctrl.simulate_walk_step(Vector3.ZERO, DT, false, false)
+	var hiker := cam_ctrl.player_pos
+	var look := cam_ctrl.yaw
+	cam_ctrl.start_flight()
+	var flight := cam_ctrl.flight
+	var ok := flight.active and cam_ctrl.is_avatar_visible()
+	var closest := INF
+	var jolts := 0 # steps in which only the last safeguard kept the drone above the ground
+	var flown := 0.0
+	flight.change_speed(9)
+	for corner in [Vector2(-1.0, -1.0), Vector2(1.0, 1.0), Vector2(1.0, -1.0), Vector2(-1.0, 1.0)]:
+		var goal: Vector2 = corner * (terrain.play_limit + Vector2(500.0, 500.0))
+		for i in range(int(60.0 / DT)):
+			var way := (goal - Vector2(flight.pos.x, flight.pos.z)).normalized()
+			var before := flight.pos
+			flight.step(DT, Vector3(way.x, -0.5, way.y), i % 400 > 200, cam_ctrl.yaw)
+			flown += before.distance_to(flight.pos)
+			closest = minf(closest, flight.pos.y - flight.lowest(flight.pos.x, flight.pos.z))
+			if flight.pos.y - before.y > FlyingDrone.MAX_CLIMB * DT + 0.5:
+				jolts += 1
+	ok = ok and closest > -0.01 and absf(flight.pos.x) <= terrain.play_limit.x and absf(flight.pos.z) <= terrain.play_limit.y
+	for i in range(int(90.0 / DT)):
+		flight.step(DT, Vector3.UP, true, 0.0)
+	var top := flight.pos.y + terrain.elevation_offset_m
+	ok = ok and top < 5000.0 and cam_ctrl.player_pos == hiker
+	cam_ctrl.end_flight()
+	var back := cam_ctrl.camera.global_position.distance_to(hiker)
+	ok = ok and not flight.active and cam_ctrl.player_pos == hiker and is_equal_approx(cam_ctrl.yaw, look) and back < 25.0
+
+	# Landing beside other places: the hiker stands there on dry ground
+	var landed := 0
+	var tried := 0
+	for i in range(0, terrain.landmarks.size(), maxi(1, terrain.landmarks.size() / 12)):
+		var p: Vector3 = terrain.landmarks[i]["pos"]
+		cam_ctrl.start_flight()
+		flight.pos = p + Vector3(12.0, 80.0, 9.0)
+		var at: Vector2 = main_node._find_landing(Vector2(flight.pos.x, flight.pos.z))
+		main_node._land_here()
+		if at == Vector2.INF: # too steep or water, the drone flies on
+			ok = ok and flight.active
+			cam_ctrl.end_flight()
+			continue
+		tried += 1
+		for _i in range(20):
+			cam_ctrl.simulate_walk_step(Vector3.ZERO, DT, false, false)
+		var off := Vector2(cam_ctrl.player_pos.x, cam_ctrl.player_pos.z).distance_to(Vector2(p.x + 12.0, p.z + 9.0))
+		if not flight.active and cam_ctrl.on_ground and cam_ctrl.loco_state == "walk" and off < 60.0:
+			landed += 1
+		else:
+			print("  LANDING PROBLEM %s off=%.1f state=%s ground=%s" % [terrain.landmarks[i]["id"], off, cam_ctrl.loco_state, str(cam_ctrl.on_ground)])
+	ok = ok and landed == tried and tried > 0
+	flight.gear = 2
+	print("ROUTE_FLIGHT ok=%s flown=%.1fkm closest=%.2fm jolts=%d ceiling=%.0fm back=%.1fm landed=%d/%d" % [str(ok), flown / 1000.0, closest, jolts, top, back, landed, tried])
+	return ok
+
 static func _check_display(main_node: Node, terrain: TerrainSystem) -> bool:
 	var tools := HikeInstruments.new()
 	main_node.add_child(tools)

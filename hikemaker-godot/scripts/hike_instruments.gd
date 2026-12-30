@@ -28,6 +28,7 @@ var _last := Vector3.INF
 var _level := 0.0 # altitude from which the next climb or descent is counted
 var _slope_in := 0.0
 var _drawn := []
+var _flight: FlyingDrone # the instruments of the drone are shown while it flies
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -41,9 +42,10 @@ func setup(terrain: TerrainSystem) -> void:
 	_terrain = terrain
 
 # Every frame, also while hidden, so that the distance is complete
-func track(dt: float, feet: Vector3, camera: Camera3D, target: Variant) -> void:
+func track(dt: float, feet: Vector3, camera: Camera3D, target: Variant, flight: FlyingDrone = null) -> void:
 	if _terrain == null or dt <= 0.0:
 		return
+	_flight = flight
 	altitude = feet.y + _terrain.elevation_offset_m
 	var step := feet.distance_to(_last) if _last != Vector3.INF else INF
 	_last = feet
@@ -67,7 +69,13 @@ func track(dt: float, feet: Vector3, camera: Camera3D, target: Variant) -> void:
 	heading = fposmod(rad_to_deg(atan2(dir.x, -dir.y)), 360.0)
 	target_bearing = -1.0
 	if target is Vector2:
-		target_bearing = fposmod(rad_to_deg(atan2(target.x - feet.x, feet.z - target.y)), 360.0)
+		var from := flight.pos if flight != null else feet
+		target_bearing = fposmod(rad_to_deg(atan2(target.x - from.x, from.z - target.y)), 360.0)
+	if flight != null:
+		if is_visible_in_tree():
+			_drawn = []
+			queue_redraw()
+		return
 	_slope_in -= dt
 	if _slope_in <= 0.0:
 		_slope_in = 0.2
@@ -80,6 +88,10 @@ func track(dt: float, feet: Vector3, camera: Camera3D, target: Variant) -> void:
 		if now != _drawn:
 			_drawn = now
 			queue_redraw()
+
+# The next place is not reached on foot
+func forget_place() -> void:
+	_last = Vector3.INF
 
 static func point_name(deg: float) -> String:
 	return POINTS[roundi(deg / 45.0) % 8]
@@ -137,6 +149,13 @@ func _draw_panel(at: Vector2) -> void:
 		["Pred tebou", "%s %s %%" % ["▲" if up else "▼", number(absf(grade_pct))], PALE],
 		["Prejdené", distance(walked_m), PALE],
 		["Prevýšenie", "↑ %s  ↓ %s m" % [number(climbed_m), number(descended_m)], PALE]
+	] if _flight == null else [
+		["Výška", "%s m n. m." % number(_flight.pos.y + _terrain.elevation_offset_m), GOLD],
+		["Nad zemou", "%s m" % number(_flight.above_ground()), PALE],
+		["Rýchlosť", "%s km/h" % number(_flight.vel.length() * 3.6), PALE],
+		["Stúpanie", "%s m/s" % number(_flight.vel.y, 1), PALE],
+		["Od turistu", distance(_last.distance_to(_flight.pos)), PALE],
+		["Rýchlosť letu", "%d / %d" % [_flight.gear + 1, FlyingDrone.SPEEDS.size()], DIM]
 	]
 	var font := get_theme_default_font()
 	for i in range(rows.size()):
