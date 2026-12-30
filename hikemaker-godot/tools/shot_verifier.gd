@@ -20,6 +20,10 @@ func _init(p_main: MainScript) -> void:
 
 func step_real_map() -> void:
 	frame += 1
+	if DisplayServer.get_name() == "headless":
+		push_error("--verify-real takes screenshots and needs a display; for a headless check use --map NAME --verify-routes FILE")
+		main.get_tree().quit(1)
+		return
 	if frame == 1 and main.hud != null and main.hud.toast_box != null:
 		for ch in main.hud.toast_box.get_children():
 			ch.queue_free()
@@ -76,18 +80,20 @@ func step_real_map() -> void:
 					main.terrain.snap_clipmap()
 					print("REAL_SHOT map=%s prep=%s asl=%.0fm" % [main._cli_map, lm_id, main.cam_ctrl.get_feet_elevation()])
 		if frame == int(sh["f"]) + 10:
-			var img := main.get_viewport().get_texture().get_image()
-			var out_p := main.verify_velicka_dir + "/" + String(sh["file"])
-			img.save_png(out_p)
-			print("REAL_SHOT saved=%s size=%dx%d" % [String(sh["file"]), img.get_width(), img.get_height()])
+			_save_real_shot(String(sh["file"]))
 	if frame == 94:
 		main.hud.set_map_open(true)
 	if frame == 102:
-		var m_img := main.get_viewport().get_texture().get_image()
-		m_img.save_png(main.verify_velicka_dir + "/07_map.png")
-		print("REAL_SHOT saved=07_map.png")
-		print("REAL_VERIFY_DONE")
-		main.get_tree().quit(0)
+		_save_real_shot("07_map.png")
+		var all_ok := _ok_count == shots.size() + 1
+		print("REAL_VERIFY_DONE saved=%d expected=%d ok=%s" % [_ok_count, shots.size() + 1, str(all_ok)])
+		main.get_tree().quit(0 if all_ok else 1)
+
+func _save_real_shot(file: String) -> void:
+	var img := main.get_viewport().get_texture().get_image()
+	var ok := img != null and img.save_png(main.verify_velicka_dir.path_join(file)) == OK
+	_result(ok)
+	print("REAL_SHOT saved=%s ok=%s" % [file, str(ok)])
 
 # Counts a test and returns its result as text for the log line. A test that a script error cuts short is never counted.
 func _result(ok: bool) -> String:
