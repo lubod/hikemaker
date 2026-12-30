@@ -124,6 +124,7 @@ func _ready() -> void:
 		visitors.setup(terrain, buildings)
 		cam_ctrl.setup(terrain, buildings, nature, null, null)
 		cam_ctrl.set_ferrata_ref(ferrata)
+		cam_ctrl.set_trails_ref(trails)
 		terrain.sync_camera(cam_ctrl.camera)
 	else:
 		caves.setup()
@@ -139,6 +140,7 @@ func _ready() -> void:
 		visitors.setup(terrain, buildings)
 		cam_ctrl.setup(terrain, buildings, nature, caves, world_features)
 		cam_ctrl.set_ferrata_ref(ferrata)
+		cam_ctrl.set_trails_ref(trails)
 		terrain.sync_camera(cam_ctrl.camera)
 
 	cam_ctrl.mode_changed.connect(func(m: String): hud.update_mode(m))

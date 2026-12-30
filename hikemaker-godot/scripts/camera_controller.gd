@@ -113,6 +113,7 @@ var nature_ref: NatureSystem = null
 var caves_ref: CaveSystem = null
 var world_features_ref: WorldFeaturesSystem = null
 var ferrata_ref: FerrataSystem = null
+var trails_ref: TrailSystem = null
 var in_cave := false
 var current_cave_id := ""
 var current_cave_name := ""
@@ -242,6 +243,9 @@ func _update_fp_hands(dt: float, moving: bool) -> void:
 
 func set_ferrata_ref(f: FerrataSystem) -> void:
 	ferrata_ref = f
+
+func set_trails_ref(t: TrailSystem) -> void:
+	trails_ref = t
 
 func _clear_climb_state() -> void:
 	climb_is_ferrata = false
@@ -876,7 +880,7 @@ func _set_blocked(msg: String, hit: String) -> void:
 func _can_step_onto(px: float, pz: float, next_x: float, next_z: float, on_trail: bool, feet_y: float = -9999.0) -> Dictionary:
 	var on_br := buildings_ref != null and buildings_ref.is_on_bridge(next_x, next_z)
 	var deck_y := _get_combined_deck_y(next_x, next_z)
-	if on_br or deck_y > -9000.0:
+	if on_br or deck_y > -9000.0 or (on_trail and terrain_ref.is_real_tatry_map()):
 		return {"ok": true, "reason": ""}
 
 	var h_cur := terrain_ref.get_terrain_height(px, pz)
@@ -1745,6 +1749,11 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 	var has_dirt := float(sinfo["dirt"]) > 0.35
 	var has_animal := float(sinfo["animal"]) > 0.32
 	var on_trail: bool = on_deck or has_road or has_dirt or has_animal
+	# The real maps keep the raw terrain under trails, so a marked trail may cross very steep spots.
+	# Surface pixels are up to 5 m wide there and leave gaps, so ask the trail graph too.
+	if not on_trail and trails_ref != null and terrain_ref.is_real_tatry_map():
+		on_trail = not trails_ref.get_nearest_route_info(player_pos.x, player_pos.z, 3.0).is_empty()
+	var on_real_trail: bool = on_trail and terrain_ref.is_real_tatry_map()
 	var wd := float(sinfo["water_depth"])
 	var slope_here := float(sinfo["slope_deg"])
 	var h_here := float(sinfo["height"])
@@ -1994,7 +2003,7 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 	else:
 		walk_vel_xz = walk_vel_xz.lerp(Vector2.ZERO, minf(1.0, dt * 14.0))
 		_turn_bank = lerpf(_turn_bank, 0.0, minf(1.0, dt * 10.0))
-		if not in_cave and on_ground and not on_deck and slope_here > 46.0:
+		if not in_cave and on_ground and not on_deck and not on_real_trail and slope_here > 46.0:
 			var tn := terrain_ref.get_terrain_normal(player_pos.x, player_pos.z)
 			var down2 := Vector2(tn.x, tn.z)
 			if down2.length_squared() > 0.001:
