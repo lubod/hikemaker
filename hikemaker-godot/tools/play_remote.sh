@@ -12,7 +12,7 @@ WEBRTC_PORT=""
 BIND_ADDR=""
 USE_HTTPS=0
 MODE="websockets"
-MAP_MODE="tatry_full"
+MAP_MODE="tatry"
 QUALITY="laptop"
 FPS=60
 BITRATE=12000
@@ -40,7 +40,7 @@ Options:
   --port PORT            HTTP(S)/WebSocket port (default: 8080, or 8088 with --hub)
   --webrtc-port PORT     WebRTC ICE-TCP mux port (default: 8081, or 8089 with --hub)
   --mode MODE            Initial transport: websockets | webrtc (default: websockets)
-  --map MAP              World map: tatry_full | velicka | teryho | wilderness (default: tatry_full)
+  --map MAP              World map: tatry | velicka | teryho | wilderness (default: tatry)
   --quality QUALITY      Game preset: laptop | low | high | ultra (default: laptop)
   --fps N                Target FPS (default: 60)
   --bitrate KBPS         Initial CBR video bitrate in kbps (default: 12000)
@@ -147,6 +147,7 @@ while [[ $# -gt 0 ]]; do
     --map)
       require_arg "$1" "$#"
       MAP_MODE="$2"
+      [[ "$MAP_MODE" == "tatry_full" ]] && MAP_MODE="tatry" # the former name, a part of this map
       shift 2
       ;;
     --quality)
@@ -314,8 +315,8 @@ if [[ "$QUALITY" != "laptop" && "$QUALITY" != "low" && "$QUALITY" != "high" && "
   echo "ERROR: --quality must be 'laptop', 'low', 'high', or 'ultra', got '$QUALITY'." >&2
   exit 1
 fi
-if [[ "$MAP_MODE" != "tatry_full" && "$MAP_MODE" != "velicka" && "$MAP_MODE" != "teryho" && "$MAP_MODE" != "wilderness" ]]; then
-  echo "ERROR: --map must be 'tatry_full', 'velicka', 'teryho', or 'wilderness', got '$MAP_MODE'." >&2
+if [[ "$MAP_MODE" != "tatry" && "$MAP_MODE" != "velicka" && "$MAP_MODE" != "teryho" && "$MAP_MODE" != "wilderness" ]]; then
+  echo "ERROR: --map must be 'tatry', 'velicka', 'teryho', or 'wilderness', got '$MAP_MODE'." >&2
   exit 1
 fi
 if [[ "$PUBLIC" -eq 1 ]]; then

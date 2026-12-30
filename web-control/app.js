@@ -55,7 +55,7 @@
 
   function applyConfigToForm(cfg) {
     if (!cfg) return;
-    if (mapSelect && ['tatry_full', 'velicka', 'teryho', 'wilderness'].includes(cfg.map)) {
+    if (mapSelect && ['tatry', 'velicka', 'teryho', 'wilderness'].includes(cfg.map)) {
       mapSelect.value = cfg.map;
     }
     if (['laptop', 'low', 'high', 'ultra'].includes(cfg.quality)) {
@@ -72,7 +72,7 @@
 
   function readFormConfig() {
     return {
-      map: mapSelect ? mapSelect.value : 'tatry_full',
+      map: mapSelect ? mapSelect.value : 'tatry',
       quality: qualitySelect.value,
       fps: Number(fpsSelect.value),
       bitrate: Number(bitrateSelect.value),
@@ -83,7 +83,7 @@
   function configsEqual(a, b) {
     if (!a || !b) return true;
     return (
-      (a.map || 'tatry_full') === (b.map || 'tatry_full') &&
+      (a.map || 'tatry') === (b.map || 'tatry') &&
       a.quality === b.quality &&
       Number(a.fps) === Number(b.fps) &&
       Number(a.bitrate) === Number(b.bitrate) &&
@@ -104,7 +104,7 @@
 
   function formatProfile(cfg) {
     if (!cfg) return '—';
-    const mapNames = { tatry_full: 'Vysoké Tatry (celá)', velicka: 'Velická', teryho: 'Téryho', wilderness: 'Wilderness' };
+    const mapNames = { tatry: 'Západné a Vysoké Tatry', velicka: 'Velická', teryho: 'Téryho', wilderness: 'Wilderness' };
     const mapLbl = mapNames[cfg.map] || 'Vysoké Tatry (celá)';
     const scale = cfg.hidpi ? '2×' : '1×';
     const kbps = cfg.bitrate ? `${Math.round(cfg.bitrate / 1000)}M` : '';
