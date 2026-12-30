@@ -74,7 +74,7 @@ Or open the Godot Project Manager → **Import** → select `hikemaker-godot/pro
 | `Space` | Jump / Wall-jump / Swim up |
 | `C` | Dive underwater / Drop from climb |
 | `F` | Toggle 1st-person / 3rd-person follow camera (Scroll zooms) |
-| `T` | Send up the drone / return to the hiker. In flight `W A S D` fly, `Space` / `C` up and down, `Shift` fast, Scroll sets the speed (18 to 288 km/h, 2.5 times more with `Shift`), `Enter` lands the hiker under the drone |
+| `T` | Send up the drone / return to the hiker. In flight `W A S D` fly, `Space` / `C` up and down, `Shift` fast, Scroll sets the speed (18 to 1152 km/h, 2.5 times more with `Shift`), `Enter` lands the hiker under the drone |
 | `M` | Open / close full interactive topographic tourist map (search, teleport, another map) |
 | `N` | Toggle corner minimap |
 | `L` | Toggle the names of the summits, huts, tarns and other places in view, with their altitude and distance |

@@ -1110,7 +1110,7 @@ static func _check_flight(main_node: Node, terrain: TerrainSystem) -> bool:
 			flight.step(DT, Vector3(way.x, -0.5, way.y), i % 400 > 200, cam_ctrl.yaw)
 			flown += before.distance_to(flight.pos)
 			closest = minf(closest, flight.pos.y - flight.lowest(flight.pos.x, flight.pos.z))
-			if flight.pos.y - before.y > FlyingDrone.MAX_CLIMB * DT + 0.5:
+			if flight.pos.y - before.y > flight.climb_limit * DT + 0.5:
 				jolts += 1
 	ok = ok and closest > -0.01 and absf(flight.pos.x) <= terrain.play_limit.x and absf(flight.pos.z) <= terrain.play_limit.y
 	for i in range(int(90.0 / DT)):
@@ -1143,7 +1143,7 @@ static func _check_flight(main_node: Node, terrain: TerrainSystem) -> bool:
 		else:
 			print("  LANDING PROBLEM %s off=%.1f state=%s ground=%s" % [terrain.landmarks[i]["id"], off, cam_ctrl.loco_state, str(cam_ctrl.on_ground)])
 	ok = ok and landed == tried and tried > 0
-	flight.gear = 2
+	flight.gear = 3
 	print("ROUTE_FLIGHT ok=%s flown=%.1fkm closest=%.2fm jolts=%d ceiling=%.0fm back=%.1fm landed=%d/%d" % [str(ok), flown / 1000.0, closest, jolts, top, back, landed, tried])
 	return ok
 
