@@ -410,6 +410,10 @@ func _build_velicka_water_and_waterfall() -> void:
 
 	# Build all real waterfall cascade chutes + soft mist (Velický vodopád, Obrovský vodopád, etc.)
 	var wfs: Array = real_map_data.get("waterfalls", [])
+	if not wfs.is_empty():
+		# Shared by all waterfalls, so update_weather() animates every veil
+		waterfall_veil_material = waterfall_material.duplicate() as ShaderMaterial
+		waterfall_veil_material.set_shader_parameter("u_veil", 1.0)
 	for wf_i in range(wfs.size()):
 		var wf: Dictionary = wfs[wf_i]
 		var ta: Array = wf.get("top", [0.0, 820.0, -1100.0])
@@ -450,11 +454,9 @@ func _build_velicka_water_and_waterfall() -> void:
 		w_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(w_mi)
 
-		var v_mat := waterfall_material.duplicate() as ShaderMaterial
-		v_mat.set_shader_parameter("u_veil", 1.0)
 		var v_mi := MeshInstance3D.new()
 		v_mi.mesh = wf_mesh
-		v_mi.material_override = v_mat
+		v_mi.material_override = waterfall_veil_material
 		v_mi.position = w_mi.position + Vector3(0.0, 1.2, 0.0)
 		v_mi.rotation.y = yaw
 		v_mi.scale = Vector3(1.12, 1.0, 1.0)
@@ -491,7 +493,6 @@ func _build_velicka_water_and_waterfall() -> void:
 		add_child(m_part)
 		if wf_i == 0:
 			waterfall_mesh = w_mi
-			waterfall_veil_material = v_mat
 			waterfall_veil_mesh = v_mi
 			mist_particles = m_part
 
