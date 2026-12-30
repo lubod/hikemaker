@@ -12,6 +12,8 @@ func run_all(main_node: Node, report_path: String) -> bool:
 	var caves: CaveSystem = main_node.caves
 	var cam_ctrl: CameraController = main_node.cam_ctrl
 	var hud: GameHUD = main_node.hud
+	if terrain.is_real_tatry_map():
+		return _run_real_map(main_node, report_path)
 
 	print("=== ROUTE_VERIFIER START ===")
 	var report := {
@@ -187,12 +189,15 @@ func run_all(main_node: Node, report_path: String) -> bool:
 		str(ferratas_ok), str(caves_ok), str(sp_audit["ok"]), str(map_audit["ok"])
 	])
 
+	_write_report(report, report_path)
+	return overall
+
+func _write_report(report: Dictionary, report_path: String) -> void:
 	var f := FileAccess.open(report_path, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(report, "\t"))
 	else:
 		push_warning("RouteVerifier failed to write report to %s" % report_path)
-	return overall
 
 func _find_bridge_near_z(buildings: BuildingSystem, target_z: float) -> Dictionary:
 	for b_var in buildings.get_placed():
@@ -372,19 +377,23 @@ func _check_nan(v: Vector3) -> bool:
 	return is_nan(v.x) or is_nan(v.y) or is_nan(v.z) or is_inf(v.x) or is_inf(v.y) or is_inf(v.z)
 
 func _walk_kst_trail(main_node: Node, trails: TrailSystem, graph: Dictionary, name: String, waypoints: Array) -> Dictionary:
-	var cam_ctrl: CameraController = main_node.cam_ctrl
 	var sp := _build_steered_path(graph, waypoints)
-	var path: Array[Vector2] = sp["path"]
-	var connected: bool = bool(sp["connected"])
-	var gaps: Array[String] = sp["gaps"]
+	var res := _walk_path(main_node, trails, name, sp["path"], waypoints[0], waypoints[waypoints.size() - 1])
+	res["graph_connected"] = bool(sp["connected"])
+	res["gap_notes"] = sp["gaps"]
+	res["ok"] = bool(res["ok"]) and bool(sp["connected"])
+	return res
 
-	var start: Vector2 = waypoints[0]
-	var goal: Vector2 = waypoints[waypoints.size() - 1]
+func _walk_path(main_node: Node, trails: TrailSystem, name: String, path: Array[Vector2], start: Vector2, goal: Vector2, sprint: bool = false) -> Dictionary:
+	var cam_ctrl: CameraController = main_node.cam_ctrl
 	var look_pt: Vector2 = path[mini(1, path.size() - 1)]
 	main_node._place_fp_at(start.x, start.y, look_pt, -0.02)
 
 	var wp_i := 1 if path.size() > 1 else 0
-	var max_steps := maxi(350, int(path.size() * 40))
+	var path_m := 0.0
+	for i in range(1, path.size()):
+		path_m += path[i - 1].distance_to(path[i])
+	var max_steps := maxi(maxi(350, path.size() * 40), int(path_m * 5.0))
 	var dist_m := 0.0
 	var on_trail_steps := 0
 	var total_steps := 0
@@ -430,7 +439,7 @@ func _walk_kst_trail(main_node: Node, trails: TrailSystem, graph: Dictionary, na
 			sidestep_steps -= 1
 		var prev_y := cam_ctrl.player_pos.y
 		var prev_loco := cam_ctrl.loco_state
-		cam_ctrl.simulate_walk_step(Vector3(dir2.x, 0.0, dir2.y), DT, false, false)
+		cam_ctrl.simulate_walk_step(Vector3(dir2.x, 0.0, dir2.y), DT, sprint, false)
 		total_steps += 1
 		if _check_nan(cam_ctrl.player_pos):
 			nan_count += 1
@@ -471,17 +480,15 @@ func _walk_kst_trail(main_node: Node, trails: TrailSystem, graph: Dictionary, na
 	var end_dist := Vector2(cam_ctrl.player_pos.x, cam_ctrl.player_pos.z).distance_to(goal)
 	var reached := end_dist < 4.5
 	var pct := (float(on_trail_steps) / float(maxi(1, total_steps))) * 100.0
-	var ok := reached and connected and swim_entries == 0 and unwanted_climbs == 0 and hits.is_empty() and nan_count == 0
+	var ok := reached and swim_entries == 0 and unwanted_climbs == 0 and hits.is_empty() and nan_count == 0
 	return {
 		"name": name,
 		"ok": ok,
-		"graph_connected": connected,
 		"reached": reached,
 		"end_dist": snappedf(end_dist, 0.01),
 		"dist_m": snappedf(dist_m, 0.1),
 		"pct_on_trail": snappedf(pct, 0.1),
 		"obstacle_hits": hits,
-		"gap_notes": gaps,
 		"swim_entries": swim_entries,
 		"unwanted_climbs": unwanted_climbs,
 		"max_step_jump": snappedf(max_step_jump, 0.01),
@@ -746,7 +753,7 @@ func _traverse_cave(main_node: Node, terrain: TerrainSystem, _caves: CaveSystem,
 		"swim_entries": swims, "nan_count": nans
 	}
 
-func _audit_signposts(trails: TrailSystem, terrain: TerrainSystem) -> Dictionary:
+func _audit_signposts(trails: TrailSystem, terrain: TerrainSystem, min_count: int = 11) -> Dictionary:
 	var issues: Array[String] = []
 	var checked := 0
 	for ch in trails.get_children():
@@ -760,7 +767,7 @@ func _audit_signposts(trails: TrailSystem, terrain: TerrainSystem) -> Dictionary
 				if p.y < gy - 0.5:
 					issues.append("signpost_below_terrain@(%.1f,%.1f) y=%.2f gy=%.2f" % [p.x, p.z, p.y, gy])
 				checked += 1
-	return {"count": trails.signpost_count, "checked_nodes": checked, "ok": trails.signpost_count >= 11 and issues.is_empty(), "issues": issues}
+	return {"count": trails.signpost_count, "checked_nodes": checked, "ok": trails.signpost_count >= min_count and issues.is_empty(), "issues": issues}
 
 func _audit_map(hud: GameHUD, cam_ctrl: CameraController) -> Dictionary:
 	if hud.hiking_map == null:
@@ -780,3 +787,140 @@ func _audit_map(hud: GameHUD, cam_ctrl: CameraController) -> Dictionary:
 		"boardwalk_count": int(msum.get("boardwalk_count", 0)),
 		"bad_bearings": bad
 	}
+
+# Real 1:1 maps: everything is read from the map's own data, so a rebuilt map needs no changes here
+
+const LEG_RESUME_M := 30.0 # after a problem, continue this far down the trail
+
+func _run_real_map(main_node: Node, report_path: String) -> bool:
+	var terrain: TerrainSystem = main_node.terrain
+	var trails: TrailSystem = main_node.trails
+	var ferrata: FerrataSystem = main_node.ferrata
+	var data := terrain.real_map_data
+	print("=== ROUTE_VERIFIER START map=%s ===" % terrain.map_mode)
+	var report := {
+		"timestamp": Time.get_datetime_string_from_system(true),
+		"map": terrain.map_mode, "trails": [], "ferratas": [], "waterfalls": [], "landmarks": [], "signposts": {}, "overall_ok": false
+	}
+
+	# A. Walk every trail inside the play area; ways shared by several routes are walked once
+	var trails_ok := true
+	var total_m := 0.0
+	var seen := {}
+	for tr_var in data.get("trails", []):
+		var tr: Dictionary = tr_var
+		var res := _walk_real_trail(main_node, trails, tr, seen)
+		total_m += float(res["walked_m"])
+		(report["trails"] as Array).append(res)
+		trails_ok = trails_ok and bool(res["ok"])
+		print("ROUTE_KST ok=%s walked=%.0fm legs=%d problems=%d name=\"%s\"" % [
+			str(res["ok"]), float(res["walked_m"]), int(res["legs"]), (res["problems"] as Array).size(), String(res["name"])
+		])
+		for pr in (res["problems"] as Array).slice(0, 8):
+			print("    PROBLEM: %s" % String(pr))
+
+	# B. Climb the iron chains
+	var ferratas_ok := ferrata.ferratas.size() == (data.get("ferratas", []) as Array).size()
+	for fr_var in ferrata.ferratas:
+		var res_fr := _climb_ferrata(main_node, fr_var)
+		(report["ferratas"] as Array).append(res_fr)
+		ferratas_ok = ferratas_ok and bool(res_fr["ok"])
+		print("ROUTE_FERRATA ok=%s clipped=%s reached_top=%s gain=%.2f ik=%d end_dist=%.2f name=\"%s\"" % [
+			str(res_fr["ok"]), str(res_fr["clipped"]), str(res_fr["reached_top"]), float(res_fr["gain_m"]),
+			int(res_fr["max_ik"]), float(res_fr["end_dist"]), String(res_fr["name"])
+		])
+
+	# C. Waterfalls must start and end on the ground
+	var falls_ok := true
+	for wf_var in data.get("waterfalls", []):
+		var wf: Dictionary = wf_var
+		var gaps := []
+		for key in ["top", "bottom"]:
+			var p: Array = wf[key]
+			gaps.append(snappedf(float(p[1]) - terrain.get_terrain_height(float(p[0]), float(p[2])), 0.01))
+		var drop := float(wf["top"][1]) - float(wf["bottom"][1])
+		var ok_wf: bool = absf(gaps[0]) < 1.0 and absf(gaps[1]) < 1.0 and drop > 5.0
+		falls_ok = falls_ok and ok_wf
+		(report["waterfalls"] as Array).append({"name": wf["name"], "ok": ok_wf, "drop_m": snappedf(drop, 0.1), "ground_gap_m": gaps})
+		print("ROUTE_WATERFALL ok=%s drop=%.1fm ground_gap=%s name=\"%s\"" % [str(ok_wf), drop, str(gaps), String(wf["name"])])
+
+	# D. Starting at a landmark must leave the hiker on dry ground
+	var landmarks_ok := true
+	for lm_var in terrain.landmarks:
+		var lm: Dictionary = lm_var
+		main_node._spawn_at_real_landmark(String(lm["id"]))
+		var pp: Vector3 = main_node.cam_ctrl.player_pos
+		var off := Vector2(pp.x, pp.z).distance_to(Vector2(lm["pos"].x, lm["pos"].z))
+		var ok_lm := not _check_nan(pp) and not terrain.is_water_at(pp.x, pp.z) and off < 60.0
+		landmarks_ok = landmarks_ok and ok_lm
+		(report["landmarks"] as Array).append({"id": lm["id"], "ok": ok_lm, "spawn_offset_m": snappedf(off, 0.1)})
+		if not ok_lm:
+			print("ROUTE_LANDMARK ok=false id=%s offset=%.1f" % [String(lm["id"]), off])
+	print("ROUTE_LANDMARKS ok=%s count=%d" % [str(landmarks_ok), terrain.landmarks.size()])
+
+	# E. Signposts
+	var sp_audit := _audit_signposts(trails, terrain, (data.get("signposts", []) as Array).size())
+	report["signposts"] = sp_audit
+	print("ROUTE_SIGNPOSTS count=%d ok=%s issues=%s" % [int(sp_audit["count"]), str(sp_audit["ok"]), str(sp_audit["issues"])])
+
+	var overall: bool = trails_ok and ferratas_ok and falls_ok and landmarks_ok and bool(sp_audit["ok"])
+	report["overall_ok"] = overall
+	print("=== ROUTE_VERIFIER DONE map=%s overall_ok=%s km=%.1f (trails=%s ferratas=%s waterfalls=%s landmarks=%s signposts=%s) ===" % [
+		terrain.map_mode, str(overall), total_m / 1000.0, str(trails_ok), str(ferratas_ok), str(falls_ok), str(landmarks_ok), str(sp_audit["ok"])
+	])
+	_write_report(report, report_path)
+	return overall
+
+func _walk_real_trail(main_node: Node, trails: TrailSystem, tr: Dictionary, seen: Dictionary) -> Dictionary:
+	var legs: Array = []
+	var leg: Array[Vector2] = []
+	var limit: float = main_node.terrain.play_limit - 5.0
+	for p_var in tr.get("points", []):
+		var p := Vector2(float(p_var[0]), float(p_var[1]))
+		var cell := Vector2i((p / 4.0).round())
+		var skip := maxf(absf(p.x), absf(p.y)) > limit or seen.has(cell) or _near_ferrata(main_node.ferrata, p)
+		seen[cell] = true
+		if not skip:
+			leg.append(p)
+		if skip or leg.size() >= 120:
+			if leg.size() >= 3:
+				legs.append(leg)
+			leg = [] as Array[Vector2]
+			if not skip:
+				leg.append(p)
+	if leg.size() >= 3:
+		legs.append(leg)
+
+	var walked := 0.0
+	var problems: Array[String] = []
+	for l_var in legs:
+		var path: Array[Vector2] = l_var
+		while path.size() >= 2:
+			var res := _walk_path(main_node, trails, String(tr["name"]), path, path[0], path[path.size() - 1], true)
+			walked += float(res["dist_m"])
+			for h in res["obstacle_hits"]:
+				problems.append("hit " + String(h))
+			if int(res["swim_entries"]) > 0:
+				problems.append("swims %dx between %s and %s" % [int(res["swim_entries"]), str(path[0]), str(path[path.size() - 1])])
+			if int(res["unwanted_climbs"]) > 0:
+				problems.append("climbs %dx between %s and %s" % [int(res["unwanted_climbs"]), str(path[0]), str(path[path.size() - 1])])
+			if bool(res["reached"]):
+				break
+			var at := Vector2(main_node.cam_ctrl.player_pos.x, main_node.cam_ctrl.player_pos.z)
+			problems.append("stuck at (%.1f,%.1f)" % [at.x, at.y])
+			var near := 0
+			for i in range(path.size()):
+				if at.distance_to(path[i]) < at.distance_to(path[near]):
+					near = i
+			var next := near + 1
+			while next < path.size() and path[next].distance_to(at) < LEG_RESUME_M:
+				next += 1
+			path = path.slice(next)
+	return {"name": tr["name"], "id": tr["id"], "ok": problems.is_empty(), "legs": legs.size(), "walked_m": snappedf(walked, 1.0), "problems": problems}
+
+func _near_ferrata(ferrata: FerrataSystem, p: Vector2) -> bool:
+	for fr in ferrata.ferratas:
+		for s in fr["samples"]:
+			if p.distance_to(Vector2(s["pos"].x, s["pos"].z)) < 12.0:
+				return true
+	return false

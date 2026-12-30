@@ -106,6 +106,14 @@ CLI flags supported directly by Godot after `--`: `--quality <preset>`, `--fps-c
 godot --headless --path hikemaker-godot --audio-driver Dummy -- --verify-routes /tmp/hikemaker_routes.json
 ```
 
+With `--map tatry_full`, `velicka` or `teryho` it walks every trail of that real map instead, climbs its iron chains, and checks its waterfalls, landmark starting points and signposts:
+
+```bash
+godot --headless --path hikemaker-godot --audio-driver Dummy -- --map tatry_full --verify-routes /tmp/hikemaker_routes_tatry.json
+```
+
+Exits with `0` only when everything passes; the JSON report lists the coordinates of each problem.
+
 ### Built-in 24-test suite & screenshot capture
 
 ```bash
