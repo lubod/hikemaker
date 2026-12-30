@@ -576,18 +576,20 @@ func update_atmosphere(dt: float, vegas_index: float) -> void:
 	_sync_precipitation()
 	apply_lighting(vegas_index)
 
+# On the real maps the sun rises in the east, stands 60 degrees high in the south at noon, as in late July, and sets in the west
+func sun_position(hour: float) -> Vector3:
+	var angle := (hour - 6.0) / 24.0 * TAU
+	return Vector3(cos(angle) * 185.0, sin(angle) * 230.0, sin(angle) * 130.0 if real_tatry_mode else -95.0)
+
 func apply_lighting(vegas_index: float) -> void:
-	var sun_angle := ((time_of_day - 6.0) / 24.0) * TAU
-	var sun_y := sin(sun_angle) * 230.0
-	var sun_x := cos(sun_angle) * 185.0
-	var sun_z := -95.0
+	var sun_at := sun_position(time_of_day)
+	var sun_y := sun_at.y
 
 	var daylight := clampf((sun_y + 22.0) / 72.0, 0.0, 1.0)
 	var golden := maxf(0.0, 1.0 - absf(sun_y - 32.0) / 48.0) * (1.0 if sun_y > -15.0 else 0.0)
 	var vegas_f := clampf(vegas_index / 100.0, 0.0, 1.0)
 
-	var sun_dir := Vector3(sun_x, sun_y, sun_z).normalized()
-	sky_mat.set_shader_parameter("sun_dir", sun_dir)
+	sky_mat.set_shader_parameter("sun_dir", sun_at.normalized())
 	sky_mat.set_shader_parameter("daylight", daylight)
 	sky_mat.set_shader_parameter("golden", golden)
 	sky_mat.set_shader_parameter("vegas_factor", vegas_f)
@@ -601,8 +603,7 @@ func apply_lighting(vegas_index: float) -> void:
 	var cool_mix := clampf(storm_darkness * 0.55 + snow_amount * 0.45 + rain_amount * 0.30, 0.0, 0.72)
 
 	if sun_y > -10.0:
-		var sun_pos := Vector3(sun_x, maxf(46.0, sun_y), sun_z)
-		sun.look_at_from_position(sun_pos, Vector3.ZERO, Vector3.UP)
+		sun.look_at_from_position(Vector3(sun_at.x, maxf(46.0, sun_y), sun_at.z), Vector3.ZERO, Vector3.UP)
 		var sun_fade := smoothstep(-10.0, 4.0, sun_y)
 		sun.light_energy = (0.70 + daylight * 1.56) * overcast_dim * sun_fade + lightning_flash * 1.9
 		var base_sun_col := Color(1.0, 0.92, 0.78).lerp(Color(1.0, 0.56, 0.26), golden * 0.8 * (1.0 - cool_mix * 0.7))

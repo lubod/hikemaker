@@ -124,7 +124,7 @@ func step_real_map() -> void:
 		main.hud.hiking_map._maps_popup.visible = true
 	elif k == shots.size() + 2 and step == SHOT_FRAMES - 1:
 		_save_real_shot("%02d_choice.png" % (k + 1))
-		var all_ok := _far_view_ok() and _ok_count == shots.size() + 3
+		var all_ok := _far_view_ok() and _sun_ok() and _ok_count == shots.size() + 3
 		print("REAL_VERIFY_DONE saved=%d expected=%d ok=%s" % [_ok_count, shots.size() + 3, str(all_ok)])
 		main.get_tree().quit(0 if all_ok else 1)
 
@@ -140,6 +140,24 @@ func _far_view_ok() -> bool:
 		reach = minf(land.end.x - main.terrain.half_world.x, land.end.z - main.terrain.half_world.y)
 	var ok := light > 0.5 and reach > 40000.0 and main.cam_ctrl.camera.far > 9000.0
 	print("REAL_FAR_VIEW light_from_40km=%.2f land_around_m=%.0f ok=%s" % [light, reach, str(ok)])
+	return ok
+
+# North is -z: the sun rises in the east, stands in the south at noon, sets in the west, and lights the slopes from there
+func _sun_ok() -> bool:
+	var atmo := main.atmosphere
+	var now := atmo.time_of_day
+	var lit: Array[String] = []
+	var ok := true
+	for want: Array in [[7.0, Vector2(1, 0)], [12.0, Vector2(0, 1)], [17.0, Vector2(-1, 0)]]:
+		atmo.time_of_day = want[0]
+		atmo.apply_lighting(0.0)
+		var from := atmo.sun.global_basis.z # a light shines along -z
+		var sky: Vector3 = atmo.sky_mat.get_shader_parameter("sun_dir")
+		ok = ok and Vector2(from.x, from.z).normalized().dot(want[1]) > 0.9 and from.angle_to(sky) < 0.05
+		lit.append("%d:00=%d/%d" % [int(want[0]), posmod(roundi(rad_to_deg(atan2(from.x, -from.z))), 360), roundi(rad_to_deg(asin(from.y)))])
+	atmo.time_of_day = now
+	atmo.apply_lighting(0.0)
+	print("REAL_SUN azimuth/height %s ok=%s" % [" ".join(lit), str(ok)])
 	return ok
 
 func _go_to_real_shot(id: Variant, look_id: Variant, offset: Vector2, pitch: float) -> void:
