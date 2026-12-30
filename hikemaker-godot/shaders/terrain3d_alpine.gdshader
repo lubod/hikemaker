@@ -197,12 +197,18 @@ vec4 triplanar_sample(sampler2D tex, vec3 wp, vec3 wn, float scale) {
 	return texture(tex, wp.zy * scale) * b.x + texture(tex, wp.xz * scale) * b.y + texture(tex, wp.xy * scale) * b.z;
 }
 
+// The compressed textures only hold x and y
+vec3 unpack_normal(vec4 stored) {
+	vec2 xy = stored.xy * 2.0 - 1.0;
+	return vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
+}
+
 vec3 triplanar_world_normal(sampler2D ntex, vec3 wp, vec3 wn, float scale, float strength) {
 	vec3 b = pow(abs(wn), vec3(4.0));
 	b /= max(dot(b, vec3(1.0)), 0.001);
-	vec3 tx = texture(ntex, wp.zy * scale).rgb * 2.0 - 1.0;
-	vec3 ty = texture(ntex, wp.xz * scale).rgb * 2.0 - 1.0;
-	vec3 tz = texture(ntex, wp.xy * scale).rgb * 2.0 - 1.0;
+	vec3 tx = unpack_normal(texture(ntex, wp.zy * scale));
+	vec3 ty = unpack_normal(texture(ntex, wp.xz * scale));
+	vec3 tz = unpack_normal(texture(ntex, wp.xy * scale));
 	tx.xy *= strength;
 	ty.xy *= strength;
 	tz.xy *= strength;
