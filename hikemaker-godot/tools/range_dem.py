@@ -65,26 +65,34 @@ def download_sources(grid: Grid, jobs: list[tuple[int, int]]) -> dict[tuple[int,
     return out
 
 
+def _window(at: float, half: int) -> tuple[int, list[float]]:
+    """First pixel and weights of the 1 m pixels within `half` metres of a vertex, whole or half metres from the tile's edge."""
+    first = math.floor(at - half + 0.01)
+    if abs(at - round(at)) < 0.01:
+        return first, [0.5 / half] * (2 * half)
+    return first, [0.25 / half, *[0.5 / half] * (2 * half - 1), 0.25 / half]
+
+
 def _resample_source(job: tuple[str, float, float, float, float, int, int]) -> tuple[int, int, int, bytes]:
-    """Vertices of one 1 m tile as (first column, first row, columns, float32 heights); each averages 4 x 4 pixels."""
+    """Vertices of one 1 m tile as (first column, first row, columns, float32 heights); each averages a square of pixels."""
     path, e_min, n_max, e_lo, n_lo, w, h = job
     s = _resample_source.spacing
+    half = 2 if s >= 4.0 else 1  # a fine map keeps the narrow gorges sharp
     tif = btr.GeoTIFFFloat32(Path(path))
     rows = tif.rows()
     c0, c1 = math.ceil((e_lo - e_min) / s), min(w - 1, math.ceil((e_lo + SRC_SPAN - e_min) / s) - 1)
     r0, r1 = max(0, math.ceil((n_max - n_lo - SRC_SPAN) / s)), min(h - 1, math.ceil((n_max - n_lo) / s) - 1)
+    cols = [_window(e_min + c * s - tif.origin_e, half) for c in range(c0, c1 + 1)]
     out = array.array("f")
     for r in range(r0, r1 + 1):
-        top = int(round(tif.origin_n - (n_max - r * s))) - 2
-        band = rows[top : top + 4]
-        for c in range(c0, c1 + 1):
-            left = int(round(e_min + c * s - tif.origin_e)) - 2
-            total, low = 0.0, 1e9
-            for row in band:
-                part = row[left : left + 4]
-                total += sum(part)
-                low = min(low, min(part))
-            out.append(total / 16.0 if low > 300.0 and total < 16 * 2800.0 else NAN)
+        top, wy = _window(tif.origin_n - (n_max - r * s), half)
+        band = rows[top : top + len(wy)]
+        mixed = [sum(v * k for v, k in zip(column, wy)) for column in zip(*band)]
+        low, high = [min(column) for column in zip(*band)], [max(column) for column in zip(*band)]
+        for left, wx in cols:
+            n = len(wx)
+            ok = min(low[left : left + n]) > 300.0 and max(high[left : left + n]) < 2800.0
+            out.append(sum(v * k for v, k in zip(mixed[left : left + n], wx)) if ok else NAN)
     return c0, r0, c1 - c0 + 1, out.tobytes()
 
 

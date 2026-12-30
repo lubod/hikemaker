@@ -5,7 +5,7 @@ Sources: ÚGKK SR DMR 5.0 (CC BY 4.0) and AWS Terrain Tiles for the elevation, O
 Everything on the map comes from the data by itself. RANGES below only holds the extent, the famous summits
 without a marked trail, and corrections.
 
-Usage: build_range_map.py [tatry | nizke_tatry] [--content-only]
+Usage: build_range_map.py [tatry | nizke_tatry | slovensky_raj] [--content-only]
 --content-only keeps the terrain files and rebuilds just map.json.
 
 Output in assets/terrain/<range>/: map.json, dem_<x>_<z>.bin (1024 x 1024 heights each), horizon_<ring>.bin, cover.bin
@@ -29,6 +29,7 @@ from typing import Any
 import build_tatry_route as btr
 import range_cover
 import range_dem
+import range_gorge
 import range_osm
 from range_osm import dist
 
@@ -116,6 +117,51 @@ RANGES: dict[str, dict[str, Any]] = {
             {"type": "transmitter", "name": "Vysielač Kráľova hoľa", "osm_way": 881453540, "height": 137},
         ],
     },
+    "slovensky_raj": {
+        "region_name": "Slovenský raj (1:1)",
+        "bbox": (48.840, 20.215, 49.010, 20.565),
+        "e_min": 446500.0,
+        "n_min": 5410700.0,
+        "tiles": (8, 6),
+        "spacing": 2.5,  # the floors of the gorges are only 5 to 10 m wide
+        "geoid": 42.7,
+        "default_spawn": "podlesok",
+        "trail_step": 6.0,
+        # How far the line of a trail may move to the floor of the gorge, and half of the width of the bigger streams
+        "gorges": {"side": 2.5, "streams": {"Suchá Belá": 0.8, "Veľká Biela voda": 1.7, "Biela voda": 1.5, "Sokolí potok": 1.1, "Biely potok": 1.1, "Lesnica": 1.2}},
+        "summits": (),
+        "huts": ("Geravy",),
+        "lifts": True,
+        "hut_styles": {},
+        "ids": {"Suchá Belá, dolný koniec": "sucha_bela", "Veľký Sokol, dolný koniec": "velky_sokol", "Kyseľ, dolný koniec": "kysel", "Piecky, dolný koniec": "piecky"},
+        # Guideposts that are a place on their own: name, category
+        "posts": {
+            "Podlesok, parkovisko": ("Podlesok", "start"), "Podlesok, ATC": ("Suchá Belá, dolný koniec", "start"), "Suchá Belá, záver": ("Suchá Belá, horný koniec", "sight"),
+            "Píla, Piecky": ("Piecky, dolný koniec", "start"), "Piecky, vrch": ("Piecky, horný koniec", "sight"), "Sokol, hor.": ("Veľký Sokol, dolný koniec", "start"),
+            "Kyseľ, ústie": ("Kyseľ, dolný koniec", "sight"), "Sokolia dolina, ústie": ("Sokolia dolina, dolný koniec", "sight"),
+            "Sokolia Dolina, záver": ("Sokolia dolina, horný koniec", "sight"), "Kláštorská roklina, ústie": ("Kláštorská roklina, dolný koniec", "sight"),
+            "Zejmarská roklina, ústie": ("Zejmarská roklina, dolný koniec", "start"), "Hrdlo Hornádu": ("Hrdlo Hornádu", "sight"), "Letanovský mlyn": ("Letanovský mlyn", "start"),
+            "Čingov, centrum": ("Čingov", "start"), "Tomášovský výhľad": ("Tomášovský výhľad", "sight"), "Kláštorisko, chata": ("Kláštorisko", "hut"),
+            "Stratenský kaňon": ("Stratenský kaňon", "sight"), "Dobšinská ľadová jaskyňa": ("Dobšinská ľadová jaskyňa", "sight"), "Sovia skala": ("Sovia skala", "sight"),
+            "Gačovská skala": ("Gačovská skala", "peak"), "Klauzy": ("Klauzy", "sight"),
+        },
+        # Waterfalls of the same name in different gorges
+        "nodes": {
+            1635510057: "Machový vodopád (Kláštorská roklina)", 11453134037: "Machový vodopád (Kyseľ)", 2781305886: "Veľký vodopád (Piecky)",
+            5997903057: "Veľký vodopád (Veľký Sokol)", 9851063511: "Malý vodopád (Veľký Sokol)", 11453134038: "Malý vodopád (Kyseľ)",
+        },
+        "names": {"Dobšinská Ľadová Jaskyňa": "", "Mlynky zastávka": "", "Sedlo Čertova Hlava": "Sedlo Čertova hlava", "Nálepkove vodopády": "Nálepkove vodopády (Zejmarská roklina)"},
+        "subtitles": {
+            "Suchá Belá, dolný koniec": "Najnavštevovanejšia roklina, vstup len zdola", "Suchá Belá, horný koniec": "Koniec rokliny, zostup cez Kláštorisko",
+            "Piecky, dolný koniec": "Vstup do rokliny Piecky", "Veľký Sokol, dolný koniec": "Vstup do najdlhšej rokliny", "Kyseľ, dolný koniec": "Vstup do rokliny Kyseľ",
+            "Sokolia dolina, dolný koniec": "Vstup k Závojovému vodopádu", "Závojový vodopád": "Najvyšší vodopád Slovenského raja",
+            "Kláštorská roklina, dolný koniec": "Vstup do Kláštorskej rokliny", "Zejmarská roklina, dolný koniec": "Vstup do Zejmarskej rokliny",
+            "Hrdlo Hornádu": "Začiatok Prielomu Hornádu", "Letanovský mlyn": "Mostík na konci Prielomu Hornádu", "Tomášovský výhľad": "Skalná vyhliadka nad údolím Hornádu",
+            "Kláštorisko": "Chata pri ruinách kartuziánskeho kláštora", "Dobšinská ľadová jaskyňa": "Pamiatka svetového dedičstva UNESCO", "Stratenský kaňon": "Kaňon Hnilca",
+            "Podlesok": "Východisko do Suchej Belej a Prielomu Hornádu", "Čingov": "Východisko na východe Slovenského raja", "Geravy": "Náhorná planina, sedačková lanovka z Dediniek",
+        },
+        "buildings": [],
+    },
 }
 
 CATEGORY_LABEL = {"hut": "Chata", "peak": "Vrchol", "pass": "Sedlo", "water": "Pleso", "fall": "Vodopád", "start": "Východisko túr", "sight": "Zaujímavosť", "shelter": "Útulňa"}
@@ -160,6 +206,7 @@ class RangeMap:
         self.osm = range_osm.fetch(name, c["bbox"], range_dem.CACHE_DIR)
         self.lift_osm = range_osm.fetch(f"{name}_lifts", c["bbox"], range_dem.CACHE_DIR, range_osm.LIFT_QUERY) if c.get("lifts") else None
         self.country = range_osm.Country(self.osm, self.grid.n_max)
+        self.gorges = range_gorge.Gorges(self) if "gorges" in c else None
         self.dem = self._elevation(content_only)
 
     # --- elevation ---------------------------------------------------------------------------------------------
@@ -248,6 +295,7 @@ class RangeMap:
                 run = []
         self.links: dict[int, list[tuple[int, float, float, float, str]]] = {}
         self.length = 0.0
+        against = 1e5  # minutes; nobody is sent down a gorge that may be walked only upwards
         for w in self.ways:
             for a, b in zip(w["nodes"], w["nodes"][1:]):
                 pa, pb = self.world(a), self.world(b)
@@ -255,22 +303,39 @@ class RangeMap:
                 rise = self.height(*pb) - self.height(*pa)
                 self.length += d
                 for s, t, r in ((a, b, rise), (b, a, -rise)):
-                    self.links.setdefault(s, []).append((t, walk_minutes(d, max(0.0, r), max(0.0, -r), w["tags"]), d, r, w["color"]))
+                    extra = against if s == b and self.gorges and range_gorge.is_oneway(w["tags"]) else 0.0
+                    self.links.setdefault(s, []).append((t, walk_minutes(d, max(0.0, r), max(0.0, -r), w["tags"]) + extra, d, r, w["color"]))
         self.net = Index([(self.world(n), n) for n in self.links])
         print(f"[OSM] {self.length / 1000.0:.1f} km of marked trails in {len(self.ways)} ways", flush=True)
 
     def trails(self) -> list[dict[str, Any]]:
         groups: dict[tuple, list[list[int]]] = {}
+        edges: dict[tuple[int, int], dict[str, Any]] = {}
         for w in self.ways:
-            groups.setdefault((w["name"], w["color"], tuple(w["colors"]), w["surface"]), []).append(w["nodes"])
+            oneway = self.gorges is not None and range_gorge.is_oneway(w["tags"])
+            groups.setdefault((w["name"], w["color"], tuple(w["colors"]), w["surface"], oneway), []).append(w["nodes"])
+            for a, b in zip(w["nodes"], w["nodes"][1:]):
+                edges[a, b] = edges[b, a] = w
         out = []
-        for (name, color, colors, surface), lists in sorted(groups.items()):
+        for (name, color, colors, surface, oneway), lists in sorted(groups.items()):
+            forward = {e for nodes in lists for e in zip(nodes, nodes[1:])}
             for chain in btr.chain_ways(lists):
-                pts = self.thin(chain)
+                if oneway:
+                    along = sum(e in forward for e in zip(chain, chain[1:]))
+                    if along * 2 < len(chain) - 1:
+                        chain, along = chain[::-1], len(chain) - 1 - along
+                    if along < len(chain) - 1:
+                        print(f"  [CHECK] {name}: directions of the one-way parts do not agree")
+                shape = self.gorges.trail(chain, edges, lambda n: len(self.links[n]) > 2) if self.gorges else {"points": self.thin(chain), "gaps": []}
+                pts = [[round(p[0], 2), round(p[1], 2)] for p in shape["points"]]
                 if len(pts) >= 2:
                     t = {"id": f"t{len(out)}", "name": name, "color": color, "surface": surface, "points": pts}
                     if len(colors) > 1:
                         t["colors"] = list(colors)
+                    if oneway:
+                        t["oneway"] = True
+                    if shape["gaps"]:
+                        t["gaps"] = shape["gaps"]  # ranges of points that lead over ladders and footbridges
                     out.append(t)
         return out
 
@@ -319,7 +384,19 @@ class RangeMap:
                 continue
             poly = btr.simplify_poly(poly, 4.0)
             rim = sorted(self.height(*p) for p in poly)
+            area = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(poly, poly[1:] + poly[:1]))) * 0.5
+            if self.gorges and not tags.get("name") and area < 0.17 * math.pi * radius * radius and rim[len(rim) * 9 // 10] - rim[len(rim) // 10] > 1.5:
+                continue  # the bed of a stream, drawn as its line
             level = rim[len(rim) // 3]
+            if self.gorges:
+                if tags.get("intermittent") == "yes":
+                    continue
+                # The laser measured the water itself; the banks of a reservoir are higher
+                step = max(2.5, radius / 40.0)
+                spots = [(cx + i * step, cz + j * step) for i in range(-40, 41) for j in range(-40, 41)]
+                inside = sorted(self.height(*p) for p in spots if math.hypot(p[0] - cx, p[1] - cz) < radius and btr.point_in_poly(p[0], p[1], poly))
+                if inside:
+                    level = min(level, inside[len(inside) // 2])
             found.append({
                 "id": f"tarn_{oid}", "name": self.cfg["names"].get(tags.get("name", ""), tags.get("name", "")), "center": [round(cx, 2), round(cz, 2)],
                 "radius": round(radius, 2), "water_y": round(level, 2), "elev_asl": round(level + ASL_BASE, 1),
@@ -341,13 +418,40 @@ class RangeMap:
                     x = c * g.spacing - g.size_x * 0.5
                     if not btr.point_in_poly(x, z, poly):
                         continue
-                    near = 1e9
-                    for (ax, az), (bx, bz) in edges:
-                        vx, vz = bx - ax, bz - az
-                        k = max(0.0, min(1.0, ((x - ax) * vx + (z - az) * vz) / max(1e-6, vx * vx + vz * vz)))
-                        near = min(near, math.hypot(x - ax - vx * k, z - az - vz * k))
-                    k = min(1.0, near / max(6.0, rad * 0.35))
+                    k = min(1.0, self._shore((x, z), edges) / max(6.0, rad * 0.35))
                     self.dem[r * g.w + c] = min(self.dem[r * g.w + c], level - depth * k * k * (3.0 - 2.0 * k) - 0.35)
+
+    @staticmethod
+    def _shore(p: tuple[float, float], edges: list[tuple[Any, Any]]) -> float:
+        near = 1e9
+        for (ax, az), (bx, bz) in edges:
+            vx, vz = bx - ax, bz - az
+            k = max(0.0, min(1.0, ((p[0] - ax) * vx + (p[1] - az) * vz) / max(1e-6, vx * vx + vz * vz)))
+            near = min(near, math.hypot(p[0] - ax - vx * k, p[1] - az - vz * k))
+        return near
+
+    def raise_dams(self, tarns: list[dict[str, Any]]) -> None:
+        """The laser data has no dam walls, so a trail along one would lead through the water."""
+        g = self.grid
+        for w in self.ways:
+            if w["tags"].get("bridge", "no") != "no":
+                continue
+            pts = [self.world(n) for n in w["nodes"]]
+            for a, b in zip(pts, pts[1:]):
+                n = max(1, math.ceil(dist(a, b) / g.spacing))
+                for k in range(n + 1):
+                    x, z = a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n
+                    for t in tarns:
+                        poly = t["polygon"]
+                        if math.hypot(x - t["center"][0], z - t["center"][1]) > t["radius"] + 15.0:
+                            continue
+                        # Also the crest beside the water, but not a trail below the dam
+                        if not btr.point_in_poly(x, z, poly) and (self.height(x, z) < t["water_y"] - 3.0 or self._shore((x, z), list(zip(poly, poly[1:] + poly[:1]))) > 15.0):
+                            continue
+                        c, r = round((x + g.size_x * 0.5) / g.spacing), round((z + g.size_z * 0.5) / g.spacing)
+                        for i in range((r - 1) * g.w, (r + 2) * g.w, g.w):
+                            for j in range(i + c - 1, i + c + 2):
+                                self.dem[j] = max(self.dem[j], t["water_y"] + self.offset + 0.7)
 
     # --- places --------------------------------------------------------------------------------------------------
 
@@ -362,7 +466,7 @@ class RangeMap:
                 continue
             p = (sum(q[0] for q in pts) / len(pts), sum(q[1] for q in pts) / len(pts))
             if self.on_map(p, EDGE + 20.0) and self.at_home(p, 40.0):
-                name = tags.get("name", "")
+                name = self.cfg.get("nodes", {}).get(el["id"], tags.get("name", ""))
                 if " / " in name:  # border places carry both names; keep the Slovak one
                     name = tags.get("name:sk") or min(name.split(" / "), key=lambda n: sum(ch in "łńśźżąęćŁŚŹŻ" or n[i : i + 2] in ("rz", "cz", "sz") for i, ch in enumerate(n)))
                 out.append((self.cfg["names"].get(name, name), p, tags))
@@ -393,6 +497,10 @@ class RangeMap:
         huts = self._named(lambda t: t.get("tourism") == "alpine_hut" or (t.get("tourism") in ("hotel", "chalet") and any(h in t.get("name", "") for h in cfg["huts"])))
         for name, p, tags in huts:
             add(name, p, "hut", tags.get("ele"), 250.0)
+        for name, p, tags in self.posts:
+            if name in cfg.get("posts", ()):
+                title, cat = cfg["posts"][name]
+                add(title, p if cat == "hut" else self.world(self.net.near(p, 30.0)[0][1]), cat, tags.get("ele"), 60.0)
         # Simple shelters without a keeper, only the ones beside a marked trail and in a usable state
         self.shelters = {name for name, _, _ in huts if "tulňa" in name}
         for name, p, tags in self._named(lambda t: t.get("tourism") == "wilderness_hut" and ("tulňa" in t["name"] or t["name"] in cfg.get("shelters", ()))):
@@ -410,6 +518,8 @@ class RangeMap:
             c = tuple(t["center"])
             if t["name"] and self.at_home(c) and (t["radius"] >= 60.0 or self.net.near(c, t["radius"] + 60.0)):
                 shore = self.net.near(c, t["radius"] + 60.0)
+                if self.gorges and shore and abs(self.height(*self.world(shore[0][1])) - t["water_y"]) > 25.0:  # a trail on the hill above a long lake
+                    shore = sorted(shore, key=lambda s: abs(self.height(*self.world(s[1])) - t["water_y"]) * 10.0 + s[0])
                 add(t["name"], self.world(shore[0][1]) if shore else self.lakeside(t), "water", str(t["elev_asl"]), 5.0)
         for name, p, tags in self._named(lambda t: t.get("waterway") == "waterfall"):
             near = self.net.near(p, 200.0)
@@ -476,7 +586,7 @@ class RangeMap:
             branches: dict[int, list[tuple[float, int, dict[str, Any], int]]] = {}
             for node, goal in goals.items():
                 t = best.get(node)
-                if t is None or t < 4.0 or goal["name"] == post["name"]:
+                if t is None or t < 4.0 or t > 600.0 or goal["name"] == post["name"]:
                     continue
                 path = [node]
                 while path[-1] != post["node"]:
@@ -650,10 +760,16 @@ class RangeMap:
         tarns = self.tarns()
         self.carve(tarns)
         found = self.places(tarns)
+        rivers = self.gorges.rivers() if self.gorges else []
+        if self.gorges:
+            self.raise_dams(tarns)  # after the river beds, for a river leads through its dam
         trails = self.trails()
         self.index_drawn(trails)
+        gorge = self.gorges.content(Index, found) if self.gorges else {"ferratas": self.chains(found)}
+        if self.gorges:
+            gorge["streams"] = rivers + self.gorges.streams(self.trail_distance)
         content = {
-            "trails": trails, "ferratas": self.chains(found), "water_bodies": tarns, "waterfalls": self.waterfalls(found),
+            "trails": trails, **gorge, "water_bodies": tarns, "waterfalls": self.gorges.waterfalls(Index) if self.gorges else self.waterfalls(found),
             "landmarks": self.landmarks(found, tarns), "signposts": self.signposts(found), "buildings": self.buildings(found),
         }
         if self.lift_osm:
