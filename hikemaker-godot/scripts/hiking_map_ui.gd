@@ -27,6 +27,8 @@ const KST_MAP_COLORS := {
 
 var terrain_ref: TerrainSystem = null
 var trails_ref: TrailSystem = null
+var _trail_batch_rev := -1
+var _trail_world_batches := {}
 var ferrata_ref = null
 var buildings_ref: BuildingSystem = null
 var caves_ref: CaveSystem = null
@@ -824,6 +826,10 @@ func _w2s(w: Vector2, xf: Dictionary) -> Vector2:
 func _s2w(s: Vector2, xf: Dictionary) -> Vector2:
 	return (xf["view_center"] as Vector2) + (s - (xf["center_px"] as Vector2)) / maxf(0.0001, float(xf["px_per_m"]))
 
+func _world_to_screen_xform(xf: Dictionary) -> Transform2D:
+	var k := float(xf["px_per_m"])
+	return Transform2D(Vector2(k, 0.0), Vector2(0.0, k), (xf["center_px"] as Vector2) - (xf["view_center"] as Vector2) * k)
+
 func _on_map_gui_input(event: InputEvent) -> void:
 	var xf := _full_map_xform(_map_canvas.size)
 	if event is InputEventMouseButton:
@@ -917,6 +923,35 @@ func _draw_dashed_line(ctrl: Control, a: Vector2, b: Vector2, col: Color, width:
 		ctrl.draw_line(a + dir * pos, a + dir * end_p, col, width, true)
 		pos += dash + gap
 
+# World-space segment end points of trail edges, grouped by map color
+func _trail_batches(trail_edges: Array) -> Dictionary:
+	var nm := trails_ref.get_node_map()
+	var points := {}
+	for e in trail_edges:
+		if not nm.has(e["a"]) or not nm.has(e["b"]):
+			continue
+		var a: Dictionary = nm[e["a"]]
+		var b: Dictionary = nm[e["b"]]
+		var col: Color = KST_MAP_COLORS.get(String(e.get("route_color", "")), Color(0.78, 0.56, 0.34))
+		if not points.has(col):
+			points[col] = []
+		(points[col] as Array).append(Vector2(float(a["x"]), float(a["z"])))
+		(points[col] as Array).append(Vector2(float(b["x"]), float(b["z"])))
+	var batches := {}
+	for col in points:
+		batches[col] = PackedVector2Array(points[col] as Array)
+	return batches
+
+# The open map redraws 15 times a second and a real map has about 20,000 edges, so its batches are kept until the trails change
+func _full_map_trail_batches(xf: Dictionary) -> Dictionary:
+	if _trail_batch_rev != trails_ref.graph_rev:
+		_trail_batch_rev = trails_ref.graph_rev
+		_trail_world_batches = _trail_batches(trails_ref.edges)
+	var out := {}
+	for col in _trail_world_batches:
+		out[col] = _world_to_screen_xform(xf) * (_trail_world_batches[col] as PackedVector2Array)
+	return out
+
 func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void:
 	var clip_rect := Rect2(Vector2(-30, -30), ctrl.size + Vector2(60, 60))
 
@@ -936,21 +971,18 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 
 	# 2. KST Hiking Trails (casing + color line)
 	if trails_ref != null:
-		var nm := trails_ref.get_node_map()
-		var view_tl := _s2w(clip_rect.position, xf)
-		for e in trails_ref.get_edges_near_rect(Rect2(view_tl, _s2w(clip_rect.end, xf) - view_tl)):
-			if not nm.has(e["a"]) or not nm.has(e["b"]):
-				continue
-			var a: Dictionary = nm[e["a"]]
-			var b: Dictionary = nm[e["b"]]
-			var s0 := _w2s(Vector2(float(a["x"]), float(a["z"])), xf)
-			var s1 := _w2s(Vector2(float(b["x"]), float(b["z"])), xf)
-			if not clip_rect.has_point(s0) and not clip_rect.has_point(s1):
-				continue
-			var rcol_name := String(e.get("route_color", ""))
-			var col: Color = KST_MAP_COLORS.get(rcol_name, Color(0.78, 0.56, 0.34))
-			ctrl.draw_line(s0, s1, Color(0.08, 0.08, 0.08, 0.72), 4.2 if detailed else 3.0, true)
-			ctrl.draw_line(s0, s1, col, 2.3 if detailed else 1.7, true)
+		var batches := {}
+		if detailed:
+			batches = _full_map_trail_batches(xf)
+		else:
+			var view_tl := _s2w(clip_rect.position, xf)
+			batches = _trail_batches(trails_ref.get_edges_near_rect(Rect2(view_tl, _s2w(clip_rect.end, xf) - view_tl)))
+			for col in batches:
+				batches[col] = _world_to_screen_xform(xf) * (batches[col] as PackedVector2Array)
+		for pts in batches.values():
+			ctrl.draw_multiline(pts, Color(0.08, 0.08, 0.08, 0.72), 4.2 if detailed else 3.0, true)
+		for col in batches:
+			ctrl.draw_multiline(batches[col], col, 2.3 if detailed else 1.7, true)
 
 	# 3. Wooden Boardwalks & Gorge Footbridges
 	if ferrata_ref != null:
