@@ -12,6 +12,7 @@ const DEM_HALF := 1024.0
 const STARTUP_CACHE_DIR := "user://terrain_cache_v2"
 const RES_CACHE_DIR := "res://assets/terrain/cache_v2"
 const STARTUP_CACHE_VER := 7
+const REAL_CACHE_VER := 1
 
 var base_heights := PackedFloat32Array()
 var live_heights := PackedFloat32Array()
@@ -207,8 +208,10 @@ func _init_real_tatry_terrain() -> void:
 	var macro_n := 512
 	var m_cache_dir := "user://terrain_cache_%s" % map_mode
 	var m_cache_path := m_cache_dir + "/macro_normal_512.rgb8"
+	var m_meta_path := m_cache_dir + "/cache_meta.json"
+	var m_meta := JSON.stringify({"version": REAL_CACHE_VER, "dem_md5": FileAccess.get_md5(_real_dem_path(map_mode))})
 	var m_loaded := false
-	if FileAccess.file_exists(m_cache_path):
+	if FileAccess.file_exists(m_cache_path) and FileAccess.get_file_as_string(m_meta_path) == m_meta:
 		var fm: FileAccess = FileAccess.open(m_cache_path, FileAccess.READ)
 		if fm != null:
 			var m_raw: PackedByteArray = fm.get_buffer(macro_n * macro_n * 3)
@@ -237,6 +240,11 @@ func _init_real_tatry_terrain() -> void:
 		if wf_m != null:
 			wf_m.store_buffer(m_img.get_data())
 			wf_m.close()
+			var mf_m: FileAccess = FileAccess.open(m_meta_path, FileAccess.WRITE)
+			if mf_m != null:
+				mf_m.store_string(m_meta)
+				mf_m.close()
+		print("REAL_CACHE map=%s macro normals rebuilt" % map_mode)
 
 	_init_materials()
 	_build_velicka_terrain3d()
