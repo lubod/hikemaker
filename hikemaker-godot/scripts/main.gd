@@ -622,8 +622,10 @@ func _build_real_tatry_world() -> void:
 		var byaw := float(bld.get("yaw", 0.0))
 		if bt == "sliezsky_dom":
 			buildings.place_sliezsky_dom(bx, bz, byaw)
+			nature.clear_nature_in_radius(bx, bz, 24.0, "building")
 		elif bt == "chata":
 			buildings.place_alpine_chata(bx, bz, byaw, String(bld.get("name", "Chata")), int(bld.get("elev", 1800)), String(bld.get("style", "chata")))
+			nature.clear_nature_in_radius(bx, bz, 13.0, "building")
 		elif bt == "trailhead":
 			buildings.place_building("trailhead", bx, bz, byaw)
 
