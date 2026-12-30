@@ -196,7 +196,7 @@ ROUTES: dict[str, dict[str, Any]] = {
             }
         ],
         "buildings": [
-            {"type": "sliezsky_dom", "name": "Horský hotel Sliezsky dom", "anchor": "sliezsky_dom", "face": "velicke_pleso"},
+            {"type": "sliezsky_dom", "name": "Horský hotel Sliezsky dom", "lat": 49.1559778, "lon": 20.1565107, "yaw": -1.42},
             {"type": "trailhead", "name": "Tatranská Polianka", "anchor": "polianka", "face": "sliezsky_dom"},
         ],
         "signposts": [
@@ -749,7 +749,7 @@ ROUTES: dict[str, dict[str, Any]] = {
             },
         ],
         "buildings": [
-            {"type": "sliezsky_dom", "name": "Horský hotel Sliezsky dom", "anchor": "sliezsky_dom", "face": "velicke_pleso"},
+            {"type": "sliezsky_dom", "name": "Horský hotel Sliezsky dom", "lat": 49.1559778, "lon": 20.1565107, "yaw": -1.42},
             {"type": "trailhead", "name": "Tatranská Polianka", "anchor": "polianka", "face": "sliezsky_dom"},
             {"type": "trailhead", "name": "Starý Smokovec", "anchor": "stary_smokovec", "face": "hrebienok"},
             {"type": "chata", "style": "hrebienok", "name": "Hrebienok", "elev": 1285, "anchor": "hrebienok", "face": "rainerova_chata"},
@@ -1709,9 +1709,13 @@ def extract_features(route_id: str, cfg: dict[str, Any], osm: dict[str, Any], as
     # 7. Buildings
     buildings = []
     for bs in cfg.get("buildings", []):
-        bx, bz = lm_coords[bs["anchor"]]
-        fx, fz = lm_coords[bs["face"]]
-        yaw = math.atan2(fx - bx, fz - bz)
+        # A landmark may be a guidepost on the trail; "lat"/"lon"/"yaw" give the building its own place
+        bx, bz = ll2w(bs["lat"], bs["lon"]) if "lat" in bs else lm_coords[bs["anchor"]]
+        if "yaw" in bs:
+            yaw = bs["yaw"]
+        else:
+            fx, fz = lm_coords[bs["face"]]
+            yaw = math.atan2(fx - bx, fz - bz)
         entry: dict[str, Any] = {
             "type": bs["type"],
             "name": bs["name"],
