@@ -28938,14 +28938,14 @@
       "id": "velicky_vodopad",
       "name": "Velický vodopád",
       "top": [
-        -2399.17,
-        852.03,
-        -87.17
+        -2396.65,
+        844.58,
+        -88.85
       ],
       "bottom": [
-        -2394.22,
-        836.33,
-        -75.07
+        -2391.78,
+        821.62,
+        -61.28
       ],
       "width": 10.5
     },
@@ -28953,16 +28953,46 @@
       "id": "obrovsky_vodopad",
       "name": "Obrovský vodopád",
       "top": [
-        2480.97,
-        379.44,
-        -796.84
+        2248.72,
+        452.98,
+        -1131.52
       ],
       "bottom": [
-        2483.97,
-        365.44,
-        -790.84
+        2248.72,
+        433.18,
+        -1103.52
       ],
       "width": 10.0
+    },
+    {
+      "id": "velky_studeny_vodopad",
+      "name": "Veľký vodopád Studeného potoka",
+      "top": [
+        2506.06,
+        320.55,
+        -541.97
+      ],
+      "bottom": [
+        2524.06,
+        307.17,
+        -520.52
+      ],
+      "width": 9.0
+    },
+    {
+      "id": "maly_studeny_vodopad",
+      "name": "Malý vodopád Studeného potoka",
+      "top": [
+        2423.15,
+        344.68,
+        -639.53
+      ],
+      "bottom": [
+        2444.6,
+        333.28,
+        -621.53
+      ],
+      "width": 8.0
     }
   ],
   "streams": [],
@@ -29014,9 +29044,9 @@
       "name": "Velický vodopád",
       "subtitle": "15 m vysoký skalný vodopád (1730 m n.m.)",
       "category": "water",
-      "x": -2394.22,
-      "z": -75.07,
-      "elev_asl": 1756.3,
+      "x": -2376.72,
+      "z": -92.97,
+      "elev_asl": 1765.8,
       "ele_ref": 1730,
       "look_at": [
         -2741.36,
@@ -29173,19 +29203,19 @@
       "elev_asl": 1278.8,
       "ele_ref": 1301,
       "look_at": [
-        2483.97,
-        -790.84
+        2519.4,
+        -506.12
       ]
     },
     {
       "id": "vodopady",
       "name": "Vodopády Studeného potoka",
-      "subtitle": "Kaskády a Obrovský vodopád (1340 m n.m.)",
+      "subtitle": "Veľký a Malý vodopád pod Rainerovou útulňou (1230 m n.m.)",
       "category": "water",
-      "x": 2483.97,
-      "z": -790.84,
-      "elev_asl": 1285.4,
-      "ele_ref": 1340,
+      "x": 2519.4,
+      "z": -506.12,
+      "elev_asl": 1227.6,
+      "ele_ref": 1230,
       "look_at": [
         2272.39,
         -1482.33
@@ -29352,8 +29382,8 @@
     },
     {
       "title": "Velický vodopád • 1730 m",
-      "x": -2382.22,
-      "z": -61.07,
+      "x": -2364.72,
+      "z": -78.97,
       "yaw": 0.25,
       "arrows": [
         {
@@ -29707,7 +29737,7 @@
       "name": "Rainerova útulňa",
       "x": 2366.07,
       "z": -669.76,
-      "yaw": 2.3695,
+      "yaw": 0.7529,
       "style": "rainer",
       "elev": 1301
     },

@@ -21383,16 +21383,46 @@
       "id": "obrovsky_vodopad",
       "name": "Obrovský vodopád",
       "top": [
-        1968.97,
-        379.42,
-        -284.84
+        1739.15,
+        453.63,
+        -619.31
       ],
       "bottom": [
-        1971.97,
-        365.42,
-        -278.84
+        1734.29,
+        432.1,
+        -591.73
       ],
       "width": 10.0
+    },
+    {
+      "id": "velky_studeny_vodopad",
+      "name": "Veľký vodopád Studeného potoka",
+      "top": [
+        1994.06,
+        320.5,
+        -29.97
+      ],
+      "bottom": [
+        2012.06,
+        307.29,
+        -8.52
+      ],
+      "width": 9.0
+    },
+    {
+      "id": "maly_studeny_vodopad",
+      "name": "Malý vodopád Studeného potoka",
+      "top": [
+        1911.15,
+        344.95,
+        -127.53
+      ],
+      "bottom": [
+        1932.6,
+        332.67,
+        -109.53
+      ],
+      "width": 8.0
     }
   ],
   "streams": [],
@@ -21435,19 +21465,19 @@
       "elev_asl": 1278.7,
       "ele_ref": 1301,
       "look_at": [
-        1971.97,
-        -278.84
+        2007.4,
+        5.88
       ]
     },
     {
       "id": "vodopady",
       "name": "Vodopády Studeného potoka",
-      "subtitle": "Kaskády a Obrovský vodopád (1340 m n.m.)",
+      "subtitle": "Veľký a Malý vodopád pod Rainerovou útulňou (1230 m n.m.)",
       "category": "water",
-      "x": 1971.97,
-      "z": -278.84,
-      "elev_asl": 1285.4,
-      "ele_ref": 1340,
+      "x": 2007.4,
+      "z": 5.88,
+      "elev_asl": 1227.8,
+      "ele_ref": 1230,
       "look_at": [
         1760.39,
         -970.33
@@ -21763,7 +21793,7 @@
       "name": "Rainerova útulňa",
       "x": 1854.07,
       "z": -157.76,
-      "yaw": 2.3695,
+      "yaw": 0.7529,
       "style": "rainer",
       "elev": 1301
     },

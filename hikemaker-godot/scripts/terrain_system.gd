@@ -420,24 +420,29 @@ func _build_velicka_water_and_waterfall() -> void:
 		var ba: Array = wf.get("bottom", [0.0, 805.0, -1080.0])
 		var p_top := Vector3(float(ta[0]), float(ta[1]), float(ta[2]))
 		var p_bot := Vector3(float(ba[0]), float(ba[1]), float(ba[2]))
-		var wf_w := maxf(10.5, float(wf.get("width", 7.5)))
-		var diff := p_bot - p_top
-		var horiz_len := maxf(14.0, Vector2(diff.x, diff.z).length())
-		var drop_h := maxf(18.0, p_top.y - p_bot.y)
-		var yaw := atan2(diff.x, diff.z)
+		var wf_w := maxf(8.0, float(wf.get("width", 7.5)))
+		var fall_dir := Vector2(p_bot.x - p_top.x, p_bot.z - p_top.z)
+		var yaw := atan2(fall_dir.x, fall_dir.y)
+		var fall_len := fall_dir.length() + 6.0
+		fall_dir = fall_dir.normalized()
+		var side_dir := Vector2(fall_dir.y, -fall_dir.x)
+		var start := Vector2(p_top.x, p_top.z) - fall_dir * 3.0
 
+		# Lay the cascade over the real terrain, so it neither floats above it nor sinks into it
 		var wf_plane := PlaneMesh.new()
-		wf_plane.size = Vector2(wf_w, horiz_len + 6.0)
+		wf_plane.size = Vector2(wf_w, fall_len)
 		wf_plane.subdivide_width = 16
 		wf_plane.subdivide_depth = 32
 		var wf_surf := wf_plane.get_mesh_arrays()
 		var wf_verts: PackedVector3Array = wf_surf[Mesh.ARRAY_VERTEX]
 		for i in range(wf_verts.size()):
 			var v := wf_verts[i]
-			var t := (v.z + (horiz_len + 6.0) * 0.5) / (horiz_len + 6.0)
-			var arch := sin(t * PI * 0.5) * 2.2
-			var chute := cos(v.x * 0.6) * 0.35
-			wf_verts[i] = Vector3(v.x, (1.0 - t) * drop_h - 1.2 + arch * 0.4, t * horiz_len + arch * 0.6 + chute)
+			var along := v.z + fall_len * 0.5
+			var mid := start + fall_dir * along
+			var pt := mid + side_dir * v.x
+			var ground := minf(get_terrain_height(mid.x, mid.y), get_terrain_height(pt.x, pt.y))
+			var bulge := 0.45 + 0.35 * cos(v.x / wf_w * PI)
+			wf_verts[i] = Vector3(v.x, ground - p_bot.y + bulge, along)
 		wf_surf[Mesh.ARRAY_VERTEX] = wf_verts
 		var wf_raw := ArrayMesh.new()
 		wf_raw.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, wf_surf)
@@ -449,7 +454,7 @@ func _build_velicka_water_and_waterfall() -> void:
 		var w_mi := MeshInstance3D.new()
 		w_mi.mesh = wf_mesh
 		w_mi.material_override = waterfall_material
-		w_mi.position = Vector3(p_top.x, p_bot.y + 0.8, p_top.z)
+		w_mi.position = Vector3(start.x, p_bot.y, start.y)
 		w_mi.rotation.y = yaw
 		w_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(w_mi)
@@ -457,7 +462,7 @@ func _build_velicka_water_and_waterfall() -> void:
 		var v_mi := MeshInstance3D.new()
 		v_mi.mesh = wf_mesh
 		v_mi.material_override = waterfall_veil_material
-		v_mi.position = w_mi.position + Vector3(0.0, 1.2, 0.0)
+		v_mi.position = w_mi.position + Vector3(0.0, 0.5, 0.0)
 		v_mi.rotation.y = yaw
 		v_mi.scale = Vector3(1.12, 1.0, 1.0)
 		v_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

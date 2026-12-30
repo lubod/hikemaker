@@ -98,6 +98,8 @@ ROUTES: dict[str, dict[str, Any]] = {
                 "lat": 49.1606917,
                 "lon": 20.1549976,
                 "ele_ref": 1730,
+                "snap_color": "green",
+                "snap_radius": 60.0,
                 "look_key": "kvetnica",
             },
             "kvetnica": {
@@ -176,7 +178,6 @@ ROUTES: dict[str, dict[str, Any]] = {
             {
                 "id": "velicky_vodopad",
                 "name": "Velický vodopád",
-                "anchor": "velicky_vodopad",
                 "osm_substr": "velick",
                 "width": 10.5,
             }
@@ -295,11 +296,13 @@ ROUTES: dict[str, dict[str, Any]] = {
             },
             "vodopady": {
                 "name": "Vodopády Studeného potoka",
-                "subtitle": "Kaskády a Obrovský vodopád (1340 m n.m.)",
+                "subtitle": "Veľký a Malý vodopád pod Rainerovou útulňou (1230 m n.m.)",
                 "category": "water",
-                "lat": 49.1676,
-                "lon": 20.2218,
-                "ele_ref": 1340,
+                "lat": 49.1652679,
+                "lon": 20.2222631,
+                "ele_ref": 1230,
+                "snap_color": "blue",
+                "snap_radius": 60.0,
                 "look_key": "zamkovskeho",
             },
             "zamkovskeho": {
@@ -365,9 +368,20 @@ ROUTES: dict[str, dict[str, Any]] = {
             {
                 "id": "obrovsky_vodopad",
                 "name": "Obrovský vodopád",
-                "anchor": "vodopady",
                 "osm_substr": "obrovsk",
                 "width": 10.0,
+            },
+            {
+                "id": "velky_studeny_vodopad",
+                "name": "Veľký vodopád Studeného potoka",
+                "osm_substr": "veľký vodopád",
+                "width": 9.0,
+            },
+            {
+                "id": "maly_studeny_vodopad",
+                "name": "Malý vodopád Studeného potoka",
+                "osm_substr": "malý vodopád",
+                "width": 8.0,
             }
         ],
         "ferrata_specs": [
@@ -507,6 +521,8 @@ ROUTES: dict[str, dict[str, Any]] = {
                 "lat": 49.1606917,
                 "lon": 20.1549976,
                 "ele_ref": 1730,
+                "snap_color": "green",
+                "snap_radius": 60.0,
                 "look_key": "kvetnica",
             },
             "kvetnica": {
@@ -614,11 +630,13 @@ ROUTES: dict[str, dict[str, Any]] = {
             },
             "vodopady": {
                 "name": "Vodopády Studeného potoka",
-                "subtitle": "Kaskády a Obrovský vodopád (1340 m n.m.)",
+                "subtitle": "Veľký a Malý vodopád pod Rainerovou útulňou (1230 m n.m.)",
                 "category": "water",
-                "lat": 49.1676,
-                "lon": 20.2218,
-                "ele_ref": 1340,
+                "lat": 49.1652679,
+                "lon": 20.2222631,
+                "ele_ref": 1230,
+                "snap_color": "blue",
+                "snap_radius": 60.0,
                 "look_key": "zamkovskeho",
             },
             "zamkovskeho": {
@@ -684,16 +702,26 @@ ROUTES: dict[str, dict[str, Any]] = {
             {
                 "id": "velicky_vodopad",
                 "name": "Velický vodopád",
-                "anchor": "velicky_vodopad",
                 "osm_substr": "velick",
                 "width": 10.5,
             },
             {
                 "id": "obrovsky_vodopad",
                 "name": "Obrovský vodopád",
-                "anchor": "vodopady",
                 "osm_substr": "obrovsk",
                 "width": 10.0,
+            },
+            {
+                "id": "velky_studeny_vodopad",
+                "name": "Veľký vodopád Studeného potoka",
+                "osm_substr": "veľký vodopád",
+                "width": 9.0,
+            },
+            {
+                "id": "maly_studeny_vodopad",
+                "name": "Malý vodopád Studeného potoka",
+                "osm_substr": "malý vodopád",
+                "width": 8.0,
             },
         ],
         "ferrata_specs": [
@@ -1396,6 +1424,20 @@ def simplify_poly(pts: list[tuple[float, float]], min_dist: float = 4.0) -> list
     return out
 
 
+def find_fall_line(asl: array.array, wx: float, wz: float, half_len: float = 14.0) -> tuple[list[float], list[float]]:
+    """Steepest straight line through a waterfall node, as [x, y, z] ground points: (top, bottom)."""
+
+    def ground(x: float, z: float) -> list[float]:
+        return [round(x, 2), round(sample_dem(asl, x, z) - ELEVATION_OFFSET_M, 2), round(z, 2)]
+
+    lines = []
+    for deg in range(0, 360, 10):
+        dx = math.cos(math.radians(deg)) * half_len
+        dz = math.sin(math.radians(deg)) * half_len
+        lines.append((ground(wx - dx, wz - dz), ground(wx + dx, wz + dz)))
+    return max(lines, key=lambda ln: ln[0][1] - ln[1][1])
+
+
 def extract_features(route_id: str, cfg: dict[str, Any], osm: dict[str, Any], asl: array.array) -> dict[str, Any]:
     e0 = float(cfg["e0"])
     n0 = float(cfg["n0"])
@@ -1410,7 +1452,9 @@ def extract_features(route_id: str, cfg: dict[str, Any], osm: dict[str, Any], as
     for el in osm.get("elements", []):
         t = el.get("type")
         if t == "node":
-            nodes[el["id"]] = (el["lat"], el["lon"], el.get("tags", {}))
+            # Overpass lists tagged nodes again without tags when a way uses them; keep the tagged copy
+            if el["id"] not in nodes or el.get("tags"):
+                nodes[el["id"]] = (el["lat"], el["lon"], el.get("tags", {}))
         elif t == "way":
             ways[el["id"]] = el
         elif t == "relation":
@@ -1563,45 +1607,13 @@ def extract_features(route_id: str, cfg: dict[str, Any], osm: dict[str, Any], as
     # 4. Waterfalls
     waterfalls = []
     for wfs in cfg.get("waterfalls", []):
-        wx, wz = lm_coords[wfs["anchor"]]
-        sub = wfs.get("osm_substr", "")
-        if sub:
-            for lat, lon, tags in nodes.values():
-                if tags.get("waterway") == "waterfall" and sub in tags.get("name", "").lower():
-                    wx, wz = ll2w(lat, lon)
-                    break
-        bot_h = sample_dem(asl, wx, wz) - ELEVATION_OFFSET_M
-        best_top = (wx - 3.0, bot_h + 14.0, wz - 6.0)
-        best_score = -1.0
-        for dz in range(-22, -4, 3):
-            for dx in range(-12, 13, 3):
-                ch = sample_dem(asl, wx + dx, wz + dz) - ELEVATION_OFFSET_M
-                dy = ch - bot_h
-                hd = math.hypot(dx, dz)
-                if dy >= 4.0 and hd > 2.0:
-                    # Prefer steep real rock drops close above the waterfall node
-                    score = dy / (hd * 0.65 + 4.0)
-                    if score > best_score:
-                        best_score = score
-                        best_top = (wx + dx, ch, wz + dz)
-        # Ensure minimum vertical fall looks like a cascade rather than a flat slide
-        top_x, top_y, top_z = best_top
-        hd_final = math.hypot(top_x - wx, top_z - wz)
-        if top_y - bot_h < hd_final * 0.85:
-            scale = 0.55 if hd_final > 6.0 else 1.0
-            top_x = wx + (top_x - wx) * scale
-            top_z = wz + (top_z - wz) * scale
-            top_y = max(top_y, bot_h + max(10.0, math.hypot(top_x - wx, top_z - wz) * 1.15))
-        best_top = (top_x, top_y, top_z)
-        waterfalls.append(
-            {
-                "id": wfs["id"],
-                "name": wfs["name"],
-                "top": [round(best_top[0], 2), round(best_top[1], 2), round(best_top[2], 2)],
-                "bottom": [round(wx, 2), round(bot_h, 2), round(wz, 2)],
-                "width": float(wfs.get("width", 9.0)),
-            }
-        )
+        node = next((nd for nd in nodes.values() if nd[2].get("waterway") == "waterfall" and wfs["osm_substr"] in nd[2].get("name", "").lower()), None)
+        if node is None:
+            print(f"[OSM] WARNING: waterfall '{wfs['name']}' not found, skipping it", flush=True)
+            continue
+        top, bottom = find_fall_line(asl, *ll2w(node[0], node[1]))
+        waterfalls.append({"id": wfs["id"], "name": wfs["name"], "top": top, "bottom": bottom, "width": float(wfs.get("width", 9.0))})
+        print(f"[DEM] {wfs['name']}: drop {top[1] - bottom[1]:.1f} m", flush=True)
 
     # 5. Ferrata / iron chains extracted from matching KST color chain
     ferratas = []
