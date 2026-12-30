@@ -467,10 +467,13 @@ void fragment() {
 		vec3 r_orm = vec3(1.0, 0.85, 0.5);
 		vec3 r_world_nrm = wn;
 		if (rock_fac > 0.005) {
-			vec3 r_macro = triplanar_sample(rock_albedo, wp, wn, 0.022).rgb;
-			vec3 r_micro = triplanar_sample(rock_albedo, wp, wn, 0.095).rgb;
-			vec3 r_orm_ma = triplanar_sample(rock_orm, wp, wn, 0.022).rgb;
-			vec3 r_orm_mi = triplanar_sample(rock_orm, wp, wn, 0.095).rgb;
+			// From afar the repeated texture would show as a net: it is bent, and a much larger one takes over
+			float r_far = real_tatry_mode ? smoothstep(60.0, 500.0, cam_dist) : 0.0;
+			vec3 rp = wp + (vec3(macro, fbm(wp.zx * 0.017 + 4.0), fbm(wp.xz * 0.015 - 9.0)) - 0.5) * 70.0 * r_far;
+			vec3 r_macro = triplanar_sample(rock_albedo, rp, wn, 0.022).rgb;
+			vec3 r_micro = triplanar_sample(rock_albedo, rp, wn, mix(0.095, 0.0067, step(0.5, r_far))).rgb;
+			vec3 r_orm_ma = triplanar_sample(rock_orm, rp, wn, 0.022).rgb;
+			vec3 r_orm_mi = triplanar_sample(rock_orm, rp, wn, 0.095).rgb;
 			r_orm = mix(r_orm_ma, r_orm_mi, 0.56);
 			vec3 r_base = mix(r_macro, r_micro, 0.56);
 			float r_luma = dot(r_base, vec3(0.299, 0.587, 0.114));
@@ -491,7 +494,8 @@ void fragment() {
 				rock_tint = mix(rock_tint, mix(vec3(0.45, 0.46, 0.48), vec3(0.58, 0.575, 0.56), macro), smoothstep(60.0, 400.0, cam_dist));
 			}
 			float seam = 1.0 - smoothstep(0.76, 0.99, abs(horz_strata)) * 0.15 - smoothstep(0.82, 0.99, abs(vert_joint)) * 0.11 - smoothstep(0.76, 0.99, abs(vert_flute)) * 0.16;
-			r_alb = r_base * rock_tint * seam;
+			float faces = 0.74 + 0.52 * fbm(vec2(wp.x + wp.z * 0.6, wp.y * 0.45 + wp.z * 0.5) * 0.011); // darker and lighter walls instead of the joints
+			r_alb = r_base * rock_tint * mix(seam, faces, r_far);
 			float rock_lichen = smoothstep(0.58, 0.85, fbm(wp.xz * 0.16 + vec2(7.3, 1.9))) * (1.0 - smoothstep(32.0, 56.0, h_biome));
 			r_alb = mix(r_alb, vec3(0.46, 0.48, 0.30) * r_luma, rock_lichen * 0.35);
 			float rock_ledge_green = smoothstep(0.60, 0.84, wn.y) * (1.0 - smoothstep(26.0, 44.0, h_biome)) * smoothstep(0.32, 0.68, fbm(wp.xz * 0.11));
@@ -499,8 +503,8 @@ void fragment() {
 			float rock_seep = smoothstep(0.62, 0.88, fbm(vec2(wp.x * 0.30 + wp.z * 0.30, wp.y * 0.045))) * smoothstep(0.18, 0.55, slope);
 			r_alb *= mix(1.0, 0.64, rock_seep);
 			r_orm.g = mix(r_orm.g, 0.32, rock_seep * 0.75);
-			vec3 r_nrm_macro = triplanar_world_normal(rock_normal, wp, wn, 0.055, 1.38);
-			vec3 r_nrm_micro = triplanar_world_normal(rock_normal, wp, wn, 0.24, 0.90);
+			vec3 r_nrm_macro = triplanar_world_normal(rock_normal, rp, wn, 0.055, mix(1.38, 0.35, r_far));
+			vec3 r_nrm_micro = r_far < 0.5 ? triplanar_world_normal(rock_normal, rp, wn, 0.24, 0.90 * (1.0 - 2.0 * r_far)) : triplanar_world_normal(rock_normal, rp, wn, 0.0067, 1.8 * r_far - 0.9);
 			r_world_nrm = normalize(r_nrm_macro + (r_nrm_micro - wn) * 0.60);
 		}
 
