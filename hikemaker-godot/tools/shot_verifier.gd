@@ -28,6 +28,7 @@ const REAL_SHOTS := {
 		["kamenna_chata", "dumbier", Vector2(0, 0), 0.04],
 		["chopok", "kamenna_chata", Vector2(0, 0), -0.05],
 		["chopok", "rotunda_na_chopku", Vector2(-150, -40), 0.02],
+		["chopok", "dumbier", Vector2(0, 0), -0.02, true],
 		["chata_kosodrevina", "chopok", Vector2(0, 0), 0.08],
 		["jasna", "chopok", Vector2(0, 0), 0.08],
 		["dumbier", "stefanikova_chata", Vector2(0, 0), -0.08],
@@ -84,6 +85,7 @@ func step_real_map() -> void:
 	if frame >= 8 and k < shots.size():
 		var sh: Array = shots[k]
 		if step == 0:
+			main.hud.set_labels_visible(sh.size() > 4) # with the names of the places
 			_go_to_real_shot(String(sh[0]), String(sh[1]), sh[2], float(sh[3]))
 		elif step == SHOT_FRAMES - 1:
 			_save_real_shot("%02d_%s.png" % [k + 1, sh[0]])

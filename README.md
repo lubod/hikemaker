@@ -74,6 +74,8 @@ Or open the Godot Project Manager → **Import** → select `hikemaker-godot/pro
 | `F` | Toggle 1st-person / 3rd-person follow camera (Scroll zooms) |
 | `M` | Open / close full interactive topographic tourist map (search, teleport, another map) |
 | `N` | Toggle corner minimap |
+| `L` | Toggle the names of the summits, huts, tarns and other places in view, with their altitude and distance |
+| `I` | Toggle the instruments: compass, altitude, speed, slope, walked distance and climbed metres |
 | `V` | Cycle weather (`Clear`, `Mist`, `Rain`, `Storm`, `Snow`, `Auto`) |
 | `G` | Cycle graphics preset (`High` → `Laptop` → `Low` → `Ultra`) |
 
@@ -107,7 +109,7 @@ CLI flags supported directly by Godot after `--`: `--quality <preset>`, `--fps-c
 godot --headless --path hikemaker-godot --audio-driver Dummy -- --verify-routes /tmp/hikemaker_routes.json
 ```
 
-With `--map tatry`, `nizke_tatry`, `velicka` or `teryho` it walks every trail of that real map instead, climbs its iron chains, and checks its waterfalls, lifts, landmark starting points and signposts:
+With `--map tatry`, `nizke_tatry`, `velicka` or `teryho` it walks every trail of that real map instead, climbs its iron chains, and checks its waterfalls, lifts, landmark starting points, signposts, the instruments and the names of the places in view:
 
 ```bash
 godot --headless --path hikemaker-godot --audio-driver Dummy -- --map velicka --verify-routes /tmp/hikemaker_routes_velicka.json

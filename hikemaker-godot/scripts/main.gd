@@ -183,6 +183,10 @@ func _ready() -> void:
 	hud.weather_cycle_requested.connect(_cycle_weather)
 	hud.map_toggle_requested.connect(_toggle_map)
 	hud.minimap_toggle_requested.connect(_toggle_minimap)
+	hud.instruments_toggle_requested.connect(_toggle_instruments)
+	hud.labels_toggle_requested.connect(_toggle_labels)
+	hud.set_instruments_visible(_is_verify_run() or bool(MapCatalog.setting("display", "instruments", true)))
+	hud.set_labels_visible(not _is_verify_run() and bool(MapCatalog.setting("display", "labels", false)))
 	hud.teleport_requested.connect(_on_teleport_requested)
 	hud.map_change_requested.connect(_change_map)
 	if hud.hiking_map != null:
@@ -319,6 +323,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ke_mm := event as InputEventKey
 		if ke_mm.keycode == KEY_N:
 			_toggle_minimap()
+			get_viewport().set_input_as_handled()
+			return
+		elif ke_mm.keycode == KEY_I:
+			_toggle_instruments()
+			get_viewport().set_input_as_handled()
+			return
+		elif ke_mm.keycode == KEY_L:
+			_toggle_labels()
 			get_viewport().set_input_as_handled()
 			return
 
@@ -516,6 +528,16 @@ func _toggle_map() -> void:
 func _toggle_minimap() -> void:
 	hud.toggle_minimap()
 	hud.update_map_player(cam_ctrl.player_pos, cam_ctrl.yaw)
+
+func _toggle_instruments() -> void:
+	hud.set_instruments_visible(not hud.instruments.visible)
+	if not _is_verify_run():
+		MapCatalog.save_setting("display", "instruments", hud.instruments.visible)
+
+func _toggle_labels() -> void:
+	hud.set_labels_visible(not hud.place_labels.visible)
+	if not _is_verify_run():
+		MapCatalog.save_setting("display", "labels", hud.place_labels.visible)
 
 func _toggle_day0() -> void:
 	if HIKER_ONLY_MODE and verify_dir == "":
@@ -1359,6 +1381,7 @@ func _process(dt: float) -> void:
 			latest_metrics["budget"] = budget
 			hud.update_metrics(latest_metrics)
 
+	hud.update_view(step_dt, cam_ctrl._avatar_feet_pos(), cam_ctrl.camera, cam_ctrl.in_cave or cam_ctrl.get_camera_underwater() or cam_ctrl.mode != "first-person")
 	hud_accum += step_dt
 	if hud_accum >= 0.16:
 		hud_accum = 0.0

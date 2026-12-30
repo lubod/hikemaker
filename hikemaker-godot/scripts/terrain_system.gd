@@ -237,6 +237,7 @@ func _init_real_tatry_terrain() -> void:
 			"subtitle": String(lm.get("subtitle", "")),
 			"category": String(lm.get("category", "sight")),
 			"pos": Vector3(lx, ly, lz),
+			"ele": float(lm.get("ele_ref", ly + elevation_offset_m)),
 			"look_at": Vector2(float(look_arr[0]), float(look_arr[1])),
 			"radius": 55.0 if String(lm.get("category", "")) == "peak" else 34.0,
 			"reward": 0,

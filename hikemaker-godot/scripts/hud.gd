@@ -18,6 +18,8 @@ signal weather_cycle_requested()
 signal quality_cycle_requested()
 signal map_toggle_requested()
 signal minimap_toggle_requested()
+signal instruments_toggle_requested()
+signal labels_toggle_requested()
 signal teleport_requested(pos: Vector2, label: String)
 signal map_change_requested(map_id: String, start_id: String)
 signal save_requested()
@@ -49,6 +51,10 @@ var weather_btn: Button
 var map_btn: Button
 var quality_btn: Button
 var mute_btn: Button
+var instruments_btn: Button
+var labels_btn: Button
+var instruments: HikeInstruments
+var place_labels: PlaceLabels
 var hiking_map: HikingMapUI = null
 var _dragging_time_slider := false
 
@@ -125,6 +131,10 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
+	place_labels = PlaceLabels.new()
+	place_labels.visible = false
+	root.add_child(place_labels)
+
 	# Underwater visual tint
 	underwater_overlay = ColorRect.new()
 	underwater_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -145,6 +155,9 @@ func _build_ui() -> void:
 	crosshair.offset_bottom = 2.5
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(crosshair)
+
+	instruments = HikeInstruments.new()
+	root.add_child(instruments)
 
 	# Top Bar
 	top_panel = PanelContainer.new()
@@ -249,6 +262,22 @@ func _build_ui() -> void:
 	map_btn.pressed.connect(func(): map_toggle_requested.emit())
 	top_hbox.add_child(map_btn)
 
+	labels_btn = Button.new()
+	labels_btn.text = "Popisy (L)"
+	labels_btn.tooltip_text = "Mená vrcholov, chát, plies a ďalších miest v krajine"
+	labels_btn.toggle_mode = true
+	_style_button(labels_btn)
+	labels_btn.pressed.connect(func(): labels_toggle_requested.emit())
+	top_hbox.add_child(labels_btn)
+
+	instruments_btn = Button.new()
+	instruments_btn.text = "Prístroje (I)"
+	instruments_btn.tooltip_text = "Kompas, výška, rýchlosť, sklon a prejdená trasa"
+	instruments_btn.toggle_mode = true
+	_style_button(instruments_btn)
+	instruments_btn.pressed.connect(func(): instruments_toggle_requested.emit())
+	top_hbox.add_child(instruments_btn)
+
 	quality_btn = Button.new()
 	quality_btn.text = "GFX: High (G)"
 	_style_button(quality_btn)
@@ -350,10 +379,11 @@ func _build_ui() -> void:
 	pointer_lbl = Label.new()
 	pointer_lbl.text = "WASD Move • Space Jump • F Drone Cam • Click Look"
 	pointer_lbl.add_theme_color_override("font_color", Color(0.65, 0.72, 0.82))
+	pointer_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pointer_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS # the buttons behind it must fit
 	fp_hb.add_child(pointer_lbl)
 
 	var fp_sp := Control.new()
-	fp_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fp_hb.add_child(fp_sp)
 
 	run_btn = Button.new()
@@ -536,7 +566,7 @@ func set_hiker_only_mode(enabled: bool) -> void:
 		title_lbl.add_theme_color_override("font_color", Color(0.94, 0.88, 0.74))
 		sights_lbl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.48))
 		guide_dialog.title = "Tatry Wilderness — Hiker Field Guide"
-		guide_dialog.dialog_text = "Hiking & Exploration Controls:\n• M opens full interactive Topographic Tourist Map (zoom, pan, attractions, click-to-navigate)\n• N toggles live Corner Minimap (click minimap to open full map)\n• WASD Move along marked trails • Arrows (← → ↑ ↓) Look / Rotate camera only\n• Follow wooden rázcestník signposts to lakes, waterfalls, caves, wooden boardwalks & via ferratas\n• Hold Shift or press R to Run • Space Jump\n• F toggles 3rd-person Follow Camera / First-Person view • Scroll zooms\n• Walk into rivers/lakes to Swim (C dives, Space rises)\n• Walk into boulders, cliffs, or via ferrata rungs to Climb automatically (W/S up/down, A/D traverse, Space wall-jump)\n• Click scene for mouse-look (Esc releases) • V cycles Weather • G cycles Graphics quality"
+		guide_dialog.dialog_text = "Hiking & Exploration Controls:\n• M opens full interactive Topographic Tourist Map (zoom, pan, attractions, click-to-navigate)\n• N toggles live Corner Minimap (click minimap to open full map)\n• L shows the names of summits, huts, tarns and other places you can see • I toggles the compass, altitude, speed and slope\n• WASD Move along marked trails • Arrows (← → ↑ ↓) Look / Rotate camera only\n• Follow wooden rázcestník signposts to lakes, waterfalls, caves, wooden boardwalks & via ferratas\n• Hold Shift or press R to Run • Space Jump\n• F toggles 3rd-person Follow Camera / First-Person view • Scroll zooms\n• Walk into rivers/lakes to Swim (C dives, Space rises)\n• Walk into boulders, cliffs, or via ferrata rungs to Climb automatically (W/S up/down, A/D traverse, Space wall-jump)\n• Click scene for mouse-look (Esc releases) • V cycles Weather • G cycles Graphics quality"
 	else:
 		top_panel.add_theme_stylebox_override("panel", _glass_style())
 		fp_bar.add_theme_stylebox_override("panel", _glass_style())
@@ -604,7 +634,7 @@ func update_build_hint(rot_deg: int, auto_aligned: bool, reason: String) -> void
 		build_hint_lbl.add_theme_color_override("font_color", Color(0.68, 0.78, 0.88))
 
 func update_tick(heading: String, elev: int, nearest: Variant, tod: float, day0: bool, wild_ov: bool, slope_ov: bool, muted: bool, weather_label: String = "Clear", weather_active: String = "clear", footing: String = "Meadow", _stamina: float = 100.0, _loco_state: String = "walk", underwater: bool = false, route_name: String = "", route_color: String = "") -> void:
-	compass_lbl.text = "%s • %dm • %s" % [heading, elev, footing]
+	compass_lbl.text = footing if instruments.visible else "%s • %dm • %s" % [heading, elev, footing]
 	var foot_col := Color(0.99, 0.56, 0.34)
 	if footing.begins_with("Running"):
 		foot_col = Color(0.35, 0.96, 0.78)
@@ -698,6 +728,8 @@ func set_world_title(title: String, guide_title: String = "") -> void:
 func setup_map(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildings: BuildingSystem, caves: CaveSystem = null) -> void:
 	if terrain != null:
 		total_landmarks_count = terrain.landmarks.size()
+	instruments.setup(terrain)
+	place_labels.setup(terrain)
 	if hiking_map != null:
 		hiking_map.set_world_refs(terrain, trails, ferrata, buildings, caves)
 		if not hiking_map.teleport_requested.is_connected(_on_map_teleport):
@@ -734,6 +766,22 @@ func toggle_full_map() -> bool:
 
 func toggle_minimap() -> bool:
 	return bool(hiking_map.toggle_minimap()) if hiking_map != null else false
+
+func set_instruments_visible(on: bool) -> void:
+	instruments.visible = on
+	instruments_btn.set_pressed_no_signal(on)
+
+func set_labels_visible(on: bool) -> void:
+	place_labels.visible = on
+	labels_btn.set_pressed_no_signal(on)
+
+# Every frame
+func update_view(dt: float, feet: Vector3, camera: Camera3D, no_view: bool) -> void:
+	var target: Variant = null
+	if hiking_map != null and hiking_map.waypoint_active:
+		target = hiking_map.waypoint_pos
+	instruments.track(dt, feet, camera, target)
+	place_labels.update(dt, camera, no_view or is_map_open())
 
 func update_map_player(p_pos: Vector3, p_yaw: float, in_cave: bool = false) -> void:
 	if hiking_map != null:

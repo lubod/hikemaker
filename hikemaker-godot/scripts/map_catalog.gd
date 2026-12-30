@@ -53,8 +53,15 @@ static func last_map() -> String:
 	return id if not get_map(id).is_empty() else ""
 
 static func remember(id: String) -> void:
+	save_setting("map", "last", id)
+
+static func setting(section: String, key: String, fallback: Variant) -> Variant:
+	var cfg := ConfigFile.new()
+	return cfg.get_value(section, key, fallback) if cfg.load(SETTINGS) == OK else fallback
+
+static func save_setting(section: String, key: String, value: Variant) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS) # keeps other settings; a missing file is fine
-	cfg.set_value("map", "last", id)
+	cfg.set_value(section, key, value)
 	if cfg.save(SETTINGS) != OK:
 		push_warning("Failed to save %s" % SETTINGS)

@@ -919,10 +919,12 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 		print("ROUTE_LIFT ok=%s rope_above_ground=%.1fm towers_in_trails=%d name=\"%s\"" % [str(ok_lift), low, blocked, lift["name"]])
 	lifts_ok = lifts_ok and lift_count == (data.get("lifts", []) as Array).size()
 
-	var overall: bool = trails_ok and ferratas_ok and falls_ok and landmarks_ok and bool(sp_audit["ok"]) and lifts_ok
+	var display_ok := _check_display(main_node, terrain)
+
+	var overall: bool = trails_ok and ferratas_ok and falls_ok and landmarks_ok and bool(sp_audit["ok"]) and lifts_ok and display_ok
 	report["overall_ok"] = overall
-	print("=== ROUTE_VERIFIER DONE map=%s overall_ok=%s km=%.1f (trails=%s ferratas=%s waterfalls=%s landmarks=%s signposts=%s lifts=%s) ===" % [
-		terrain.map_mode, str(overall), total_m / 1000.0, str(trails_ok), str(ferratas_ok), str(falls_ok), str(landmarks_ok), str(sp_audit["ok"]), str(lifts_ok)
+	print("=== ROUTE_VERIFIER DONE map=%s overall_ok=%s km=%.1f (trails=%s ferratas=%s waterfalls=%s landmarks=%s signposts=%s lifts=%s display=%s) ===" % [
+		terrain.map_mode, str(overall), total_m / 1000.0, str(trails_ok), str(ferratas_ok), str(falls_ok), str(landmarks_ok), str(sp_audit["ok"]), str(lifts_ok), str(display_ok)
 	])
 	_write_report(report, report_path)
 	return overall
@@ -995,3 +997,70 @@ func _near_ferrata(p: Vector2) -> bool:
 		if p.distance_to(q) < 12.0:
 			return true
 	return false
+
+# G. The instruments must measure a known walk, and the names must not show places behind a mountain
+static func _check_display(main_node: Node, terrain: TerrainSystem) -> bool:
+	var tools := HikeInstruments.new()
+	main_node.add_child(tools)
+	tools.setup(terrain)
+	var cam := Camera3D.new()
+	main_node.add_child(cam)
+	var headings := []
+	for look in [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(1, -0.4, -1)]: # N, E, S, W, NE
+		cam.look_at_from_position(Vector3.ZERO, look)
+		tools.track(0.1, Vector3.ZERO, cam, null)
+		headings.append("%s%d" % [HikeInstruments.point_name(tools.heading), roundi(tools.heading) % 360])
+	# 400 m over the terrain at 5 km/h, ten steps a second
+	var at := Vector2(terrain.landmarks[0]["pos"].x, terrain.landmarks[0]["pos"].z)
+	var step := 5.0 / 3.6 * 0.1
+	var length := 0.0
+	var up := 0.0
+	var last := Vector3.INF
+	var first := Vector3.INF
+	for i in range(int(400.0 / step)):
+		var p := at + Vector2(0.6, 0.8) * step * i
+		var feet := Vector3(p.x, terrain.get_terrain_height(p.x, p.y), p.y)
+		tools.track(0.1, feet, cam, at)
+		if last != Vector3.INF:
+			length += feet.distance_to(last)
+			up += feet.y - last.y
+		else:
+			first = feet
+			tools.walked_m = 0.0
+			tools.climbed_m = 0.0
+			tools.descended_m = 0.0
+		last = feet
+	var ok := headings == ["N0", "E90", "S180", "W270", "NE45"]
+	ok = ok and absf(tools.walked_m - length) < 1.0 and tools.speed_kmh >= 4.9 and tools.speed_kmh < 9.0
+	ok = ok and absf(tools.climbed_m - tools.descended_m - up) <= 2.1 and absf(tools.altitude - last.y - terrain.elevation_offset_m) < 0.1
+	ok = ok and absf(wrapf(tools.target_bearing - 323.0, -180.0, 180.0)) < 1.0 # back to the start, against (0.6, 0.8)
+	ok = ok and HikeInstruments.number(12345.6, 1) == "12\u00a0345,6" and HikeInstruments.distance(950.0) == "950 m"
+
+	var names := PlaceLabels.new()
+	main_node.add_child(names)
+	names.setup(terrain)
+	var seen := 0
+	var wrong := 0
+	for p in names._places.slice(0, 40):
+		for q in names._places.slice(0, 40):
+			var from: Vector3 = p["at"]
+			var to: Vector3 = q["at"]
+			var d := from.distance_to(to)
+			if d < 300.0 or d > 12000.0 or not names.sees(from, to):
+				continue
+			seen += 1
+			# Every 5 m, without the last part that belongs to the place itself
+			var end := 1.0 - maxf(60.0, d * 0.02) / d
+			var t := 20.0 / d
+			while t < end:
+				var r := from.lerp(to, t)
+				if terrain.get_terrain_height(r.x, r.z) > r.y + 12.0:
+					wrong += 1
+					break
+				t += 5.0 / d
+	ok = ok and seen > 0 and wrong * 50 <= seen
+	print("ROUTE_DISPLAY ok=%s headings=%s walked=%.1f/%.1fm speed=%.1fkm/h up=%.1f down=%.1f real=%.1f back=%.0f seen=%d hidden_but_seen=%d" % [
+		str(ok), str(headings), tools.walked_m, length, tools.speed_kmh, tools.climbed_m, tools.descended_m, up, tools.target_bearing, seen, wrong])
+	for n in [tools, cam, names]:
+		n.queue_free()
+	return ok
