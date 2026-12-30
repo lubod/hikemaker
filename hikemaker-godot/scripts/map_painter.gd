@@ -80,15 +80,16 @@ func _ground(wx: float, wz: float, h: float, off: float, slope: float) -> Color:
 	var col: Color
 	if terrain.is_real_tatry_map():
 		var asl := h + off
-		match terrain.get_cover(wx, wz):
-			TerrainSystem.COVER_FOREST:
-				col = FOREST
-			TerrainSystem.COVER_SCRUB:
-				col = FOREST.lerp(DWARF, 0.55)
-			TerrainSystem.COVER_ROCK, TerrainSystem.COVER_SCREE:
-				col = ROCK.lerp(SNOW, clampf((asl - 2100.0) / 500.0, 0.0, 0.8))
-			_:
-				col = MEADOW.lerp(DWARF, clampf((asl - 1300.0) / 500.0, 0.0, 0.8))
+		# No match here: Godot 4.8 crashes when several threads reach a match for the first time at once
+		var cover: int = terrain.get_cover(wx, wz)
+		if cover == TerrainSystem.COVER_FOREST:
+			col = FOREST
+		elif cover == TerrainSystem.COVER_SCRUB:
+			col = FOREST.lerp(DWARF, 0.55)
+		elif cover == TerrainSystem.COVER_ROCK or cover == TerrainSystem.COVER_SCREE:
+			col = ROCK.lerp(SNOW, clampf((asl - 2100.0) / 500.0, 0.0, 0.8))
+		else:
+			col = MEADOW.lerp(DWARF, clampf((asl - 1300.0) / 500.0, 0.0, 0.8))
 	elif h < 16.0:
 		col = MEADOW.lerp(FOREST, clampf((h - 9.0) / 7.0, 0.0, 1.0))
 	elif h < 34.0:

@@ -111,31 +111,31 @@ func _add_plant(out: PackedFloat32Array, kind: int, x: float, z: float, center: 
 	var r3 := (bits & 127) / 127.0 # the bits left in the hash
 	var sc := 1.0
 	var gap := 1.6 # free width beside a trail
-	match kind:
-		TREE:
-			# Smaller towards the timber line; the last ones stand among the dwarf pines
-			if asl > 1720.0:
-				return
-			sc = (0.85 + 0.95 * r2) * lerpf(1.0, 0.50, clampf((asl - 1320.0) / 280.0, 0.0, 1.0))
-			gap = 1.4 + 1.6 * sc # the lowest boughs reach 2.7 m
-		BUSH:
-			sc = (0.70 + 0.55 * r2) * lerpf(1.0, 0.60, clampf((asl - 1700.0) / 250.0, 0.0, 1.0))
-			gap = 1.0 + 1.3 * sc
-		ROCK:
-			sc = 0.45 + 1.7 * r2 * r2 * r2 + (1.4 if r3 > 0.96 else 0.0)
-			gap = 1.2 + 2.0 * sc # the stretched boulder reaches 1.9 m
-		FERN:
-			if asl > 1600.0:
-				return
-			sc = 0.6 + 0.6 * r2
-		SHRUB:
-			sc = 0.5 + 0.6 * r2
-		GRASS:
-			sc = 0.7 + 0.7 * r2
-			gap = 1.1
-		FLOWER:
-			sc = 0.75 + 0.6 * r2
-			gap = 1.1
+	# No match in what runs on threads, see map_painter.gd
+	if kind == TREE:
+		# Smaller towards the timber line; the last ones stand among the dwarf pines
+		if asl > 1720.0:
+			return
+		sc = (0.85 + 0.95 * r2) * lerpf(1.0, 0.50, clampf((asl - 1320.0) / 280.0, 0.0, 1.0))
+		gap = 1.4 + 1.6 * sc # the lowest boughs reach 2.7 m
+	elif kind == BUSH:
+		sc = (0.70 + 0.55 * r2) * lerpf(1.0, 0.60, clampf((asl - 1700.0) / 250.0, 0.0, 1.0))
+		gap = 1.0 + 1.3 * sc
+	elif kind == ROCK:
+		sc = 0.45 + 1.7 * r2 * r2 * r2 + (1.4 if r3 > 0.96 else 0.0)
+		gap = 1.2 + 2.0 * sc # the stretched boulder reaches 1.9 m
+	elif kind == FERN:
+		if asl > 1600.0:
+			return
+		sc = 0.6 + 0.6 * r2
+	elif kind == SHRUB:
+		sc = 0.5 + 0.6 * r2
+	elif kind == GRASS:
+		sc = 0.7 + 0.7 * r2
+		gap = 1.1
+	elif kind == FLOWER:
+		sc = 0.75 + 0.6 * r2
+		gap = 1.1
 	var p := Vector2(x, z)
 	if (trails != null and trails.is_near(p, gap)) or _in_zone(p, sc if kind <= ROCK else 0.0) or _terrain.is_water_at(x, z):
 		return
@@ -146,40 +146,39 @@ func _add_plant(out: PackedFloat32Array, kind: int, x: float, z: float, center: 
 	var yaw := r3 * TAU
 	var b := Basis(Vector3.UP, yaw)
 	var col := Color.WHITE
-	match kind:
-		TREE:
-			# Every tenth tree above 1200 m is a larch
-			var larch := asl > 1200.0 and (bits & 15) == 0
-			col = Color(1.05, 1.24, 0.60) if larch else Color(0.72, 1.00, 0.66).lerp(Color(0.92, 1.12, 0.74), r3)
-			col.a = (bits >> 4) & 1 # which of the two shapes
-			b = b.scaled(Vector3(sc, sc * (0.88 + 0.36 * r3), sc))
-			y -= 0.22 + steep * 1.4
-		BUSH:
-			col = Color(0.80, 1.06, 0.66).lerp(Color(1.05, 1.22, 0.74), r3)
-			b = _on_slope(n, yaw, 0.6).scaled(Vector3(sc, sc * (0.70 + 0.35 * r3), sc))
-			y -= 0.12
-		ROCK:
-			col = Color(0.60, 0.61, 0.62).lerp(Color(0.80, 0.79, 0.77), r2)
-			b = _on_slope(n, yaw, 1.0) * Basis.from_scale(Vector3(sc, sc * (0.6 + 0.5 * r3), sc * (0.8 + 0.5 * r2)))
-			y -= 0.24 * sc
-			if sc > 1.0: # a large boulder reaches over the bends of the slope, no side of it may hang in the air
-				var gap_under := 0.0
-				for rim: Vector3 in [b.x, -b.x, b.z, -b.z]:
-					gap_under = maxf(gap_under, y + rim.y * 1.15 - _terrain.get_terrain_height(x + rim.x * 1.15, z + rim.z * 1.15))
-				y -= minf(gap_under, 0.7 * sc)
-		FERN:
-			col = Color(0.54, 0.90, 0.48)
-			b = _on_slope(n, yaw, 1.0).scaled(Vector3.ONE * sc)
-		SHRUB:
-			col = Color(0.45, 0.72, 0.42).lerp(Color(0.62, 0.86, 0.50), r3)
-			b = _on_slope(n, yaw, 1.0).scaled(Vector3.ONE * sc)
-			y -= 0.08
-		GRASS:
-			col = Color(0.62, 0.88, 0.44).lerp(Color(0.86, 0.84, 0.50), clampf((asl - 1300.0) / 700.0 + r3 * 0.4 - 0.2, 0.0, 1.0))
-			b = _on_slope(n, yaw, 1.0).scaled(Vector3.ONE * sc)
-		FLOWER:
-			col = Color(0.95, 0.92, 0.65).lerp(Color(0.90, 0.65, 0.95), r3)
-			b = _on_slope(n, yaw, 1.0).scaled(Vector3.ONE * sc)
+	if kind == TREE:
+		# Every tenth tree above 1200 m is a larch
+		var larch := asl > 1200.0 and (bits & 15) == 0
+		col = Color(1.05, 1.24, 0.60) if larch else Color(0.72, 1.00, 0.66).lerp(Color(0.92, 1.12, 0.74), r3)
+		col.a = (bits >> 4) & 1 # which of the two shapes
+		b = b.scaled(Vector3(sc, sc * (0.88 + 0.36 * r3), sc))
+		y -= 0.22 + steep * 1.4
+	elif kind == BUSH:
+		col = Color(0.80, 1.06, 0.66).lerp(Color(1.05, 1.22, 0.74), r3)
+		b = _on_slope(n, yaw, 0.6).scaled(Vector3(sc, sc * (0.70 + 0.35 * r3), sc))
+		y -= 0.12
+	elif kind == ROCK:
+		col = Color(0.60, 0.61, 0.62).lerp(Color(0.80, 0.79, 0.77), r2)
+		b = _on_slope(n, yaw, 1.0) * Basis.from_scale(Vector3(sc, sc * (0.6 + 0.5 * r3), sc * (0.8 + 0.5 * r2)))
+		y -= 0.24 * sc
+		if sc > 1.0: # a large boulder reaches over the bends of the slope, no side of it may hang in the air
+			var gap_under := 0.0
+			for rim: Vector3 in [b.x, -b.x, b.z, -b.z]:
+				gap_under = maxf(gap_under, y + rim.y * 1.15 - _terrain.get_terrain_height(x + rim.x * 1.15, z + rim.z * 1.15))
+			y -= minf(gap_under, 0.7 * sc)
+	elif kind == FERN:
+		col = Color(0.54, 0.90, 0.48)
+		b = _on_slope(n, yaw, 1.0).scaled(Vector3.ONE * sc)
+	elif kind == SHRUB:
+		col = Color(0.45, 0.72, 0.42).lerp(Color(0.62, 0.86, 0.50), r3)
+		b = _on_slope(n, yaw, 1.0).scaled(Vector3.ONE * sc)
+		y -= 0.08
+	elif kind == GRASS:
+		col = Color(0.62, 0.88, 0.44).lerp(Color(0.86, 0.84, 0.50), clampf((asl - 1300.0) / 700.0 + r3 * 0.4 - 0.2, 0.0, 1.0))
+		b = _on_slope(n, yaw, 1.0).scaled(Vector3.ONE * sc)
+	elif kind == FLOWER:
+		col = Color(0.95, 0.92, 0.65).lerp(Color(0.90, 0.65, 0.95), r3)
+		b = _on_slope(n, yaw, 1.0).scaled(Vector3.ONE * sc)
 	out.append_array([b.x.x, b.y.x, b.z.x, x - center.x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z - center.y, col.r, col.g, col.b, col.a])
 
 func _on_slope(n: Vector3, yaw: float, lean: float) -> Basis:

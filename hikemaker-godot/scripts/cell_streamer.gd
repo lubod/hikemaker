@@ -125,8 +125,10 @@ func load_now(player: Vector3, p_radius: float) -> void:
 			missing.append(c)
 	if missing.is_empty():
 		return
-	var group := WorkerThreadPool.add_group_task(func(i: int) -> void: _run(missing[i]), missing.size(), -1, true, "Load cells")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	_run(missing[0]) # alone, so that the threads do not run any code for the first time at once (see map_painter.gd)
+	var group := WorkerThreadPool.add_group_task(func(i: int) -> void: _run(missing[i + 1]), missing.size() - 1, -1, true, "Load cells") if missing.size() > 1 else -1
+	if group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(group)
 	for c in missing:
 		_add(c, _collect(c))
 
