@@ -294,6 +294,25 @@ def _pack_tile(job: tuple[bytes, float]) -> bytes:
     return pack_u16([min(65535, max(0, int((v - job[1]) / QUANT + 0.5))) for v in vals], TILE_N)
 
 
+def write_horizon(grid: Grid, out_dir: Path) -> list[dict]:
+    """Land around the map as two rings: 80 m cells up to 10 km from its edge, 160 m cells up to 40 km. Returns their description."""
+    steps = (80.0, 160.0)
+    cells = [(int((grid.size_x + 2 * reach) / step), int((grid.size_z + 2 * reach) / step)) for reach, step in zip((10240.0, 40960.0), steps)]
+    vals = [horizon(grid, 11, step, *n) for step, n in zip(steps, cells)]
+    join_rings(vals[0], cells[0], steps[0], vals[1], cells[1], steps[1])
+    # What lies under the finer land is not stored, but for one row that the slopes along the edge need
+    for ring, n, step, hole in zip(vals, cells, steps, ((grid.size_x, grid.size_z), (cells[0][0] * steps[0], cells[0][1] * steps[0]))):
+        inside = [round((n[i] - hole[i] / step) / 2) for i in (0, 1)]
+        for z in range(inside[1] + 2, n[1] - inside[1] - 1):
+            for x in range(inside[0] + 2, n[0] - inside[0] - 1):
+                ring[z * (n[0] + 1) + x] = 0.0
+    rings = []
+    for i, ring in enumerate(vals):
+        (out_dir / f"horizon_{i}.bin").write_bytes(pack_u16([max(0, int(v * 10.0 + 0.5)) for v in ring], cells[i][0] + 1))
+        rings.append({"file": f"horizon_{i}.bin", "step": steps[i], "cells": list(cells[i])})
+    return rings
+
+
 def write_tiles(grid: Grid, dem: array.array, base: float, out_dir: Path) -> int:
     """base is the stored zero level; returns the number of bytes written."""
     def tile(tx: int, tz: int) -> bytes:

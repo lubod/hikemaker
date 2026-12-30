@@ -54,9 +54,11 @@ static func cut(img: Image, size: int) -> Array[Image]:
 			out.append(img.get_region(Rect2i(x, z, size, size)))
 	return out
 
-# Coarse rings of land around the map: `rings` come from the map's metadata, finest first
-static func build_horizon(dir: String, rings: Array, half: Vector2, spacing: float, base_asl: float, edge_height: Callable) -> Array[ArrayMesh]:
-	var meshes: Array[ArrayMesh] = []
+# Coarse land up to the horizon: `rings` come from the map's metadata, finest first. Two lists of meshes: land around the map,
+# and the map itself as it is drawn from afar. far_height(x, z, step) is the height of the map for a cell of that size.
+static func build_horizon(dir: String, rings: Array, half: Vector2, spacing: float, base_asl: float, edge_height: Callable, far_height: Callable) -> Array:
+	var around: Array[ArrayMesh] = []
+	var over: Array[ArrayMesh] = []
 	var hole := half
 	for i in range(rings.size()):
 		var ring: Dictionary = rings[i]
@@ -66,14 +68,37 @@ static func build_horizon(dir: String, rings: Array, half: Vector2, spacing: flo
 		var heights := unpack(FileAccess.get_file_as_bytes("%s/%s" % [dir, ring["file"]]), width, width * (cells.y + 1), -base_asl, 0.1)
 		if heights.is_empty():
 			push_error("RangeTerrain: damaged %s/%s" % [dir, ring["file"]])
-			return meshes
+			return [around, over]
 		var origin := -Vector2(cells) * step * 0.5
 		if i == 0:
-			meshes.append_array(_edge_strip(heights, width, origin, step, half, spacing, edge_height))
+			heights = _with_map(heights, cells, origin, step, half, far_height)
+			around.append_array(_edge_strip(heights, width, origin, step, half, spacing, edge_height))
+			var first := Vector2i(((-half - origin) / step).round()) - Vector2i.ONE
+			over = _ring(heights, cells, origin, step, first, cells - first, Vector2.ZERO)
 			hole += Vector2(step, step)
-		meshes.append_array(_ring(heights, cells, origin, step, hole))
+		around.append_array(_ring(heights, cells, origin, step, Vector2i.ZERO, cells, hole))
 		hole = -origin
-	return meshes
+	return [around, over]
+
+# The heights of the finest ring with those of the map in its middle, where the file has none
+static func _with_map(heights: PackedFloat32Array, cells: Vector2i, origin: Vector2, step: float, half: Vector2, far_height: Callable) -> PackedFloat32Array:
+	var width := cells.x + 1
+	var first := Vector2i(((-half - origin) / step).round())
+	var last := cells - first
+	var rows: Array = []
+	rows.resize(cells.y + 1)
+	var task := WorkerThreadPool.add_group_task(func(z: int) -> void:
+		var row := heights.slice(z * width, (z + 1) * width)
+		if z >= first.y and z <= last.y:
+			for x in range(first.x, last.x + 1):
+				row[x] = far_height.call(origin.x + x * step, origin.y + z * step, step)
+		rows[z] = row
+	, cells.y + 1, -1, true, "Heights of the distant land")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	var out := PackedFloat32Array()
+	for row in rows:
+		out.append_array(row)
+	return out
 
 static func _grid_normal(heights: PackedFloat32Array, width: int, rows: int, x: int, z: int, step: float) -> Vector3:
 	var l := heights[z * width + maxi(0, x - 1)]
@@ -82,33 +107,42 @@ static func _grid_normal(heights: PackedFloat32Array, width: int, rows: int, x: 
 	var d := heights[mini(rows - 1, z + 1) * width + x]
 	return Vector3(l - r, 2.0 * step, u - d).normalized()
 
-static func _ring(heights: PackedFloat32Array, cells: Vector2i, origin: Vector2, step: float, hole: Vector2) -> Array[ArrayMesh]:
+# Cells first to last of a grid in square blocks, without those within `hole` metres of the centre
+static func _ring(heights: PackedFloat32Array, cells: Vector2i, origin: Vector2, step: float, first: Vector2i, last: Vector2i, hole: Vector2) -> Array[ArrayMesh]:
 	var width := cells.x + 1
 	var in0 := Vector2i(((-hole - origin) / step).round())
 	var in1 := cells - in0
-	var out: Array[ArrayMesh] = []
 	var block := 32
-	for bz in range(0, cells.y, block):
-		for bx in range(0, cells.x, block):
-			var verts := PackedVector3Array()
-			var nrms := PackedVector3Array()
-			var idx := PackedInt32Array()
-			var nx := mini(block, cells.x - bx) + 1
-			var nz := mini(block, cells.y - bz) + 1
-			for z in range(bz, bz + nz):
-				for x in range(bx, bx + nx):
-					verts.append(Vector3(origin.x + x * step, heights[z * width + x], origin.y + z * step))
-					nrms.append(_grid_normal(heights, width, cells.y + 1, x, z, step))
-			for z in range(nz - 1):
-				for x in range(nx - 1):
-					var cx := bx + x
-					var cz := bz + z
-					if cx >= in0.x and cx < in1.x and cz >= in0.y and cz < in1.y:
-						continue
-					var a := z * nx + x
-					idx.append_array([a, a + 1, a + nx, a + 1, a + nx + 1, a + nx])
-			if not idx.is_empty():
-				out.append(_mesh(verts, nrms, idx))
+	var blocks := Vector2i(ceili(float(last.x - first.x) / block), ceili(float(last.y - first.y) / block))
+	var data: Array = []
+	data.resize(blocks.x * blocks.y)
+	var task := WorkerThreadPool.add_group_task(func(i: int) -> void:
+		var bx := first.x + i % blocks.x * block
+		var bz := first.y + i / blocks.x * block
+		var nx := mini(block, last.x - bx) + 1
+		var nz := mini(block, last.y - bz) + 1
+		var idx := PackedInt32Array()
+		for z in range(nz - 1):
+			for x in range(nx - 1):
+				if bx + x >= in0.x and bx + x < in1.x and bz + z >= in0.y and bz + z < in1.y:
+					continue
+				var a := z * nx + x
+				idx.append_array([a, a + 1, a + nx, a + 1, a + nx + 1, a + nx])
+		if idx.is_empty():
+			return
+		var verts := PackedVector3Array()
+		var nrms := PackedVector3Array()
+		for z in range(bz, bz + nz):
+			for x in range(bx, bx + nx):
+				verts.append(Vector3(origin.x + x * step, heights[z * width + x], origin.y + z * step))
+				nrms.append(_grid_normal(heights, width, cells.y + 1, x, z, step))
+		data[i] = [verts, nrms, idx]
+	, data.size(), -1, true, "Build the distant land")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	var out: Array[ArrayMesh] = []
+	for d in data:
+		if d != null:
+			out.append(_mesh(d[0], d[1], d[2]))
 	return out
 
 # The band between the last terrain vertices and the first horizon vertices, dense along the edge so that no gap opens

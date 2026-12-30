@@ -37,12 +37,15 @@ var _region_heights: Array[PackedByteArray] = []
 var real_map_data: Dictionary = {}
 var real_tarns: Array[Dictionary] = []
 var real_water_meshes: Array[MeshInstance3D] = []
-var horizon_material: ShaderMaterial = null
+var horizon_material: ShaderMaterial = null # also of the map itself, seen from afar
+var _far_land: Array[MeshInstance3D] = []
 var _tarn_cells := {} # Vector2i of TARN_CELL squares -> Array of indices to real_tarns
 
 const TARN_CELL := 256.0
 const PROBE_RANGE := 1600.0
-const HORIZON_VIEW := 45000.0
+const HORIZON_VIEW := 90000.0
+const FAR_LODS := 5 # detail levels of the terrain around the camera at 5 m spacing; farther away the distant land is drawn
+const FAR_COVER := 40.0 # metres per pixel of the land cover for the distant land
 
 # Classes of tools/range_cover.py
 const COVER_FOREST := 1
@@ -256,7 +259,7 @@ func _init_real_tatry_terrain() -> void:
 	_init_materials()
 	_build_velicka_terrain3d()
 	_build_velicka_water_and_waterfall()
-	if md.has("horizon"):
+	if md.has("horizon") and DisplayServer.get_name() != "headless":
 		_build_real_horizon(md["horizon"])
 
 # Land cover from OpenStreetMap; maps without the file get it from altitude and slope
@@ -348,7 +351,9 @@ func _init_macro_normals() -> void:
 				mf.store_string(meta)
 				mf.close()
 		print("REAL_CACHE map=%s macro normals rebuilt" % map_mode)
-	macro_normal_texture = ImageTexture.create_from_image(Image.create_from_data(dim.x, dim.y, false, Image.FORMAT_RGB8, raw))
+	var img := Image.create_from_data(dim.x, dim.y, false, Image.FORMAT_RGB8, raw)
+	img.generate_mipmaps() # for the distant land
+	macro_normal_texture = ImageTexture.create_from_image(img)
 
 func _tiles_md5(tiles: Vector2i) -> String:
 	var all := ""
@@ -404,13 +409,83 @@ func _build_real_horizon(rings: Array) -> void:
 	horizon_material = ShaderMaterial.new()
 	horizon_material.shader = load("res://shaders/horizon.gdshader")
 	horizon_material.set_shader_parameter("base_asl", elevation_offset_m)
-	for mesh in RangeTerrain.build_horizon(_real_json_path(map_mode).get_base_dir(), rings, half_world, vertex_spacing, elevation_offset_m, get_terrain_height):
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = horizon_material
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		add_child(mi)
+	horizon_material.set_shader_parameter("world_size", world_size)
+	horizon_material.set_shader_parameter("macro_normal_tex", macro_normal_texture)
+	horizon_material.set_shader_parameter("cover_tex", _make_far_cover_texture())
+	var land := RangeTerrain.build_horizon(_real_json_path(map_mode).get_base_dir(), rings, half_world, vertex_spacing, elevation_offset_m, get_terrain_height, _far_height)
+	for over_map in [false, true]:
+		for mesh: ArrayMesh in land[1 if over_map else 0]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			mi.material_override = horizon_material
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mi.set_instance_shader_parameter("over_map", over_map)
+			add_child(mi)
+			if over_map:
+				_far_land.append(mi)
+	terrain3d_node.set("mesh_lods", FAR_LODS + roundi(log(5.0 / vertex_spacing) / log(2.0)))
+	_fit_far_land()
+
+# The distant land begins a little before the detailed terrain around the camera ends
+func _fit_far_land() -> void:
+	if _far_land.is_empty():
+		return
+	var coarsest := vertex_spacing * pow(2.0, int(terrain3d_node.get("mesh_lods")) - 1)
+	var from := coarsest * (2.0 * int(terrain3d_node.get("mesh_size")) - 5.0)
+	horizon_material.set_shader_parameter("u_from", from)
+	for mi in _far_land:
+		mi.visibility_range_begin = maxf(0.0, from - mi.mesh.get_aabb().size.length() * 0.5 - 200.0)
+
+# One point of the coarse land: the ridges keep their height and the lakes stay open
+func _far_height(x: float, z: float, step: float) -> float:
+	var h := get_terrain_height(x, z)
+	var top := h
+	var low := h
+	var water := is_water_at(x, z)
+	for o: Vector2 in [Vector2(-0.35, -0.35), Vector2(0.35, -0.35), Vector2(-0.35, 0.35), Vector2(0.35, 0.35)]:
+		var px := x + o.x * step
+		var pz := z + o.y * step
+		var ph := get_terrain_height(px, pz)
+		top = maxf(top, ph)
+		low = minf(low, ph)
+		water = water or is_water_at(px, pz)
+	return low if water else lerpf(h, top, 0.6)
+
+# Shares of forest, dwarf pines, bare rock and open land, small enough to be filtered at a distance
+func _make_far_cover_texture() -> ImageTexture:
+	var k := roundi(FAR_COVER / (vertex_spacing * COVER_VERTICES))
+	var dim := _cover_dim / k
+	var rows: Array = []
+	rows.resize(dim.y)
+	var task := WorkerThreadPool.add_group_task(func(pz: int) -> void:
+		var row := PackedByteArray()
+		row.resize(dim.x * 4)
+		for px in range(dim.x):
+			var share := [0, 0, 0, 0]
+			for s in range(16):
+				var c := _cover[(pz * k + (s / 4) * k / 4) * _cover_dim.x + px * k + (s % 4) * k / 4]
+				if c == COVER_FOREST:
+					share[0] += 16
+				elif c == COVER_SCRUB:
+					share[1] += 16
+				elif c == COVER_ROCK:
+					share[2] += 16
+				elif c == COVER_SCREE:
+					share[2] += 12
+				elif c == COVER_FIELD or c == COVER_BUILT:
+					share[3] += 16
+			for i in range(4):
+				row[px * 4 + i] = mini(255, share[i])
+		rows[pz] = row
+	, dim.y, -1, true, "Land cover of the distant land")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	var raw := PackedByteArray()
+	for row in rows:
+		raw.append_array(row)
+	var img := Image.create_from_data(dim.x, dim.y, false, Image.FORMAT_RGBA8, raw)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 func _build_velicka_terrain3d() -> void:
 	if not ClassDB.class_exists("Terrain3D"):
@@ -1602,6 +1677,8 @@ func update_weather(elapsed: float, weather_state: Dictionary) -> void:
 	_set_terrain_param("u_snow_cover", snow_cover)
 	if horizon_material != null:
 		horizon_material.set_shader_parameter("u_snow_cover", snow_cover)
+		horizon_material.set_shader_parameter("u_time", elapsed)
+		horizon_material.set_shader_parameter("u_cloud_strength", clampf(0.32 + cloud_cover * 0.54, 0.25, 0.88))
 
 	water_material.set_shader_parameter("u_time", elapsed)
 	water_material.set_shader_parameter("u_wind_strength", wind_level)
@@ -1636,6 +1713,7 @@ func apply_quality_preset(preset: String) -> void:
 	else:
 		terrain3d_node.set("mesh_size", 48)
 		terrain3d_node.set("cull_margin", 90.0 * margin_scale)
+	_fit_far_land()
 
 func trigger_water_ripple(elapsed: float, pos_xz: Vector2, intensity: float = 1.0) -> void:
 	_ripple_ring[_ripple_idx] = Vector4(pos_xz.x, pos_xz.y, elapsed, clampf(intensity, 0.2, 1.5))

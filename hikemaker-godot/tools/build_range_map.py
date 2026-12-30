@@ -5,8 +5,8 @@ Sources: ÚGKK SR DMR 5.0 (CC BY 4.0) and AWS Terrain Tiles for the elevation, O
 Everything on the map comes from the data by itself. RANGES below only holds the extent, the famous summits
 without a marked trail, and corrections.
 
-Usage: build_range_map.py [tatry | nizke_tatry | slovensky_raj] [--content-only]
---content-only keeps the terrain files and rebuilds just map.json.
+Usage: build_range_map.py [tatry | nizke_tatry | slovensky_raj] [--content-only | --horizon-only]
+--content-only keeps the terrain files and rebuilds just map.json, --horizon-only rebuilds just the land around the map.
 
 Output in assets/terrain/<range>/: map.json, dem_<x>_<z>.bin (1024 x 1024 heights each), horizon_<ring>.bin, cover.bin
 """
@@ -791,15 +791,7 @@ class RangeMap:
             low, high = min(self.dem), max(self.dem)
             base = math.floor(low) - 1.0
             size = range_dem.write_tiles(g, self.dem, base, self.out)
-            # Two rings of land around the map: 160 m cells up to 10 km from its edge, 640 m cells up to 40 km
-            cells = [(int((g.size_x + 2 * reach) / step), int((g.size_z + 2 * reach) / step)) for reach, step in ((10240.0, 160.0), (40960.0, 640.0))]
-            near, far = range_dem.horizon(g, 11, 160.0, *cells[0]), range_dem.horizon(g, 10, 640.0, *cells[1])
-            range_dem.join_rings(near, cells[0], 160.0, far, cells[1], 640.0)
-            rings = []
-            for i, (vals, step) in enumerate(((near, 160.0), (far, 640.0))):
-                (self.out / f"horizon_{i}.bin").write_bytes(range_dem.pack_u16([max(0, int(v * 10.0 + 0.5)) for v in vals], cells[i][0] + 1))
-                rings.append({"file": f"horizon_{i}.bin", "step": step, "cells": list(cells[i])})
-            meta.update({"height_base": round(base - self.offset, 3), "height_step": range_dem.QUANT, "horizon": rings,
+            meta.update({"height_base": round(base - self.offset, 3), "height_step": range_dem.QUANT, "horizon": range_dem.write_horizon(g, self.out),
                          "real_min_m": round(low - cfg["geoid"], 1), "real_max_m": round(high - cfg["geoid"], 1)})
             print(f"[DEM] {size / 1e6:.1f} MB in {g.tiles_x * g.tiles_z} tiles", flush=True)
         # One item per line keeps the file small and its changes readable
@@ -813,11 +805,25 @@ class RangeMap:
         print(f"[OK] {self.name}: " + ", ".join(f"{len(v)} {k}" for k, v in content.items()))
 
 
+def rebuild_horizon(name: str) -> None:
+    cfg = RANGES[name]
+    out = btr.OUT_DIR / name
+    rings = range_dem.write_horizon(range_dem.Grid(cfg["e_min"], cfg["n_min"], *cfg["tiles"], cfg["spacing"]), out)
+    text = (out / "map.json").read_text(encoding="utf-8")
+    old = json.dumps(json.loads(text)["meta"]["horizon"])
+    assert text.count(old) == 1
+    (out / "map.json").write_text(text.replace(old, json.dumps(rings)), encoding="utf-8")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("range", nargs="?", choices=sorted(RANGES), default="tatry")
     ap.add_argument("--content-only", action="store_true")
+    ap.add_argument("--horizon-only", action="store_true")
     args = ap.parse_args()
+    if args.horizon_only:
+        rebuild_horizon(args.range)
+        return 0
     RangeMap(args.range, args.content_only).build(args.content_only)
     return 0
 
