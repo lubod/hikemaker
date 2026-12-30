@@ -10,6 +10,9 @@ var buildings_ref: BuildingSystem = null
 var day0_peek := false
 var using_glb := false
 var _visitor_scene: PackedScene = null
+var _graph_rev := -1
+var _node_map := {}
+var _dirt_adj := {}
 
 func setup(terrain: TerrainSystem, buildings: BuildingSystem = null) -> void:
 	terrain_ref = terrain
@@ -408,26 +411,34 @@ func _adjust_count(kind: String, target: int, nodes: Array, anchors: Array) -> v
 			"climb_dir": 1.0
 		})
 
-func update_visitors(dt: float, elapsed: float, nodes: Array, edges: Array, buildings: Array, is_night: bool) -> void:
-	if day0_peek:
+# Rebuilding this takes ~50 ms on the real Tatras maps (~20k nodes), so only do it when the trails change
+func _sync_trail_graph(nodes: Array, edges: Array, graph_rev: int) -> void:
+	if graph_rev == _graph_rev:
 		return
-
-	var nm := {}
+	_graph_rev = graph_rev
+	_node_map = {}
+	_dirt_adj = {}
 	for n in nodes:
-		nm[n["id"]] = n
-
-	var dirt_adj := {}
+		_node_map[n["id"]] = n
 	for e in edges:
 		if e["surface"] != "dirt":
 			continue
-		if not nm.has(e["a"]) or not nm.has(e["b"]):
+		if not _node_map.has(e["a"]) or not _node_map.has(e["b"]):
 			continue
-		if not dirt_adj.has(e["a"]):
-			dirt_adj[e["a"]] = []
-		if not dirt_adj.has(e["b"]):
-			dirt_adj[e["b"]] = []
-		(dirt_adj[e["a"]] as Array).append(e["b"])
-		(dirt_adj[e["b"]] as Array).append(e["a"])
+		if not _dirt_adj.has(e["a"]):
+			_dirt_adj[e["a"]] = []
+		if not _dirt_adj.has(e["b"]):
+			_dirt_adj[e["b"]] = []
+		(_dirt_adj[e["a"]] as Array).append(e["b"])
+		(_dirt_adj[e["b"]] as Array).append(e["a"])
+
+func update_visitors(dt: float, elapsed: float, nodes: Array, edges: Array, graph_rev: int, buildings: Array, is_night: bool) -> void:
+	if day0_peek:
+		return
+
+	_sync_trail_graph(nodes, edges, graph_rev)
+	var nm := _node_map
+	var dirt_adj := _dirt_adj
 
 	var crags := buildings.filter(func(b): return b["type"] == "crag")
 	var vegas_blds := buildings.filter(func(b): return b["type"] in ["casino", "billboard", "parking", "gondola", "skywalk"])

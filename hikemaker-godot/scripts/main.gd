@@ -1299,7 +1299,7 @@ func _process(dt: float) -> void:
 	trails.update_atmosphere(night)
 	trails.update_weather_ribbons(w_state)
 	buildings.update_buildings(step_dt, elapsed, night)
-	visitors.update_visitors(step_dt, elapsed, trails.nodes, trails.edges, placed, night)
+	visitors.update_visitors(step_dt, elapsed, trails.nodes, trails.edges, trails.graph_rev, placed, night)
 	caves.update_caves(elapsed)
 	caves.update_weather(elapsed, w_state)
 	world_features.update_features(elapsed)

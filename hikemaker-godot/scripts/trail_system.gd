@@ -5,6 +5,7 @@ const DIRT_COST := 15
 const ASPHALT_COST := 40
 const SNAP_RADIUS := 3.6
 const SEG_TARGET := 5.0
+const EDGE_CELL_M := 64.0
 
 const GRADE_COLORS := {
 	"green": Color(0.14, 0.78, 0.38),
@@ -25,6 +26,12 @@ var edges: Array[Dictionary] = []
 var _node_by_id := {}
 var _node_grid: Dictionary = {}
 var _edge_pair_set: Dictionary = {}
+var graph_rev := 0 # Bumped on every node/edge change, so derived data can be cached
+var _edge_grid := {} # Vector2i cell -> Array of indices into edges, keyed by edge midpoint
+var _edge_grid_rev := -1
+var _edge_half_max := 0.0
+var _stats_cache := {}
+var _stats_rev := -1
 var edge_props := {}
 var custom_props: Array[Node3D] = []
 var night_lamps: Array[Dictionary] = [] # {mat, light}
@@ -91,6 +98,7 @@ func _find_or_create_node(x: float, z: float) -> Dictionary:
 	var y := maxf(base_y, terrain_ref.get_water_surface_y(x, z) + 0.15) if terrain_ref.is_water_at(x, z) else base_y
 	var node := {"id": _make_id("tn"), "x": x, "y": y, "z": z}
 	nodes.append(node)
+	graph_rev += 1
 	_node_by_id[node["id"]] = node
 	_grid_add_node(node)
 	return node
@@ -116,6 +124,7 @@ func register_bridge_span(end_a: Vector2, end_b: Vector2, bridge_id: String) -> 
 		"bridge_id": bridge_id
 	}
 	edges.append(edge)
+	graph_rev += 1
 	_edge_pair_set[ek] = true
 
 func remove_bridge_span(bridge_id: String) -> void:
@@ -139,6 +148,7 @@ func remove_bridge_span(bridge_id: String) -> void:
 		_rebuild_node_map()
 
 func _rebuild_node_map() -> void:
+	graph_rev += 1
 	_node_by_id.clear()
 	_node_grid.clear()
 	_edge_pair_set.clear()
@@ -253,6 +263,7 @@ func add_path_segment(x1: float, z1: float, x2: float, z2: float, surface: Strin
 			"length": len_m
 		}
 		edges.append(edge)
+		graph_rev += 1
 		_edge_pair_set[ek] = true
 		_apply_edge_to_world(edge, prev, nxt)
 		spent += unit_cost
@@ -1097,13 +1108,56 @@ func add_alpine_cairn(x: float, z: float) -> void:
 	add_child(holder)
 	custom_props.append(holder)
 
-func get_nearest_route_info(x: float, z: float, max_dist: float = 8.0) -> Dictionary:
+func _ensure_edge_grid() -> void:
 	if _node_by_id.size() != nodes.size():
 		_rebuild_node_map()
+	if _edge_grid_rev == graph_rev:
+		return
+	_edge_grid_rev = graph_rev
+	_edge_grid.clear()
+	_edge_half_max = 0.0
+	for i in range(edges.size()):
+		var e := edges[i]
+		if not _node_by_id.has(e["a"]) or not _node_by_id.has(e["b"]):
+			continue
+		var a: Dictionary = _node_by_id[e["a"]]
+		var b: Dictionary = _node_by_id[e["b"]]
+		var va := Vector2(float(a["x"]), float(a["z"]))
+		var vb := Vector2(float(b["x"]), float(b["z"]))
+		_edge_half_max = maxf(_edge_half_max, va.distance_to(vb) * 0.5)
+		var cell := Vector2i(((va + vb) * 0.5 / EDGE_CELL_M).floor())
+		if not _edge_grid.has(cell):
+			_edge_grid[cell] = []
+		(_edge_grid[cell] as Array).append(i)
+
+# Every edge that can touch the world XZ rect (plus some just outside it), in the order of edges
+func get_edges_near_rect(rect: Rect2) -> Array[Dictionary]:
+	_ensure_edge_grid()
+	var r := rect.abs().grow(_edge_half_max)
+	var c0 := Vector2i((r.position / EDGE_CELL_M).floor())
+	var c1 := Vector2i((r.end / EDGE_CELL_M).floor())
+	if (c1.x - c0.x + 1) * (c1.y - c0.y + 1) >= _edge_grid.size():
+		return edges
+	var ids: Array[int] = []
+	for cx in range(c0.x, c1.x + 1):
+		for cz in range(c0.y, c1.y + 1):
+			ids.append_array(_edge_grid.get(Vector2i(cx, cz), []))
+	ids.sort()
+	var out: Array[Dictionary] = []
+	for i in ids:
+		out.append(edges[i])
+	return out
+
+func get_node_map() -> Dictionary:
+	if _node_by_id.size() != nodes.size():
+		_rebuild_node_map()
+	return _node_by_id
+
+func get_nearest_route_info(x: float, z: float, max_dist: float = 8.0) -> Dictionary:
 	var best_d := max_dist
 	var best := {}
 	var p := Vector2(x, z)
-	for e in edges:
+	for e in get_edges_near_rect(Rect2(p, Vector2.ZERO).grow(max_dist)):
 		var rname := String(e.get("route_name", ""))
 		if rname == "":
 			continue
@@ -1224,6 +1278,8 @@ func get_stats() -> Dictionary:
 	var high_m := 0.0
 	if _node_by_id.size() != nodes.size():
 		_rebuild_node_map()
+	if _stats_rev == graph_rev:
+		return _stats_cache
 	for e in edges:
 		if e["surface"] == "dirt":
 			trail_m += float(e["length"])
@@ -1232,12 +1288,14 @@ func get_stats() -> Dictionary:
 					high_m += float(e["length"])
 		else:
 			road_m += float(e["length"])
-	return {
+	_stats_rev = graph_rev
+	_stats_cache = {
 		"trail_meters": int(round(trail_m)),
 		"road_meters": int(round(road_m)),
 		"high_meters": int(round(high_m)),
 		"has_loop": edges.size() >= 3 and _has_graph_cycle()
 	}
+	return _stats_cache
 
 func update_atmosphere(is_night: bool) -> void:
 	for item in night_lamps:
@@ -1262,6 +1320,7 @@ func clear_all() -> void:
 	night_lamps.clear()
 	nodes.clear()
 	edges.clear()
+	graph_rev += 1
 	_node_by_id.clear()
 	_node_grid.clear()
 	_edge_pair_set.clear()

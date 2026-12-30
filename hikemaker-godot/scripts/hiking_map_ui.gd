@@ -936,10 +936,9 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 
 	# 2. KST Hiking Trails (casing + color line)
 	if trails_ref != null:
-		var nm := {}
-		for n in trails_ref.nodes:
-			nm[n["id"]] = n
-		for e in trails_ref.edges:
+		var nm := trails_ref.get_node_map()
+		var view_tl := _s2w(clip_rect.position, xf)
+		for e in trails_ref.get_edges_near_rect(Rect2(view_tl, _s2w(clip_rect.end, xf) - view_tl)):
 			if not nm.has(e["a"]) or not nm.has(e["b"]):
 				continue
 			var a: Dictionary = nm[e["a"]]
