@@ -788,11 +788,11 @@ func set_labels_visible(on: bool) -> void:
 	labels_btn.set_pressed_no_signal(on)
 
 # Every frame
-func update_view(dt: float, feet: Vector3, camera: Camera3D, no_view: bool, flight: FlyingDrone) -> void:
+func update_view(dt: float, feet: Vector3, camera: Camera3D, no_view: bool, flight: FlyingDrone, in_air: bool) -> void:
 	var target: Variant = null
 	if hiking_map != null and hiking_map.waypoint_active:
 		target = hiking_map.waypoint_pos
-	instruments.track(dt, feet, camera, target, flight if flight.active else null)
+	instruments.track(dt, feet, camera, target, flight if flight.active else null, in_air)
 	place_labels.update(dt, camera, no_view or is_map_open())
 
 func update_map_player(p_pos: Vector3, p_yaw: float, in_cave: bool = false) -> void:

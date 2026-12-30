@@ -7,6 +7,7 @@ const COMPASS_SPAN := 130.0 # degrees shown on the strip
 const PANEL := Vector2(218.0, 138.0)
 const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const JUMP_M := 25.0 # a longer step within one frame is a move to another place, not walking
+const TOP_SPEED := 25.0 # m/s; nobody moves faster on foot, so that was a push or a short jump on the map
 
 const GOLD := Color(0.96, 0.84, 0.48)
 const PALE := Color(0.93, 0.92, 0.87)
@@ -42,16 +43,21 @@ func setup(terrain: TerrainSystem) -> void:
 	_terrain = terrain
 
 # Every frame, also while hidden, so that the distance is complete
-func track(dt: float, feet: Vector3, camera: Camera3D, target: Variant, flight: FlyingDrone = null) -> void:
+func track(dt: float, feet: Vector3, camera: Camera3D, target: Variant, flight: FlyingDrone = null, in_air: bool = false) -> void:
 	if _terrain == null or dt <= 0.0:
 		return
 	_flight = flight
 	altitude = feet.y + _terrain.elevation_offset_m
 	var step := feet.distance_to(_last) if _last != Vector3.INF else INF
+	var flat := Vector2(feet.x - _last.x, feet.z - _last.z).length()
+	var up := 0.0 if in_air else absf(feet.y - _last.y) # slopes and ladders count, a jump or a fall does not
 	_last = feet
 	if step < JUMP_M:
-		speed_kmh = lerpf(speed_kmh, step / dt * 3.6, minf(1.0, dt * 3.0))
-		walked_m += step
+		if flat <= TOP_SPEED * dt:
+			# Stepping up on a boulder takes one frame, that is not a speed either
+			var v := Vector2(flat / dt, minf(up / dt, maxf(4.5, flat / dt * 1.5))).length()
+			speed_kmh = lerpf(speed_kmh, v * 3.6, minf(1.0, dt * 4.0))
+			walked_m += Vector2(flat, up).length()
 		# Small bumps do not count as climbing
 		var rise := altitude - _level
 		if absf(rise) >= 2.0:

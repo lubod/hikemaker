@@ -1477,7 +1477,7 @@ func _process(dt: float) -> void:
 			latest_metrics["budget"] = budget
 			hud.update_metrics(latest_metrics)
 
-	hud.update_view(step_dt, cam_ctrl._avatar_feet_pos(), cam_ctrl.camera, cam_ctrl.in_cave or cam_ctrl.get_camera_underwater() or cam_ctrl.mode != "first-person", cam_ctrl.flight)
+	hud.update_view(step_dt, cam_ctrl._avatar_feet_pos(), cam_ctrl.camera, cam_ctrl.in_cave or cam_ctrl.get_camera_underwater() or cam_ctrl.mode != "first-person", cam_ctrl.flight, cam_ctrl.loco_state == "walk" and not cam_ctrl.on_ground)
 	hud_accum += step_dt
 	if hud_accum >= 0.16:
 		hud_accum = 0.0
