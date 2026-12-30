@@ -284,6 +284,7 @@ func configure_for_map(map_mode: String, waterfall_pos: Vector3 = Vector3.ZERO, 
 	real_tatry_mode = (map_mode != "wilderness")
 	if not real_tatry_mode:
 		return
+	env.sdfgi_energy = 0.95 # whole slopes lie in the shade of the mountains; with less they turn black
 	if cam_attr != null:
 		cam_attr.dof_blur_far_distance = 1800.0
 		cam_attr.dof_blur_far_transition = 700.0
@@ -618,7 +619,7 @@ func apply_lighting(vegas_index: float) -> void:
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.84
-	env.ambient_light_energy = (0.32 + (1.0 - daylight) * vegas_f * 0.35) * lerpf(1.0, 0.72, storm_darkness * 0.6) + lightning_flash * 0.55
+	env.ambient_light_energy = ((0.52 if real_tatry_mode else 0.32) + (1.0 - daylight) * vegas_f * 0.35) * lerpf(1.0, 0.72, storm_darkness * 0.6) + lightning_flash * 0.55
 	env.adjustment_saturation = lerpf(1.06, 0.80, clampf(storm_darkness * 0.7 + haze_amount * 0.3 + snow_amount * 0.35, 0.0, 1.0))
 
 	var day_fog := Color(0.66, 0.83, 0.98).lerp(Color(0.95, 0.66, 0.42), golden * 0.65 * (1.0 - haze_amount * 0.7))

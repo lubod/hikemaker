@@ -47,7 +47,7 @@ var verify_routes_path := ""
 var verify_velicka_dir := ""
 var _verify_routes_wait := 0
 var _shot_verifier: RefCounted = null
-var _cli_map := "tatry_full"
+var _cli_map := "tatry"
 var _cli_spawn := ""
 var _cli_quality := ""
 var _cli_fps_cap: int = 0
@@ -67,6 +67,15 @@ func _active_hiker_save_path() -> String:
 func _ready() -> void:
 	get_viewport().physics_object_picking = false
 	_parse_cli_args()
+	if MapCatalog.chosen_map != "":
+		_cli_map = MapCatalog.chosen_map
+		_cli_spawn = MapCatalog.chosen_start
+	elif not _is_verify_run() and not OS.get_cmdline_user_args().has("--map"):
+		var last := MapCatalog.last_map()
+		if TerrainSystem.has_map(last):
+			_cli_map = last
+	if not _is_verify_run():
+		MapCatalog.remember(_cli_map)
 	atmosphere = AtmosphereSystem.new()
 	terrain = TerrainSystem.new()
 	terrain.map_mode = _cli_map
@@ -173,6 +182,7 @@ func _ready() -> void:
 	hud.map_toggle_requested.connect(_toggle_map)
 	hud.minimap_toggle_requested.connect(_toggle_minimap)
 	hud.teleport_requested.connect(_on_teleport_requested)
+	hud.map_change_requested.connect(_change_map)
 	if hud.hiking_map != null:
 		hud.hiking_map.map_open_changed.connect(func(is_open: bool):
 			if is_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -268,8 +278,8 @@ func _parse_cli_args() -> void:
 				DirAccess.make_dir_recursive_absolute(verify_velicka_dir)
 			elif args[i] == "--map":
 				var m := String(args[i + 1]).to_lower()
-				if m == "tatry":
-					m = "tatry_full"
+				if m == "tatry_full":
+					m = "tatry"
 				if TerrainSystem.has_map(m):
 					_cli_map = m
 				else:
@@ -572,6 +582,8 @@ func _save_hiker_progress() -> void:
 
 func _load_hiker_progress() -> void:
 	var spath := _active_hiker_save_path()
+	if _cli_map == "tatry" and not FileAccess.file_exists(spath):
+		spath = "user://hikemaker_tatry_full_progress.json" # the smaller map that this one replaced; its places have the same ids
 	if not FileAccess.file_exists(spath):
 		return
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(spath))
@@ -588,26 +600,18 @@ func _build_real_tatry_world() -> void:
 	terrain.begin_batch_edit()
 	nature.begin_batch_edit()
 
-	# Real OSM KST hiking routes & asphalt roads
+	# Marked trails, their surface and markers, signposts beside them
 	var raw_trails: Array = data.get("trails", [])
-	for tr_var in raw_trails:
-		var tr: Dictionary = tr_var
-		var pts: Array = tr.get("points", [])
-		if pts.size() < 2:
-			continue
-		var surf := String(tr.get("surface", "dirt"))
-		var rcol := String(tr.get("color", "green"))
-		if rcol == "asphalt":
-			rcol = ""
-		var rname := String(tr.get("name", ""))
-		for i in range(pts.size() - 1):
-			var a: Array = pts[i]
-			var b: Array = pts[i + 1]
-			trails.add_path_segment(float(a[0]), float(a[1]), float(b[0]), float(b[1]), surf, 1000000, rcol, rname, 65.0)
-
-	# 3D sculpted terrain-hugging trail ribbons + authentic Slovak KST markers (posts, painted boulders, alpine poles)
-	trails.build_real_trail_ribbons(raw_trails)
-	trails.build_real_kst_markers(raw_trails)
+	var signposts: Array = []
+	for sp_var in data.get("signposts", []):
+		var sp: Dictionary = (sp_var as Dictionary).duplicate()
+		var dry := _find_dry_pos(float(sp["x"]), float(sp["z"]))
+		sp["x"] = dry.x
+		sp["z"] = dry.y
+		signposts.append(sp)
+	trails.add_real_network(raw_trails, signposts)
+	nature.real.trails = trails.real_trails
+	terrain.paint_real_trails(trails.real_trails.painted_lines())
 
 	# Real buildings: Sliezsky dom, Slovak alpine chatas, & trailhead arches
 	for bld_var in data.get("buildings", []):
@@ -640,23 +644,6 @@ func _build_real_tatry_world() -> void:
 				"points": pts2
 			})
 
-	# Curated Slovak KST directional signposts with yellow location header plaques
-	for sp_var in data.get("signposts", []):
-		var sp: Dictionary = sp_var
-		var dry_sp := _find_dry_pos(float(sp.get("x", 0.0)), float(sp.get("z", 0.0)))
-		var sx := dry_sp.x
-		var sz := dry_sp.y
-		var arrows_out: Array = []
-		for ar_var in sp.get("arrows", []):
-			var ar: Dictionary = ar_var
-			var ta: Array = ar.get("target", [sx, sz - 100.0])
-			arrows_out.append({
-				"text": String(ar.get("text", "")),
-				"color": String(ar.get("color", "green")),
-				"target": Vector2(float(ta[0]), float(ta[1]))
-			})
-		trails.add_signpost(sx, sz, float(sp.get("yaw", 0.25)), arrows_out, String(sp.get("title", "")))
-
 	nature.end_batch_edit()
 	terrain.end_batch_edit()
 	print("REAL_WORLD map=%s trails=%d nodes=%d edges=%d ferratas=%d tarns=%d signposts=%d landmarks=%d" % [
@@ -669,7 +656,7 @@ func _spawn_at_real_landmark(lm_id: String) -> void:
 		if String(lm["id"]) == lm_id:
 			var p: Vector3 = lm["pos"]
 			var lk: Vector2 = lm.get("look_at", Vector2(p.x, p.z - 120.0))
-			var arrive := _landmark_arrival_pos(lm_id, p)
+			var arrive := _landmark_arrival_pos(p)
 			_place_fp_at(arrive.x, arrive.y, lk, 0.04)
 			return
 	if not terrain.landmarks.is_empty():
@@ -677,10 +664,33 @@ func _spawn_at_real_landmark(lm_id: String) -> void:
 		var p0: Vector3 = lm0["pos"]
 		_place_fp_at(p0.x, p0.z, lm0.get("look_at", Vector2(p0.x, p0.z - 120.0)), 0.04)
 
-func _landmark_arrival_pos(lm_id: String, p: Vector3) -> Vector2:
+func _landmark_arrival_pos(p: Vector3) -> Vector2:
 	# Keep player cleanly outside hotel / chata walls, and on the shore of a tarn
-	var off := Vector2(18.0, 16.0) if lm_id in ["sliezsky_dom", "teryho_chata", "zbojnicka_chata", "zamkovskeho", "hrebienok", "rainerova_chata"] else Vector2.ZERO
-	return _find_dry_pos(p.x + off.x, p.z + off.y)
+	for b_var in terrain.real_map_data.get("buildings", []):
+		var b: Dictionary = b_var
+		if String(b["type"]) != "trailhead" and Vector2(float(b["x"]) - p.x, float(b["z"]) - p.z).length() < 18.0:
+			return _find_dry_pos(float(b["x"]) + 18.0, float(b["z"]) + 16.0)
+	# The sign of a trailhead often stands among the trees, begin on the trail beside it
+	for lm in terrain.landmarks:
+		if lm["category"] == "start" and Vector2(lm["pos"].x - p.x, lm["pos"].z - p.z).length() < 1.0:
+			return trails.real_trails.closest_point(Vector2(p.x, p.z), 25.0)
+	return _find_dry_pos(p.x, p.z)
+
+# Loads another map, or this one again from another place
+func _change_map(map_id: String, start_id: String) -> void:
+	if map_id == _cli_map and map_id != "wilderness":
+		_spawn_at_real_landmark(start_id)
+		hud.set_map_open(false)
+		return
+	if HIKER_ONLY_MODE:
+		_save_hiker_progress()
+	MapCatalog.chosen_map = map_id
+	MapCatalog.chosen_start = start_id
+	hud.set_map_open(false)
+	hud.show_loading("%s\n\nNačítavam mapu…" % MapCatalog.get_map(map_id).get("name", map_id))
+	for i in range(3):
+		await get_tree().process_frame
+	get_tree().reload_current_scene()
 
 func _on_teleport_requested(pos: Vector2, label: String) -> void:
 	var tx := pos.x
@@ -689,7 +699,7 @@ func _on_teleport_requested(pos: Vector2, label: String) -> void:
 		for lm in terrain.landmarks:
 			var lp: Vector3 = lm["pos"]
 			if Vector2(lp.x, lp.z).distance_to(pos) < 8.0:
-				var arrive := _landmark_arrival_pos(String(lm["id"]), lp)
+				var arrive := _landmark_arrival_pos(lp)
 				tx = arrive.x
 				tz = arrive.y
 				break
@@ -1301,6 +1311,10 @@ func _process(dt: float) -> void:
 	var night := atmosphere.is_night()
 
 	terrain.update_weather(elapsed, w_state)
+	if trails.real_trails != null:
+		trails.real_trails.update(cam_ctrl.player_pos)
+		nature.real.update(cam_ctrl.player_pos)
+		terrain.update_lake_probes(cam_ctrl.player_pos)
 	var u_swim := fposmod(cam_ctrl.swim_phase, TAU) / TAU
 	var kick_pulse := exp(-pow((u_swim - 0.65) / 0.14, 2.0))
 	terrain.update_swimmer_water(elapsed, cam_ctrl.player_pos, cam_ctrl.swim_vel_xz, cam_ctrl.loco_state == "swim", kick_pulse)
@@ -1310,7 +1324,7 @@ func _process(dt: float) -> void:
 	trails.update_atmosphere(night)
 	trails.update_weather_ribbons(w_state)
 	buildings.update_buildings(step_dt, elapsed, night)
-	visitors.update_visitors(step_dt, elapsed, trails.nodes, trails.edges, trails.graph_rev, placed, night)
+	visitors.update_visitors(step_dt, elapsed, trails, placed, night, cam_ctrl.player_pos)
 	caves.update_caves(elapsed)
 	caves.update_weather(elapsed, w_state)
 	world_features.update_features(elapsed)
@@ -1420,6 +1434,9 @@ func _place_fp_at(px: float, pz: float, look_target: Vector2, p_pitch: float = -
 	cam_ctrl.avatar_yaw = cam_ctrl.yaw
 	cam_ctrl.pitch = p_pitch
 	cam_ctrl._sync_immediate()
+	if trails.real_trails != null:
+		trails.real_trails.load_now(cam_ctrl.player_pos, 200.0)
+		nature.real.load_now(cam_ctrl.player_pos, verify_routes_path == "")
 
 func _find_dry_pos(sx: float, sz: float) -> Vector2:
 	if not terrain.is_water_at(sx, sz):

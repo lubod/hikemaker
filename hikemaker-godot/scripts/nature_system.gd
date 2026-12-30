@@ -27,6 +27,9 @@ var birch_bark_mat: StandardMaterial3D
 var snag_bark_mat: StandardMaterial3D
 var mossy_rock_mat: ShaderMaterial
 
+var real: RealNature = null # plants of a real map; the lists below are for the wilderness
+var _far_mats: Array[ShaderMaterial] = []
+
 var chunk_buckets: Array = []
 var collider_chunks: Array = []
 const COL_CELL_M := 8.0
@@ -73,8 +76,8 @@ func end_batch_edit() -> void:
 
 func setup(terrain: TerrainSystem, animal_polys: Array, caves: CaveSystem = null) -> void:
 	_terrain_ref = terrain
-	_world_size = terrain.world_size
-	_half_world = terrain.half_world
+	_world_size = terrain.world_size.x
+	_half_world = terrain.half_world.x
 	_chunk_span = _world_size / float(SPATIAL_CHUNKS)
 	_corridor_cell_span = _world_size / float(CORRIDOR_GRID_N)
 	_init_materials()
@@ -211,7 +214,14 @@ func setup(terrain: TerrainSystem, animal_polys: Array, caves: CaveSystem = null
 	var sub_stone_mesh := _make_submerged_stone_mesh()
 
 	if terrain.is_real_tatry_map():
-		_setup_velicka_nature(terrain, paired_specs, chunk_count, rng, shrub_low_mesh, pr_shrub_lod0, grass_mesh, wildflower_mesh, scree_mesh, boulder_mesh, pr_boulder_lod0, cluster_mesh, pr_cluster_lod0, slab_mesh, pr_slab_lod0, fern_mesh, pr_fern_lod0)
+		_setup_real_nature(terrain, {
+			"tree_a": [_two_surfaces(paired_specs[0]["trunk"], spruce_bark_mat, paired_specs[0]["fol"], spruce_foliage_mat), null],
+			"tree_b": [_two_surfaces(_make_spruce_trunk_mesh(9.0, 0.42, 0.05, 0.25, 10, 611), spruce_bark_mat, _make_spruce_canopy_variant(6111, 9.0, 13, 1.20, 3.05, 0.25, 0.0, 0.15), spruce_foliage_mat), null],
+			"bush": [_make_dwarf_pine_mesh(), spruce_foliage_mat],
+			"rock_scan": [pr_boulder_lod0, null], "rock": [boulder_mesh, mossy_rock_mat],
+			"fern": [fern_mesh, fern_mat], "shrub": [shrub_low_mesh, ash_foliage_mat],
+			"grass": [grass_mesh, grass_mat], "flower": [wildflower_mesh, wildflower_mat]
+		}, pr_boulder_lod0 != null)
 		return
 
 	# Allocate non-paired per-chunk buckets
@@ -1492,244 +1502,88 @@ func setup(terrain: TerrainSystem, animal_polys: Array, caves: CaveSystem = null
 		_rebuild_rock_chunk_collider(c)
 	_spawn_distant_impostor_forest(terrain)
 
-func _setup_velicka_nature(terrain: TerrainSystem, paired_specs: Array, chunk_count: int, rng: RandomNumberGenerator, shrub_low_mesh: Mesh, pr_shrub_lod0: Mesh, grass_mesh: Mesh, wildflower_mesh: Mesh, scree_mesh: Mesh, boulder_mesh: Mesh, pr_boulder_lod0: Mesh, cluster_mesh: Mesh, pr_cluster_lod0: Mesh, slab_mesh: Mesh, pr_slab_lod0: Mesh, fern_mesh: Mesh, pr_fern_lod0: Mesh) -> void:
-	var b_shrubs := _empty_buckets(chunk_count)
-	var b_ferns := _empty_buckets(chunk_count)
-	var b_grass := _empty_buckets(chunk_count)
-	var b_wildflowers := _empty_buckets(chunk_count)
-	var b_scree := _empty_buckets(chunk_count)
-	var b_boulders := _empty_buckets(chunk_count)
-	var b_clusters := _empty_buckets(chunk_count)
-	var b_slabs := _empty_buckets(chunk_count)
+func _setup_real_nature(terrain: TerrainSystem, meshes: Dictionary, has_scans: bool) -> void:
+	if not has_scans:
+		meshes["rock_scan"] = meshes["rock"]
+	var spruce_tex := _load_tex("spruce_bough_albedo.png")
+	meshes["tree_far"] = [_make_far_spruce_mesh(), _far_mat(spruce_tex, 90.0, 320.0)]
+	meshes["bush_far"] = [_make_far_dwarf_pine_mesh(), _far_mat(spruce_tex, 70.0, 420.0)]
+	meshes["rock_far"] = [_make_highpoly_boulder_mesh(1.4, 8, 5), _far_mat(_load_tex("rock_albedo.png"), 90.0, 420.0)]
+	meshes["tree_card"] = [_make_impostor_card_mesh(), _far_mat(_make_spruce_impostor_texture(), 320.0, RealNature.FOREST_VIEW)]
+	(meshes["tree_card"][1] as ShaderMaterial).set_shader_parameter("card", true)
+	(meshes["rock_far"][1] as ShaderMaterial).set_shader_parameter("tint", Vector3(0.9, 0.9, 0.9))
+	real = RealNature.new()
+	add_child(real)
+	real.setup(terrain, meshes, _far_mats)
+	photoreal_lod_active = has_scans
+	for mat in [spruce_foliage_mat, ash_foliage_mat, fern_mat, grass_mat]:
+		mat.set_shader_parameter("u_open_view", true)
 
-	# Collect trail corridor points from real OSM routes so flora is lush along hikes
-	var trail_pts: Array[Vector2] = []
-	for tr_var in terrain.real_map_data.get("trails", []):
-		var tr: Dictionary = tr_var
-		var pts: Array = tr.get("points", [])
-		for i in range(0, pts.size(), 2):
-			var p: Array = pts[i]
-			trail_pts.append(Vector2(float(p[0]), float(p[1])))
-	if trail_pts.is_empty():
-		trail_pts.append(Vector2(48.0, -649.0))
-	# Keep clear of all huts/buildings in the current real Tatras map
-	var bld_clears: Array[Dictionary] = []
-	for bld_var in terrain.real_map_data.get("buildings", []):
-		var bd: Dictionary = bld_var
-		var b_rad := 44.0 if String(bd.get("type", "")) == "sliezsky_dom" else 28.0
-		bld_clears.append({"pos": Vector2(float(bd.get("x", 0.0)), float(bd.get("z", 0.0))), "rad": b_rad})
-	var near_bld := func(x: float, z: float, min_d: float) -> bool:
-		for bp in bld_clears:
-			var r := maxf(min_d, float(bp["rad"]))
-			var p: Vector2 = bp["pos"]
-			var dx := x - p.x
-			var dz := z - p.y
-			if dx * dx + dz * dz < r * r:
-				return true
-		return false
+func _far_mat(tex: Texture2D, near: float, far: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/forest_far.gdshader")
+	mat.set_shader_parameter("albedo_tex", tex)
+	mat.set_shader_parameter("u_near", near)
+	mat.set_shader_parameter("u_far", far)
+	_far_mats.append(mat)
+	return mat
 
-	# O(1) spatial hash grid for trail clearance across large Tatras maps
-	var trail_grid := {}
-	for tp in trail_pts:
-		var tk := Vector2i(int(floor(tp.x / 12.0)), int(floor(tp.y / 12.0)))
-		if not trail_grid.has(tk):
-			trail_grid[tk] = []
-		(trail_grid[tk] as Array).append(tp)
-	var near_trail := func(x: float, z: float, min_d: float) -> bool:
-		var md2 := min_d * min_d
-		var gx := int(floor(x / 12.0))
-		var gz := int(floor(z / 12.0))
-		for ddx in range(-1, 2):
-			for ddz in range(-1, 2):
-				var tk := Vector2i(gx + ddx, gz + ddz)
-				if not trail_grid.has(tk):
-					continue
-				for tp_var in trail_grid[tk]:
-					var tp: Vector2 = tp_var
-					var dx := x - tp.x
-					var dz := z - tp.y
-					if dx * dx + dz * dz < md2:
-						return true
-		return false
+func _two_surfaces(a: ArrayMesh, mat_a: Material, b: ArrayMesh, mat_b: Material) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a.surface_get_arrays(0))
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.surface_get_arrays(0))
+	out.surface_set_material(0, mat_a)
+	out.surface_set_material(1, mat_b)
+	return out
 
-	var is_mega := terrain.world_size > 8000.0
-	var spruce_target := 7000 if is_mega else 4500
-	var spruce_tries := 42000 if is_mega else 26000
-	var koso_target := 2400 if is_mega else 1800
-	var koso_tries := 22000 if is_mega else 16000
-	var boulder_target := 1200 if is_mega else 900
-	var boulder_tries := 12000 if is_mega else 9000
+# Kosodrevina: boughs that lie on the ground and turn up at their ends
+func _make_dwarf_pine_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6521
+	for i in range(18):
+		var ang := i * TAU / 18.0 * 7.0 + rng.randf_range(-0.2, 0.2)
+		var up := i / 17.0 # outer boughs first, the last ones stand upright in the middle
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		_add_bough_card(st, dir * lerpf(0.5, 0.0, up) + Vector3(0.0, 0.05 + up * 0.35, 0.0), dir, lerpf(1.75, 0.75, up), lerpf(0.85, 0.60, up), lerpf(0.85, 1.65, up), lerpf(-0.25, 0.10, up), rng.randf_range(-0.35, 0.35))
+	st.generate_normals()
+	st.generate_tangents()
+	return _apply_canopy_dome_normals(st.commit(), 0.10, 0.85)
 
-	# Partition trail anchors by real Tatras elevation belts for lush, targeted flora
-	var elev_off := terrain.elevation_offset_m
-	var low_pts: Array[Vector2] = []
-	var mid_pts: Array[Vector2] = []
-	var high_pts: Array[Vector2] = []
-	for tp in trail_pts:
-		var t_asl := terrain.get_terrain_height(tp.x, tp.y) + elev_off
-		if t_asl <= 1575.0:
-			low_pts.append(tp)
-		if t_asl >= 1460.0 and t_asl <= 1920.0:
-			mid_pts.append(tp)
-		if t_asl >= 1520.0:
-			high_pts.append(tp)
-	if low_pts.is_empty():
-		low_pts = trail_pts
-	if mid_pts.is_empty():
-		mid_pts = trail_pts
-	if high_pts.is_empty():
-		high_pts = trail_pts
+func _far_quad(st: SurfaceTool, top: Vector3, out: Vector3, half: Vector3) -> void:
+	_emit_quad(st, top - half * 0.55, top + half * 0.55, out + half, out - half, Vector2(0.0, 1.0), Vector2(1.0, 1.0), Vector2(1.0, 0.0), Vector2(0.0, 0.0))
 
-	# 1A. Dense Montane Norway Spruce, Alpine Larch & Pines (950 - 1565m ASL, lush corridor around trails)
-	var spruce_cnt := 0
-	for _a in range(spruce_tries):
-		if spruce_cnt >= spruce_target:
-			break
-		var anchor := low_pts[rng.randi() % low_pts.size()]
-		var ang := rng.randf_range(0.0, TAU)
-		var rad := sqrt(rng.randf()) * 56.0
-		var x := clampf(anchor.x + cos(ang) * rad, -terrain.play_limit, terrain.play_limit)
-		var z := clampf(anchor.y + sin(ang) * rad, -terrain.play_limit, terrain.play_limit)
-		if near_bld.call(x, z, 28.0):
-			continue
-		if near_trail.call(x, z, 5.2) or terrain.is_water_at(x, z):
-			continue
-		var y := terrain.get_terrain_height(x, z)
-		var asl := y + elev_off
-		var slope := terrain.get_terrain_slope_deg(x, z)
-		if slope > 35.0 or asl > 1565.0:
-			continue
-		if asl > 1480.0 and rng.randf() > clampf((1565.0 - asl) / 85.0, 0.05, 1.0):
-			continue
-		var variant_idx := 0
-		var roll := rng.randf()
-		var col := Color(0.56, 0.98, 0.60).lerp(Color(0.76, 1.08, 0.66), rng.randf())
-		if asl > 1380.0 and roll < 0.20:
-			variant_idx = 4 # alpine larch
-			col = Color(0.72, 1.12, 0.56).lerp(Color(0.92, 1.18, 0.58), rng.randf())
-		elif asl > 1420.0 and roll < 0.55:
-			variant_idx = 2 # windswept spruce
-		elif roll < 0.36:
-			variant_idx = 0
-		elif roll < 0.68:
-			variant_idx = 1
-		elif roll < 0.85:
-			variant_idx = 3
-		else:
-			variant_idx = 5 # pine
-		var sc := rng.randf_range(0.95, 1.85) * lerpf(1.0, 0.70, clampf((asl - 1350.0) / 220.0, 0.0, 1.0))
-		var sink := 0.24 + (slope / 45.0) * 0.45
-		var xf := _make_tree_xform(x, y, z, rng.randf_range(0.0, TAU), sc, sc * rng.randf_range(0.88, 1.22), sc, rng.randf_range(-0.05, 0.05), rng.randf_range(-0.05, 0.05), sink)
-		var r_col := (0.48 if variant_idx == 3 else 0.72) * sc
-		var col_spec := {"kind": "cyl", "x": x, "z": z, "r": r_col, "top_y": y + 8.0 * sc, "hit": "tree", "climbable": false}
-		(paired_specs[variant_idx]["buckets"] as Array)[_chunk_idx(x, z)].append({"xf": xf, "col": col, "x": x, "z": z, "col_spec": col_spec})
-		_record_tree(x, z, r_col)
-		spruce_cnt += 1
+func _make_far_dwarf_pine_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(6):
+		var dir := Vector3(cos(i * TAU / 6.0), 0.0, sin(i * TAU / 6.0))
+		_far_quad(st, Vector3(0.0, 1.25, 0.0) - dir * 0.2, dir * 2.0 + Vector3(0.0, 0.45, 0.0), Vector3(-dir.z, 0.0, dir.x) * 1.1)
+	st.generate_normals()
+	return _apply_canopy_dome_normals(st.commit(), 0.10, 0.90)
 
-	# 1B. Subalpine Kosodrevina (Dwarf Mountain Pine, 1480 - 1900m ASL around Sliezsky dom & Kvetnica)
-	var koso_cnt := 0
-	for _a in range(koso_tries):
-		if koso_cnt >= koso_target:
-			break
-		var anchor := mid_pts[rng.randi() % mid_pts.size()]
-		var ang := rng.randf_range(0.0, TAU)
-		var rad := sqrt(rng.randf()) * 58.0
-		var x := clampf(anchor.x + cos(ang) * rad, -terrain.play_limit, terrain.play_limit)
-		var z := clampf(anchor.y + sin(ang) * rad, -terrain.play_limit, terrain.play_limit)
-		if near_bld.call(x, z, 24.0):
-			continue
-		if near_trail.call(x, z, 4.6) or terrain.is_water_at(x, z):
-			continue
-		var y := terrain.get_terrain_height(x, z)
-		var asl := y + elev_off
-		if terrain.get_terrain_slope_deg(x, z) > 36.0 or asl < 1480.0 or asl > 1910.0:
-			continue
-		var k_idx := 14 if rng.randf() < 0.6 else 15
-		var sc := rng.randf_range(1.1, 2.15)
-		var xf := _make_tree_xform(x, y, z, rng.randf_range(0.0, TAU), sc, sc * rng.randf_range(0.75, 1.15), sc, rng.randf_range(-0.08, 0.08), rng.randf_range(-0.08, 0.08), 0.30)
-		var col := Color(0.32, 0.62, 0.34).lerp(Color(0.46, 0.74, 0.40), rng.randf())
-		(paired_specs[k_idx]["buckets"] as Array)[_chunk_idx(x, z)].append({"xf": xf, "col": col, "x": x, "z": z})
-		koso_cnt += 1
+func _make_far_spruce_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var whorls := 8
+	for w in range(whorls):
+		var t := w / float(whorls - 1)
+		var n := 5 if w < 5 else 4
+		for i in range(n):
+			var ang := i * TAU / n + w * 0.9
+			var dir := Vector3(cos(ang), 0.0, sin(ang))
+			var reach := lerpf(2.7, 0.55, pow(t, 0.85))
+			var y := lerpf(2.2, 9.4, t)
+			_far_quad(st, Vector3(0.0, y + 0.3, 0.0), dir * reach + Vector3(0.0, y - lerpf(1.3, 0.2, t), 0.0), Vector3(-dir.z, 0.0, dir.x) * reach * 0.55)
+	st.generate_normals()
+	return _apply_canopy_dome_normals(st.commit(), 0.36, 0.85)
 
-	total_tree_count = spruce_cnt + koso_cnt
-
-	# 2. Granite boulders, slabs, scree, shrubs, alpine grass & wildflowers along valley corridors
-	var bld_cnt := 0
-	for _i in range(boulder_tries):
-		var anchor := trail_pts[rng.randi() % trail_pts.size()]
-		var ang := rng.randf_range(0.0, TAU)
-		var rad := sqrt(rng.randf()) * 46.0
-		var x := clampf(anchor.x + cos(ang) * rad, -terrain.play_limit, terrain.play_limit)
-		var z := clampf(anchor.y + sin(ang) * rad, -terrain.play_limit, terrain.play_limit)
-		if near_bld.call(x, z, 20.0) or terrain.is_water_at(x, z):
-			continue
-		if near_trail.call(x, z, 5.5):
-			continue
-		var y := terrain.get_terrain_height(x, z)
-		var asl := y + elev_off
-		var slope := terrain.get_terrain_slope_deg(x, z)
-		if asl > 1520.0 and bld_cnt < boulder_target and rng.randf() < 0.38:
-			var sc := rng.randf_range(0.65, 2.2)
-			var bs := _surface_aligned_basis(terrain.get_terrain_normal(x, z), rng.randf_range(0.0, TAU), Vector3(sc, sc * rng.randf_range(0.7, 1.15), sc * rng.randf_range(0.8, 1.25)))
-			var col := Color(0.56, 0.57, 0.59).lerp(Color(0.74, 0.74, 0.73), rng.randf())
-			var roll_b := rng.randf()
-			if roll_b < 0.62:
-				b_boulders[_chunk_idx(x, z)].append({"xf": Transform3D(bs, Vector3(x, y - 0.18 * sc, z)), "col": col, "x": x, "z": z})
-			elif roll_b < 0.85:
-				b_slabs[_chunk_idx(x, z)].append({"xf": Transform3D(bs, Vector3(x, y - 0.22 * sc, z)), "col": col, "x": x, "z": z})
-			else:
-				b_clusters[_chunk_idx(x, z)].append({"xf": Transform3D(bs, Vector3(x, y - 0.25 * sc, z)), "col": col, "x": x, "z": z})
-			bld_cnt += 1
-		elif asl < 1920.0 and slope < 30.0:
-			var gr := rng.randf()
-			if gr < 0.18:
-				var sc := rng.randf_range(0.65, 1.35)
-				var bs := _surface_aligned_basis(terrain.get_terrain_normal(x, z), rng.randf_range(0.0, TAU), Vector3(sc, sc, sc))
-				b_shrubs[_chunk_idx(x, z)].append({"xf": Transform3D(bs, Vector3(x, y - 0.08, z)), "col": Color(0.45, 0.72, 0.42).lerp(Color(0.62, 0.86, 0.50), rng.randf()), "x": x, "z": z})
-			elif asl < 1550.0 and gr < 0.30:
-				var sc := rng.randf_range(0.7, 1.3)
-				var bs := _surface_aligned_basis(terrain.get_terrain_normal(x, z), rng.randf_range(0.0, TAU), Vector3(sc, sc, sc))
-				b_ferns[_chunk_idx(x, z)].append({"xf": Transform3D(bs, Vector3(x, y - 0.04, z)), "col": Color(0.54, 0.90, 0.48), "x": x, "z": z})
-			elif gr < 0.78:
-				var sc := rng.randf_range(0.8, 1.45)
-				var bs := _surface_aligned_basis(terrain.get_terrain_normal(x, z), rng.randf_range(0.0, TAU), Vector3(sc, sc, sc))
-				b_grass[_chunk_idx(x, z)].append({"xf": Transform3D(bs, Vector3(x, y - 0.02, z)), "col": Color(0.62, 0.88, 0.44).lerp(Color(0.84, 0.90, 0.52), rng.randf()), "x": x, "z": z})
-			else:
-				var sc := rng.randf_range(0.75, 1.35)
-				var bs := _surface_aligned_basis(terrain.get_terrain_normal(x, z), rng.randf_range(0.0, TAU), Vector3(sc, sc, sc))
-				b_wildflowers[_chunk_idx(x, z)].append({"xf": Transform3D(bs, Vector3(x, y - 0.02, z)), "col": Color(0.95, 0.92, 0.65).lerp(Color(0.90, 0.65, 0.95), rng.randf()), "x": x, "z": z})
-		elif asl >= 1750.0 and slope < 38.0:
-			var sc := rng.randf_range(0.8, 1.9)
-			var bs := _surface_aligned_basis(terrain.get_terrain_normal(x, z), rng.randf_range(0.0, TAU), Vector3(sc, sc * 0.75, sc))
-			b_scree[_chunk_idx(x, z)].append({"xf": Transform3D(bs, Vector3(x, y - 0.05, z)), "col": Color(0.58, 0.59, 0.61), "x": x, "z": z})
-
-	for c in range(chunk_count):
-		for sp_var in paired_specs:
-			var sp: Dictionary = sp_var
-			var bkts: Array = sp["buckets"]
-			_spawn_paired_chunk(c, bkts[c], sp["trunk"], sp["t_mat"], sp["fol"], sp["f_mat"], sp.get("lod0"), 260.0)
-		_spawn_single_chunk(c, b_shrubs[c], shrub_low_mesh, ash_foliage_mat, true, false, true, 320.0, "", pr_shrub_lod0, 140.0)
-		_spawn_single_chunk(c, b_ferns[c], fern_mesh, fern_mat, true, false, true, 240.0, "", pr_fern_lod0, 110.0)
-		_spawn_single_chunk(c, b_grass[c], grass_mesh, grass_mat, true, false, true, 240.0)
-		_spawn_single_chunk(c, b_wildflowers[c], wildflower_mesh, wildflower_mat, true, false, true, 240.0)
-		_spawn_single_chunk(c, b_scree[c], scree_mesh, mossy_rock_mat, true, false, true, 300.0)
-		_spawn_single_chunk(c, b_boulders[c], boulder_mesh, mossy_rock_mat, true, true, true, 720.0, "boulder", pr_boulder_lod0, 240.0, "rock_lod1")
-		_spawn_single_chunk(c, b_clusters[c], cluster_mesh, mossy_rock_mat, true, true, true, 900.0, "cluster", pr_cluster_lod0, 240.0, "landmark_lod1")
-		_spawn_single_chunk(c, b_slabs[c], slab_mesh, mossy_rock_mat, true, true, true, 900.0, "slab", pr_slab_lod0, 240.0, "landmark_lod1")
-
-	_rock_bodies.resize(chunk_count)
-	_rock_shapes.resize(chunk_count)
-	for c in range(chunk_count):
-		var body := StaticBody3D.new()
-		body.collision_layer = 2
-		body.collision_mask = 0
-		var col_shape := CollisionShape3D.new()
-		body.add_child(col_shape)
-		add_child(body)
-		_rock_bodies[c] = body
-		_rock_shapes[c] = col_shape
-		_rebuild_rock_chunk_collider(c)
-	print("VELICKA_NATURE trees=%d boulders=%d" % [total_tree_count, bld_cnt])
+func _make_impostor_card_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_emit_quad(st, Vector3(-2.7, 0.0, 0.0), Vector3(2.7, 0.0, 0.0), Vector3(2.7, 9.9, 0.0), Vector3(-2.7, 9.9, 0.0), Vector2(0.0, 1.0), Vector2(1.0, 1.0), Vector2(1.0, 0.0), Vector2(0.0, 0.0))
+	return st.commit()
 
 func _empty_buckets(n: int) -> Array:
 	var out := []
@@ -2433,6 +2287,12 @@ func update_weather(elapsed: float, weather_state: Dictionary, player_feet_pos: 
 	mossy_rock_mat.set_shader_parameter("u_wetness", wetness)
 	mossy_rock_mat.set_shader_parameter("u_snow_cover", snow_cover)
 
+	for mat in _far_mats:
+		mat.set_shader_parameter("u_time", elapsed)
+		mat.set_shader_parameter("u_cloud_strength", cloud_strength)
+		mat.set_shader_parameter("u_wetness", wetness)
+		mat.set_shader_parameter("u_snow_cover", snow_cover)
+
 	if impostor_mat != null:
 		impostor_mat.set_shader_parameter("u_time", elapsed)
 		impostor_mat.set_shader_parameter("u_cloud_strength", cloud_strength)
@@ -2521,6 +2381,8 @@ func _resolve_circle_vs_obb(p: Vector2, c_entry: Dictionary, pr: float) -> Dicti
 	return {"hit": true, "inside": inside_rect, "pos": p + world_push}
 
 func _colliders_in_reach(pos: Vector2, reach: float) -> Array:
+	if real != null:
+		return real.colliders(pos, reach)
 	var cx0 := clampi(int((pos.x - reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
 	var cx1 := clampi(int((pos.x + reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
 	var cz0 := clampi(int((pos.y - reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
@@ -3076,6 +2938,8 @@ func apply_quality_scale(lod_scale: float, grass_fade_scale: float, preset: Stri
 		shadow_trunks = false
 		shadow_small_rocks = true
 
+	if real != null:
+		real.set_quality(preset)
 	for rec_var in _lod_managed_nodes:
 		var rec: Dictionary = rec_var
 		var mmi := rec["node"] as MultiMeshInstance3D
@@ -3161,6 +3025,10 @@ func _near_water(terrain: TerrainSystem, x: float, z: float, buf: float) -> bool
 	return terrain.is_water_at(x, z) or terrain.is_water_at(x + buf, z) or terrain.is_water_at(x - buf, z) or terrain.is_water_at(x, z + buf) or terrain.is_water_at(x, z - buf)
 
 func clear_nature_in_radius(x: float, z: float, radius: float, reason_id: String) -> void:
+	if real != null:
+		real.add_zone(Vector2(x, z), radius, reason_id)
+		_col_cells.clear()
+		return
 	var r2 := radius * radius
 	var search_r := radius + 14.0
 	var cx0 := clampi(int((x - search_r + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
@@ -3221,6 +3089,10 @@ func clear_nature_in_radius(x: float, z: float, radius: float, reason_id: String
 					_rebuild_rock_chunk_collider(c_idx)
 
 func restore_nature_for_reason(reason_id: String) -> void:
+	if real != null:
+		real.remove_zones(reason_id)
+		_col_cells.clear()
+		return
 	for c_idx in range(chunk_buckets.size()):
 		var bucket: Array = chunk_buckets[c_idx]
 		var rock_dirty := false

@@ -20,6 +20,8 @@ var _graph_rev := -1
 var _node_map := {}
 var _dirt_adj := {}
 
+const REAL_RANGE := 420.0 # metres around the player where hikers walk on the real maps
+
 func setup(terrain: TerrainSystem, buildings: BuildingSystem = null) -> void:
 	terrain_ref = terrain
 	buildings_ref = buildings
@@ -425,11 +427,31 @@ func _sync_trail_graph(nodes: Array, edges: Array, graph_rev: int) -> void:
 		(_dirt_adj[e["a"]] as Array).append(e["b"])
 		(_dirt_adj[e["b"]] as Array).append(e["a"])
 
-func update_visitors(dt: float, elapsed: float, nodes: Array, edges: Array, graph_rev: int, buildings: Array, is_night: bool) -> void:
+func _move_near(v: Dictionary, trails: TrailSystem, player: Vector2) -> bool:
+	if Time.get_ticks_msec() < int(v.get("next_try", 0)):
+		return false
+	v["next_try"] = Time.get_ticks_msec() + 1000
+	var near := trails.get_edges_near_rect(Rect2(player, Vector2.ZERO).grow(REAL_RANGE * 0.7))
+	for _i in range(12):
+		if near.is_empty():
+			return false
+		var e: Dictionary = near[randi() % near.size()]
+		if e["surface"] != "dirt" or not _node_map.has(e["a"]):
+			continue
+		var a: Dictionary = _node_map[e["a"]]
+		var d := Vector2(a["x"], a["z"]).distance_to(player)
+		if d > 60.0 and d < REAL_RANGE * 0.8:
+			v["from_id"] = e["a"]
+			v["to_id"] = e["b"]
+			v["prog"] = 0.0
+			return true
+	return false
+
+func update_visitors(dt: float, elapsed: float, trails: TrailSystem, buildings: Array, is_night: bool, player_pos: Vector3) -> void:
 	if day0_peek:
 		return
 
-	_sync_trail_graph(nodes, edges, graph_rev)
+	_sync_trail_graph(trails.nodes, trails.edges, trails.graph_rev)
 	var nm := _node_map
 	var dirt_adj := _dirt_adj
 
@@ -493,8 +515,16 @@ func update_visitors(dt: float, elapsed: float, nodes: Array, edges: Array, grap
 					(v["anim_player"] as AnimationPlayer).speed_scale = 1.70
 			continue
 
-		if nodes.is_empty() or dirt_adj.is_empty():
+		if dirt_adj.is_empty():
 			continue
+
+		# On a real map the hikers stay on the trails around the player
+		if terrain_ref.is_real_tatry_map() and Vector2(root.position.x - player_pos.x, root.position.z - player_pos.z).length() > REAL_RANGE:
+			root.visible = _move_near(v, trails, Vector2(player_pos.x, player_pos.z))
+			if not root.visible:
+				continue
+		else:
+			root.visible = true
 
 		var fid: String = v["from_id"]
 		var tid: String = v["to_id"]
@@ -534,9 +564,10 @@ func update_visitors(dt: float, elapsed: float, nodes: Array, edges: Array, grap
 		var deck_y := buildings_ref.get_walkable_height(px, pz) if buildings_ref != null else -9999.0
 		var py := maxf(maxf(terrain_ref.get_terrain_height(px, pz), deck_y), TerrainMath.WATER_Y + 0.15)
 		root.position = Vector3(px, py, pz)
-		var look_pt := Vector3(float(nb["x"]), py, float(nb["z"]))
-		if Vector2(look_pt.x - px, look_pt.z - pz).length_squared() > 0.01:
-			root.look_at(look_pt, Vector3.UP, true)
+		# Not look_at(): 30 km from the origin it treats points 0.3 m apart as equal
+		var ahead := Vector2(float(nb["x"]) - px, float(nb["z"]) - pz)
+		if ahead.length_squared() > 0.01:
+			root.rotation = Vector3(0.0, atan2(ahead.x, ahead.y), 0.0)
 
 		var freq := 14.0 if kind == "runner" else 7.5
 		var amp := 0.72 if kind == "runner" else 0.45

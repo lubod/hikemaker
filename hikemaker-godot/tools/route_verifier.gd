@@ -791,13 +791,28 @@ func _audit_map(hud: GameHUD, cam_ctrl: CameraController) -> Dictionary:
 # Real 1:1 maps: everything is read from the map's own data, so a rebuilt map needs no changes here
 
 const LEG_RESUME_M := 30.0 # after a problem, continue this far down the trail
+var _part := Vector2i(0, 1) # --verify-part K/N: walk only every N-th leg, so that N runs can share a large map
+var _leg_count := 0
+var _rock_blocks := {} # blocks whose rocks were compared with the trails
+var _ferrata_cells := {} # 12 m squares near iron chains
 
 func _run_real_map(main_node: Node, report_path: String) -> bool:
 	var terrain: TerrainSystem = main_node.terrain
 	var trails: TrailSystem = main_node.trails
 	var ferrata: FerrataSystem = main_node.ferrata
 	var data := terrain.real_map_data
-	print("=== ROUTE_VERIFIER START map=%s ===" % terrain.map_mode)
+	var args := OS.get_cmdline_user_args()
+	var arg_i := args.find("--verify-part")
+	if arg_i >= 0 and arg_i + 1 < args.size():
+		var kn := args[arg_i + 1].split("/")
+		_part = Vector2i(int(kn[0]), maxi(1, int(kn[1])))
+	for fr in ferrata.ferratas:
+		for smp in fr["samples"]:
+			var c := Vector2i((Vector2(smp["pos"].x, smp["pos"].z) / 12.0).floor())
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					(_ferrata_cells.get_or_add(c + Vector2i(dx, dz), []) as Array).append(Vector2(smp["pos"].x, smp["pos"].z))
+	print("=== ROUTE_VERIFIER START map=%s part=%d/%d ===" % [terrain.map_mode, _part.x, _part.y])
 	var report := {
 		"timestamp": Time.get_datetime_string_from_system(true),
 		"map": terrain.map_mode, "trails": [], "ferratas": [], "waterfalls": [], "landmarks": [], "signposts": {}, "overall_ok": false
@@ -813,11 +828,19 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 		total_m += float(res["walked_m"])
 		(report["trails"] as Array).append(res)
 		trails_ok = trails_ok and bool(res["ok"])
+		if int(res["legs"]) == 0:
+			continue
 		print("ROUTE_KST ok=%s walked=%.0fm legs=%d problems=%d name=\"%s\"" % [
 			str(res["ok"]), float(res["walked_m"]), int(res["legs"]), (res["problems"] as Array).size(), String(res["name"])
 		])
 		for pr in (res["problems"] as Array).slice(0, 8):
 			print("    PROBLEM: %s" % String(pr))
+
+	if _part.x > 0:
+		print("=== ROUTE_VERIFIER DONE map=%s part=%d/%d overall_ok=%s km=%.1f ===" % [terrain.map_mode, _part.x, _part.y, str(trails_ok), total_m / 1000.0])
+		report["overall_ok"] = trails_ok
+		_write_report(report, report_path)
+		return trails_ok
 
 	# B. Climb the iron chains
 	var ferratas_ok := ferrata.ferratas.size() == (data.get("ferratas", []) as Array).size()
@@ -856,10 +879,26 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 		(report["landmarks"] as Array).append({"id": lm["id"], "ok": ok_lm, "spawn_offset_m": snappedf(off, 0.1)})
 		if not ok_lm:
 			print("ROUTE_LANDMARK ok=false id=%s offset=%.1f" % [String(lm["id"]), off])
+	# The places offered in the choice of maps must exist, and the search must find them without accents
+	var ids := terrain.landmarks.map(func(l: Dictionary) -> String: return l["id"])
+	for start in MapCatalog.get_map(terrain.map_mode)["starts"]:
+		if not ids.has(start[0]):
+			landmarks_ok = false
+			print("ROUTE_LANDMARK ok=false id=%s missing, but offered as a start" % start[0])
+	if HikingMapUI._plain(" Ťatliakova CHATA") != "tatliakova chata":
+		landmarks_ok = false
+		print("ROUTE_LANDMARK ok=false search does not ignore accents")
 	print("ROUTE_LANDMARKS ok=%s count=%d" % [str(landmarks_ok), terrain.landmarks.size()])
 
 	# E. Signposts
-	var sp_audit := _audit_signposts(trails, terrain, (data.get("signposts", []) as Array).size())
+	var sp_issues: Array[String] = []
+	for sp in trails.real_trails.all_signposts():
+		if terrain.is_water_at(float(sp["x"]), float(sp["z"])):
+			sp_issues.append("signpost_in_water@(%.1f,%.1f)" % [sp["x"], sp["z"]])
+		if not trails.real_trails.is_near(Vector2(sp["x"], sp["z"]), 60.0):
+			sp_issues.append("signpost_far_from_trails@(%.1f,%.1f)" % [sp["x"], sp["z"]])
+	var sp_count := trails.real_trails.all_signposts().size()
+	var sp_audit := {"count": sp_count, "ok": sp_issues.is_empty() and sp_count == (data.get("signposts", []) as Array).size(), "issues": sp_issues}
 	report["signposts"] = sp_audit
 	print("ROUTE_SIGNPOSTS count=%d ok=%s issues=%s" % [int(sp_audit["count"]), str(sp_audit["ok"]), str(sp_audit["issues"])])
 
@@ -874,11 +913,11 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 func _walk_real_trail(main_node: Node, trails: TrailSystem, tr: Dictionary, seen: Dictionary) -> Dictionary:
 	var legs: Array = []
 	var leg: Array[Vector2] = []
-	var limit: float = main_node.terrain.play_limit - 5.0
+	var limit: Vector2 = main_node.terrain.play_limit - Vector2(5.0, 5.0)
 	for p_var in tr.get("points", []):
 		var p := Vector2(float(p_var[0]), float(p_var[1]))
 		var cell := Vector2i((p / 4.0).round())
-		var skip := maxf(absf(p.x), absf(p.y)) > limit or seen.has(cell) or _near_ferrata(main_node.ferrata, p)
+		var skip := absf(p.x) > limit.x or absf(p.y) > limit.y or seen.has(cell) or _near_ferrata(p)
 		seen[cell] = true
 		if not skip:
 			leg.append(p)
@@ -893,8 +932,20 @@ func _walk_real_trail(main_node: Node, trails: TrailSystem, tr: Dictionary, seen
 
 	var walked := 0.0
 	var problems: Array[String] = []
+	var mine: Array = []
+	for l_var in legs:
+		if _leg_count % _part.y == _part.x:
+			mine.append(l_var)
+		_leg_count += 1
+	legs = mine
 	for l_var in legs:
 		var path: Array[Vector2] = l_var
+		for p in path:
+			var block := Vector2i((p / RealNature.BLOCK).floor())
+			if not _rock_blocks.has(block):
+				_rock_blocks[block] = true
+				for rock in main_node.nature.real.rocks_on_trails(block):
+					problems.append("rock with reach %.1f m stands in the trail at %s" % [rock[1], str(rock[0])])
 		while path.size() >= 2:
 			var res := _walk_path(main_node, trails, String(tr["name"]), path, path[0], path[path.size() - 1], true)
 			walked += float(res["dist_m"])
@@ -918,9 +969,8 @@ func _walk_real_trail(main_node: Node, trails: TrailSystem, tr: Dictionary, seen
 			path = path.slice(next)
 	return {"name": tr["name"], "id": tr["id"], "ok": problems.is_empty(), "legs": legs.size(), "walked_m": snappedf(walked, 1.0), "problems": problems}
 
-func _near_ferrata(ferrata: FerrataSystem, p: Vector2) -> bool:
-	for fr in ferrata.ferratas:
-		for s in fr["samples"]:
-			if p.distance_to(Vector2(s["pos"].x, s["pos"].z)) < 12.0:
-				return true
+func _near_ferrata(p: Vector2) -> bool:
+	for q in _ferrata_cells.get(Vector2i((p / 12.0).floor()), []):
+		if p.distance_to(q) < 12.0:
+			return true
 	return false

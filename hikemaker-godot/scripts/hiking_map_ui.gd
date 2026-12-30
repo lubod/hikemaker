@@ -5,12 +5,15 @@ signal map_open_changed(is_open: bool)
 signal waypoint_changed(active: bool, label: String)
 signal waypoint_arrived(label: String)
 signal teleport_requested(pos: Vector2, label: String)
+signal map_change_requested(map_id: String, start_id: String)
 
-const TEX_SIZE := 512
-const GRID_N := 256
+const TEX_SIZE := 2048
+const LIST_MAX := 60 # rows in the sidebar
+const REAL_FILTERS := [["all", "Všetky"], ["peak", "Vrcholy"], ["hut", "Chaty"], ["water", "Plesá"], ["ferrata", "Ferraty"], ["start", "Štarty"]]
+const WILD_FILTERS := [["all", "Všetky"], ["ferrata", "Ferraty"], ["cave", "Jaskyne"], ["peak", "Vrcholy"], ["boardwalk", "Lávky"]]
 
-var map_half := 735.0
-var map_span := 1470.0
+var map_half := Vector2(735.0, 735.0)
+var map_span := Vector2(1470.0, 1470.0)
 var minimap_half_m := 120.0
 var _contour_minor := 5.0
 var _contour_major := 20.0
@@ -34,6 +37,10 @@ var buildings_ref: BuildingSystem = null
 var caves_ref: CaveSystem = null
 
 var base_texture: ImageTexture = null
+var _painter := MapPainter.new()
+var _full_view := {"task": -1, "tex": null, "rect": Rect2(), "scale": 0.0}
+var _mini_view := {"task": -1, "tex": null, "rect": Rect2(), "scale": 0.0}
+var _base_view := {"task": -1}
 var entries: Array[Dictionary] = []
 var active_filter := "all"
 
@@ -50,6 +57,10 @@ var waypoint_kind := ""
 
 var view_center := Vector2.ZERO
 var view_zoom := 1.0
+var _max_zoom := 3.8
+var _near_zoom := 1.8 # when the map jumps to a place
+var _by_importance: Array[Dictionary] = []
+var _shown: Array[Dictionary] = [] # places drawn with a marker in the open map
 var hovered_entry: Dictionary = {}
 
 # UI nodes
@@ -60,6 +71,9 @@ var map_panel: PanelContainer = null
 var _map_canvas: Control = null
 var _sidebar_list: VBoxContainer = null
 var _filter_buttons := {}
+var _filter_row: HBoxContainer = null
+var _search: LineEdit = null
+var _maps_popup: PanelContainer = null
 var _wp_status_lbl: Label = null
 var _tooltip_panel: PanelContainer = null
 var _tooltip_lbl: Label = null
@@ -111,6 +125,7 @@ func set_minimap_bottom_margin(margin: float) -> void:
 	_sync_viewport_layout()
 
 func _process(dt: float) -> void:
+	_take_base()
 	var cur_vp := get_viewport_rect().size
 	if cur_vp != _last_vp_size:
 		_sync_viewport_layout()
@@ -134,23 +149,28 @@ func set_world_refs(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildi
 		_is_real_tatry = true
 		map_half = terrain_ref.half_world
 		map_span = terrain_ref.world_size
-		minimap_half_m = 360.0 if map_span > 8000.0 else 320.0
+		minimap_half_m = 360.0 if map_span.x > 8000.0 else 320.0
 		_contour_minor = 25.0
 		_contour_major = 100.0
 		_grid_step = 1000.0
 		_elev_offset = terrain_ref.elevation_offset_m
+		_max_zoom = maxf(3.8, map_span.x / 900.0)
+		_near_zoom = maxf(1.8, map_span.x / 5000.0)
+		view_zoom = maxf(1.0, map_span.x / 9000.0)
+		_build_filters(REAL_FILTERS)
 		if _map_title_lbl != null:
 			_map_title_lbl.text = "Turistická mapa — %s" % terrain_ref.dem_source_name
 		base_texture = null
 	else:
 		_is_real_tatry = false
-		map_half = 735.0
-		map_span = 1470.0
+		map_half = Vector2(735.0, 735.0)
+		map_span = Vector2(1470.0, 1470.0)
 		minimap_half_m = 120.0
 		_contour_minor = 5.0
 		_contour_major = 20.0
 		_grid_step = 200.0
 		_elev_offset = 0.0
+		_build_filters(WILD_FILTERS)
 		if _map_title_lbl != null:
 			_map_title_lbl.text = "Turistická mapa — Vysoké Tatry & Dolina"
 	if base_texture == null and terrain_ref != null:
@@ -288,11 +308,17 @@ func _build_ui() -> void:
 	_style_map_btn(center_btn)
 	center_btn.pressed.connect(func():
 		view_center = Vector2(player_pos.x, player_pos.z)
-		view_zoom = maxf(view_zoom, 1.8)
+		view_zoom = maxf(view_zoom, _near_zoom)
 		_clamp_view_center()
 		_map_canvas.queue_redraw()
 	)
 	hdr.add_child(center_btn)
+
+	var maps_btn := Button.new()
+	maps_btn.text = "Iná mapa…"
+	_style_map_btn(maps_btn)
+	maps_btn.pressed.connect(func(): _maps_popup.visible = not _maps_popup.visible)
+	hdr.add_child(maps_btn)
 
 	_teleport_btn = Button.new()
 	_teleport_btn.text = "⚡ Presunúť na cieľ"
@@ -370,27 +396,22 @@ func _build_ui() -> void:
 	side_vb.add_theme_constant_override("separation", 6)
 	body_hb.add_child(side_vb)
 
-	var filt_hb := HBoxContainer.new()
-	filt_hb.add_theme_constant_override("separation", 4)
-	side_vb.add_child(filt_hb)
-	for pair in [
-		["all", "Všetky"],
-		["ferrata", "Ferraty"],
-		["cave", "Jaskyne"],
-		["peak", "Vrcholy"],
-		["boardwalk", "Lávky"]
-	]:
-		var f_id: String = pair[0]
-		var fb := Button.new()
-		fb.text = pair[1]
-		fb.toggle_mode = true
-		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_style_map_btn(fb, f_id == "all")
-		fb.add_theme_font_size_override("font_size", 11)
-		fb.set_pressed_no_signal(f_id == active_filter)
-		fb.pressed.connect(func(): _set_filter(f_id))
-		filt_hb.add_child(fb)
-		_filter_buttons[f_id] = fb
+	_search = LineEdit.new()
+	_search.placeholder_text = "Hľadať miesto…"
+	_search.clear_button_enabled = true
+	_search.add_theme_font_size_override("font_size", 12)
+	_search.text_changed.connect(func(_t: String): _rebuild_sidebar())
+	_search.text_submitted.connect(func(_t: String):
+		var found := _listed_entries()
+		if not found.is_empty():
+			_go_to_entry(found[0])
+	)
+	side_vb.add_child(_search)
+
+	_filter_row = HBoxContainer.new()
+	_filter_row.add_theme_constant_override("separation", 4)
+	side_vb.add_child(_filter_row)
+	_build_filters(WILD_FILTERS)
 
 	var list_scroll := ScrollContainer.new()
 	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -412,109 +433,123 @@ func _build_ui() -> void:
 	leg_lbl.add_theme_font_size_override("font_size", 11)
 	leg_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.74))
 	leg_panel.add_child(leg_lbl)
+	_build_maps_popup()
 
+func _build_filters(filters: Array) -> void:
+	for ch in _filter_row.get_children():
+		ch.queue_free()
+	_filter_buttons.clear()
+	active_filter = "all"
+	for pair in filters:
+		var f_id: String = pair[0]
+		var fb := Button.new()
+		fb.text = pair[1]
+		fb.toggle_mode = true
+		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_map_btn(fb, f_id == "all")
+		fb.add_theme_font_size_override("font_size", 11)
+		fb.set_pressed_no_signal(f_id == active_filter)
+		fb.pressed.connect(func(): _set_filter(f_id))
+		_filter_row.add_child(fb)
+		_filter_buttons[f_id] = fb
+
+# The other maps, each with a choice of the place to start from
+func _build_maps_popup() -> void:
+	_maps_popup = PanelContainer.new()
+	_maps_popup.visible = false
+	_maps_popup.add_theme_stylebox_override("panel", _glass_box(Color(0.06, 0.07, 0.07, 0.98), Color(0.95, 0.80, 0.40, 0.65), 12, 16))
+	map_backdrop.add_child(_maps_popup)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	_maps_popup.add_child(vb)
+	var head := Label.new()
+	head.text = "Kam sa vyberieme?"
+	head.add_theme_font_size_override("font_size", 17)
+	head.add_theme_color_override("font_color", Color(0.96, 0.89, 0.68))
+	vb.add_child(head)
+	for m in MapCatalog.MAPS:
+		var id: String = m["id"]
+		if not TerrainSystem.has_map(id):
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		vb.add_child(row)
+		var text := Label.new()
+		text.text = "%s\n%s" % [m["name"], m["about"]]
+		text.add_theme_font_size_override("font_size", 13)
+		text.custom_minimum_size = Vector2(430, 0)
+		row.add_child(text)
+		var starts := OptionButton.new()
+		starts.focus_mode = Control.FOCUS_NONE
+		starts.custom_minimum_size = Vector2(210, 0)
+		for s in m["starts"]:
+			starts.add_item(s[1])
+		row.add_child(starts)
+		var go := Button.new()
+		go.text = "Vyraziť"
+		_style_map_btn(go, true)
+		go.pressed.connect(func():
+			_maps_popup.visible = false
+			map_change_requested.emit(id, String(m["starts"][starts.selected][0]))
+		)
+		row.add_child(go)
+	var cancel := Button.new()
+	cancel.text = "Zostať tu"
+	_style_map_btn(cancel)
+	cancel.pressed.connect(func(): _maps_popup.visible = false)
+	vb.add_child(cancel)
+	_maps_popup.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_maps_popup.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_maps_popup.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+# The whole map in one coarse picture; _sharpen adds the visible part in full resolution
 func bake_terrain_map(terrain: TerrainSystem) -> void:
-	var hgrid := PackedFloat32Array()
-	var wgrid := PackedByteArray()
-	hgrid.resize(GRID_N * GRID_N)
-	wgrid.resize(GRID_N * GRID_N)
+	_painter.terrain = terrain
+	_painter.contour_minor = _contour_minor
+	_painter.contour_major = _contour_major
+	_painter.grid_step = _grid_step
+	# A rough picture at once, the good one is painted while the game already runs
+	base_texture = ImageTexture.create_from_image(_paint_base(TEX_SIZE / 6, true))
+	_base_view["task"] = WorkerThreadPool.add_task(func() -> void: _base_view["img"] = _paint_base(TEX_SIZE), false, "Paint map")
 
-	for gz in range(GRID_N):
-		var wz := -map_half + (float(gz) / float(GRID_N - 1)) * map_span
-		for gx in range(GRID_N):
-			var wx := -map_half + (float(gx) / float(GRID_N - 1)) * map_span
-			var idx := gz * GRID_N + gx
-			hgrid[idx] = terrain.get_terrain_height(wx, wz)
-			wgrid[idx] = 1 if terrain.is_water_at(wx, wz) else 0
-
-	var tex_sz := 1024 if map_span > 8000.0 else TEX_SIZE
-	var cell_m := map_span / float(GRID_N - 1)
-	var light_dir := Vector3(-0.62, 0.64, -0.45).normalized()
-	var img := Image.create(tex_sz, tex_sz, false, Image.FORMAT_RGBA8)
-
-	var c_meadow := Color(0.56, 0.72, 0.46)
-	var c_forest := Color(0.41, 0.58, 0.36)
-	var c_dwarf := Color(0.66, 0.64, 0.47)
-	var c_rock := Color(0.65, 0.66, 0.68)
-	var c_snow := Color(0.92, 0.94, 0.96)
-	var c_water := Color(0.24, 0.56, 0.72)
-	var c_shore := Color(0.16, 0.38, 0.52)
-	var c_contour := Color(0.36, 0.25, 0.14)
-	var c_contour_idx := Color(0.24, 0.16, 0.08)
-
-	for py in range(tex_sz):
-		var fz := (float(py) / float(tex_sz - 1)) * float(GRID_N - 1)
-		var gz0 := mini(GRID_N - 2, int(fz))
-		var tz := fz - float(gz0)
-		for px in range(tex_sz):
-			var fx := (float(px) / float(tex_sz - 1)) * float(GRID_N - 1)
-			var gx0 := mini(GRID_N - 2, int(fx))
-			var tx := fx - float(gx0)
-
-			var i00 := gz0 * GRID_N + gx0
-			var h00 := hgrid[i00]
-			var h10 := hgrid[i00 + 1]
-			var h01 := hgrid[i00 + GRID_N]
-			var h11 := hgrid[i00 + GRID_N + 1]
-			var h := lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
-
-			var w_near := int(wgrid[i00]) + int(wgrid[i00 + 1]) + int(wgrid[i00 + GRID_N]) + int(wgrid[i00 + GRID_N + 1])
-			var col: Color
-			if w_near >= 3:
-				col = c_water.lerp(c_shore, 0.35 if w_near == 3 else 0.0)
-			elif w_near >= 1:
-				col = c_shore.lerp(c_meadow, 0.35)
-			else:
-				var hx_d := ((h10 - h00) * (1.0 - tz) + (h11 - h01) * tz) / cell_m
-				var hz_d := ((h01 - h00) * (1.0 - tx) + (h11 - h10) * tx) / cell_m
-				var nrm := Vector3(-hx_d, 1.0, -hz_d).normalized()
-				var slope := clampf(sqrt(hx_d * hx_d + hz_d * hz_d), 0.0, 2.5)
-				var shade := clampf(0.56 + nrm.dot(light_dir) * 0.56, 0.42, 1.18)
-
-				var h_asl := h + _elev_offset
-				if _is_real_tatry:
-					if h_asl < 1450.0:
-						col = c_forest.lerp(c_meadow, clampf((1450.0 - h_asl) / 500.0, 0.0, 0.6))
-					elif h_asl < 1780.0:
-						col = c_forest.lerp(c_dwarf, clampf((h_asl - 1450.0) / 330.0, 0.0, 1.0))
-					elif h_asl < 2180.0:
-						col = c_dwarf.lerp(c_rock, clampf((h_asl - 1780.0) / 400.0, 0.0, 1.0))
-					else:
-						col = c_rock.lerp(c_snow, clampf((h_asl - 2180.0) / 420.0, 0.0, 1.0))
-				else:
-					if h < 16.0:
-						col = c_meadow.lerp(c_forest, clampf((h - 9.0) / 7.0, 0.0, 1.0))
-					elif h < 34.0:
-						col = c_forest.lerp(c_dwarf, clampf((h - 16.0) / 18.0, 0.0, 1.0))
-					elif h < 58.0:
-						col = c_dwarf.lerp(c_rock, clampf((h - 34.0) / 24.0, 0.0, 1.0))
-					else:
-						col = c_rock.lerp(c_snow, clampf((h - 58.0) / 28.0, 0.0, 1.0))
-				# Expose granite grey on steep slopes
-				if slope > 0.65:
-					col = col.lerp(c_rock * 0.90, clampf((slope - 0.65) * 0.75, 0.0, 0.72))
-				col = Color(col.r * shade, col.g * shade, col.b * shade, 1.0)
-
-				# Topographic contour lines
-				var m_min := fposmod(h_asl, _contour_minor)
-				var m_maj := fposmod(h_asl, _contour_major)
-				var band := clampf((0.18 + slope * 0.25) * (_contour_minor / 5.0), 0.16, _contour_minor * 0.22)
-				if m_maj < band * 1.45 or m_maj > _contour_major - band * 1.45:
-					col = col.lerp(c_contour_idx, 0.48)
-				elif m_min < band or m_min > _contour_minor - band:
-					col = col.lerp(c_contour, 0.24)
-
-				# Subtle grid lines
-				var wx := -map_half + (float(px) / float(TEX_SIZE - 1)) * map_span
-				var wz := -map_half + (float(py) / float(TEX_SIZE - 1)) * map_span
-				var gw := _grid_step * 0.011
-				if absf(fposmod(wx + map_span, _grid_step)) < gw or absf(fposmod(wz + map_span, _grid_step)) < gw:
-					col = col.lerp(Color(0.18, 0.22, 0.20), 0.16)
-
-			img.set_pixel(px, py, col)
-
+func _paint_base(width: int, urgent: bool = false) -> Image:
+	var img := _painter.paint(Rect2(-map_half, map_span), Vector2i(width, int(width * map_span.y / map_span.x)), urgent)
 	img.generate_mipmaps()
-	base_texture = ImageTexture.create_from_image(img)
+	return img
+
+func _take_base() -> void:
+	if int(_base_view["task"]) >= 0 and WorkerThreadPool.is_task_completed(int(_base_view["task"])):
+		WorkerThreadPool.wait_for_task_completion(int(_base_view["task"]))
+		_base_view["task"] = -1
+		base_texture = ImageTexture.create_from_image(_base_view["img"])
+
+# Repaints the picture under a canvas in the background when the view has left it
+func _sharpen(view: Dictionary, wanted: Rect2, px_per_m: float, canvas: Control) -> void:
+	if int(view["task"]) >= 0:
+		if not WorkerThreadPool.is_task_completed(int(view["task"])):
+			return
+		WorkerThreadPool.wait_for_task_completion(int(view["task"]))
+		view["task"] = -1
+		view["tex"] = ImageTexture.create_from_image(view["img"])
+		view["rect"] = view["next"]
+		view["scale"] = view["next_scale"]
+		canvas.queue_redraw()
+	wanted = wanted.intersection(Rect2(-map_half, map_span))
+	if terrain_ref == null or wanted.size.x < 1.0 or wanted.size.y < 1.0 or px_per_m <= TEX_SIZE / map_span.x:
+		return
+	if (view["rect"] as Rect2).encloses(wanted) and is_equal_approx(float(view["scale"]), px_per_m):
+		return
+	var r := wanted.grow(minf(wanted.size.x, wanted.size.y) * 0.25).intersection(Rect2(-map_half, map_span))
+	view["next"] = r
+	view["next_scale"] = px_per_m
+	view["task"] = WorkerThreadPool.add_task(func() -> void:
+		view["img"] = _painter.paint(r, Vector2i((r.size * px_per_m).ceil()).clamp(Vector2i.ONE, Vector2i(3000, 3000)))
+	, false, "Paint map view")
+
+func _exit_tree() -> void:
+	for view in [_full_view, _mini_view, _base_view]:
+		if int(view["task"]) >= 0:
+			WorkerThreadPool.wait_for_task_completion(int(view["task"]))
 
 func refresh_catalog() -> void:
 	entries.clear()
@@ -535,11 +570,11 @@ func refresh_catalog() -> void:
 				icon = "▲"
 				col = Color(0.96, 0.62, 0.38)
 			elif lm_cat == "hut":
-				cat = "sight"
+				cat = "hut" if _is_real_tatry else "sight"
 				icon = "⌂"
 				col = Color(0.98, 0.78, 0.42)
 			elif lm_cat == "start":
-				cat = "sight"
+				cat = "start" if _is_real_tatry else "sight"
 				icon = "★"
 				col = Color(0.46, 0.92, 0.52)
 			elif id in ["crystal_grotto", "echo_tunnel", "frostfang_ice"]:
@@ -602,7 +637,16 @@ func refresh_catalog() -> void:
 				"discovered": false,
 				"grade": ""
 			})
+	_by_importance = entries.duplicate()
+	_by_importance.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _importance(a) > _importance(b))
 	_rebuild_sidebar()
+
+# When places are too close to each other on the map, the more important one is drawn
+func _importance(e: Dictionary) -> float:
+	var cat := String(e["category"])
+	if not _is_real_tatry:
+		return 2.0 if cat == "ferrata" else (1.0 if cat in ["peak", "water", "cave"] else 0.0)
+	return float(e["elev"]) + float({"hut": 2500.0, "start": 2200.0, "peak": 1000.0, "ferrata": 600.0}.get(cat, 0.0))
 
 func _set_filter(f_id: String) -> void:
 	active_filter = f_id
@@ -616,15 +660,7 @@ func _rebuild_sidebar() -> void:
 	for ch in _sidebar_list.get_children():
 		ch.queue_free()
 	var p2 := Vector2(player_pos.x, player_pos.z)
-	var filtered: Array[Dictionary] = []
-	for e in entries:
-		if active_filter != "all" and String(e["category"]) != active_filter:
-			continue
-		filtered.append(e)
-	filtered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return p2.distance_to(a["pos"] as Vector2) < p2.distance_to(b["pos"] as Vector2)
-	)
-	for e in filtered:
+	for e in _listed_entries():
 		var ep: Vector2 = e["pos"]
 		var dist := int(round(p2.distance_to(ep)))
 		var brg := _bearing_cardinal(p2, ep)
@@ -636,18 +672,40 @@ func _rebuild_sidebar() -> void:
 		_style_map_btn(btn, is_wp)
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.add_theme_color_override("font_color", e["color"] if is_wp else Color(0.92, 0.90, 0.84))
-		var e_pos := ep
-		var e_name := String(e["name"])
-		var e_cat := String(e["category"])
-		btn.pressed.connect(func():
-			set_waypoint(e_pos, e_name, e_cat)
-			view_center = e_pos
-			view_zoom = maxf(view_zoom, 1.8)
-			_clamp_view_center()
-			if _map_canvas != null:
-				_map_canvas.queue_redraw()
-		)
+		btn.pressed.connect(func(): _go_to_entry(e))
 		_sidebar_list.add_child(btn)
+
+# Places for the sidebar, nearest first; a search looks through all categories
+func _listed_entries() -> Array[Dictionary]:
+	var p2 := Vector2(player_pos.x, player_pos.z)
+	var wanted := _plain(_search.text) if _search != null else ""
+	var out: Array[Dictionary] = []
+	for e in entries:
+		if wanted != "":
+			if _plain(e["name"]).contains(wanted):
+				out.append(e)
+		elif active_filter == "all" or String(e["category"]) == active_filter:
+			out.append(e)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return p2.distance_squared_to(a["pos"] as Vector2) < p2.distance_squared_to(b["pos"] as Vector2)
+	)
+	return out.slice(0, LIST_MAX)
+
+func _go_to_entry(e: Dictionary) -> void:
+	set_waypoint(e["pos"], String(e["name"]), String(e["category"]))
+	view_center = e["pos"]
+	view_zoom = maxf(view_zoom, _near_zoom)
+	_clamp_view_center()
+	if _map_canvas != null:
+		_map_canvas.queue_redraw()
+
+# Lower case without accents, so that "krivan" finds Kriváň
+static func _plain(text: String) -> String:
+	var out := text.to_lower().strip_edges()
+	for pair in ["áäa", "čc", "ďd", "éěe", "íi", "ĺľl", "ňn", "óôöo", "ŕřr", "šs", "ťt", "úůüu", "ýy", "žz"]:
+		for i in range(pair.length() - 1):
+			out = out.replace(pair[i], pair[-1])
+	return out
 
 func is_map_open() -> bool:
 	return map_open
@@ -667,6 +725,8 @@ func set_map_open(open: bool) -> void:
 		if _map_canvas != null:
 			_map_canvas.queue_redraw()
 	else:
+		_maps_popup.visible = false
+		_search.release_focus()
 		_dragging = false
 		_drag_moved = false
 		hovered_entry = {}
@@ -797,27 +857,26 @@ func _bearing_cardinal(from_p: Vector2, to_p: Vector2) -> String:
 	return dirs[idx]
 
 func _adjust_zoom(factor: float) -> void:
-	view_zoom = clampf(view_zoom * factor, 1.0, 3.8)
+	view_zoom = clampf(view_zoom * factor, 1.0, _max_zoom)
 	_clamp_view_center()
 	if _map_canvas != null:
 		_map_canvas.queue_redraw()
 
 func _clamp_view_center() -> void:
-	var half_x := map_half / view_zoom
-	var half_y := map_half / view_zoom
+	var half_x := map_half.x / view_zoom
+	var half_y := map_half.y / view_zoom
 	if _map_canvas != null and _map_canvas.size.x > 1.0 and _map_canvas.size.y > 1.0:
 		var xf := _full_map_xform(_map_canvas.size)
 		var ppm := maxf(0.0001, float(xf["px_per_m"]))
 		half_x = (_map_canvas.size.x * 0.5) / ppm
 		half_y = (_map_canvas.size.y * 0.5) / ppm
-	var lim_x := maxf(0.0, map_half - half_x)
-	var lim_y := maxf(0.0, map_half - half_y)
+	var lim_x := maxf(0.0, map_half.x - half_x)
+	var lim_y := maxf(0.0, map_half.y - half_y)
 	view_center.x = clampf(view_center.x, -lim_x, lim_x)
 	view_center.y = clampf(view_center.y, -lim_y, lim_y)
 
 func _full_map_xform(canvas_sz: Vector2) -> Dictionary:
-	var side := minf(canvas_sz.x, canvas_sz.y)
-	var px_per_m := (side / map_span) * view_zoom
+	var px_per_m := minf(canvas_sz.x / map_span.x, canvas_sz.y / map_span.y) * view_zoom
 	return {"px_per_m": px_per_m, "center_px": canvas_sz * 0.5, "view_center": view_center}
 
 func _w2s(w: Vector2, xf: Dictionary) -> Vector2:
@@ -846,6 +905,8 @@ func _on_map_gui_input(event: InputEvent) -> void:
 				_drag_moved = false
 				_drag_start_pos = mb.position
 				_drag_start_center = view_center
+				_search.release_focus()
+				_maps_popup.visible = false
 			else:
 				if _dragging and not _drag_moved:
 					_handle_map_click(mb.position, xf)
@@ -870,17 +931,14 @@ func _handle_map_click(click_px: Vector2, xf: Dictionary) -> void:
 		set_waypoint(hit["pos"] as Vector2, String(hit["name"]), String(hit["category"]))
 	else:
 		var wp := _s2w(click_px, xf)
-		wp.x = clampf(wp.x, -map_half, map_half)
-		wp.y = clampf(wp.y, -map_half, map_half)
+		wp = wp.clamp(-map_half, map_half)
 		var elev := int(round(terrain_ref.get_terrain_height(wp.x, wp.y) + _elev_offset)) if terrain_ref != null else 0
 		set_waypoint(wp, "Bod na mape (%d m n.m.)" % elev, "pin")
 
 func _find_entry_at_px(px: Vector2, xf: Dictionary, radius: float) -> Dictionary:
 	var best_d := radius
 	var best := {}
-	for e in entries:
-		if active_filter != "all" and String(e["category"]) != active_filter:
-			continue
+	for e in _shown:
 		var sp := _w2s(e["pos"] as Vector2, xf)
 		var d := sp.distance_to(px)
 		if d < best_d:
@@ -972,7 +1030,7 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 	# 2. KST Hiking Trails (casing + color line)
 	if trails_ref != null:
 		var batches := {}
-		if detailed:
+		if detailed and view_zoom < 4.0:
 			batches = _full_map_trail_batches(xf)
 		else:
 			var view_tl := _s2w(clip_rect.position, xf)
@@ -1059,16 +1117,10 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 	# 7. Landmark & Attraction Markers (with screen-space label decluttering)
 	var font := ThemeDB.fallback_font
 	var placed_rects: Array[Rect2] = []
-	var ordered: Array[Dictionary] = []
-	for e in entries:
-		ordered.append(e)
+	var taken := {} # squares of the screen that already have a marker
 	if detailed:
-		ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			var pa := 0 if String(a["category"]) == "ferrata" else (1 if String(a["category"]) in ["peak", "water", "cave"] else 2)
-			var pb := 0 if String(b["category"]) == "ferrata" else (1 if String(b["category"]) in ["peak", "water", "cave"] else 2)
-			return pa < pb
-		)
-	for e in ordered:
+		_shown.clear()
+	for e in _by_importance:
 		var cat := String(e["category"])
 		if detailed and active_filter != "all" and cat != active_filter:
 			continue
@@ -1077,15 +1129,23 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 		var sp := _w2s(e["pos"] as Vector2, xf)
 		if not clip_rect.has_point(sp):
 			continue
+		var is_target := waypoint_active and waypoint_pos.distance_squared_to(e["pos"]) < 4.0
+		if _is_real_tatry and not is_target:
+			var slot := Vector2i((sp / (26.0 if detailed else 16.0)).floor())
+			if taken.has(slot):
+				continue
+			taken[slot] = true
+		if detailed:
+			_shown.append(e)
 		var r := 6.5 if detailed else 4.2
 		var mcol: Color = e["color"]
 		var ring_col := Color(0.99, 0.84, 0.28) if bool(e["discovered"]) else Color(0.98, 0.98, 0.96)
 		ctrl.draw_circle(sp, r + 1.5, Color(0.06, 0.07, 0.06, 0.85))
 		ctrl.draw_circle(sp, r, mcol)
 		ctrl.draw_arc(sp, r + 0.5, 0.0, TAU, 16, ring_col, 1.4, true)
-		if detailed and (view_zoom >= 1.35 or cat in ["peak", "water", "cave", "ferrata"]):
+		if detailed and (_is_real_tatry or view_zoom >= 1.35 or cat in ["peak", "water", "cave", "ferrata"]):
 			var lbl := String(e["name"])
-			if view_zoom < 1.55 and lbl.length() > 22:
+			if not _is_real_tatry and view_zoom < 1.55 and lbl.length() > 22:
 				lbl = lbl.substr(0, 20) + "…"
 			var tsz := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
 			var lrect := Rect2(sp.x + 9.0, sp.y - 9.0, tsz.x + 8.0, 16.0)
@@ -1118,15 +1178,23 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 	ctrl.draw_colored_polygon(arr_pts, Color(1.0, 0.26, 0.20))
 	ctrl.draw_polyline(PackedVector2Array([arr_pts[0], arr_pts[1], arr_pts[2], arr_pts[3], arr_pts[0]]), Color(1.0, 1.0, 1.0), 1.4, true)
 
+func _draw_view(ctrl: Control, view: Dictionary, xf: Dictionary) -> void:
+	var rect := Rect2(_s2w(Vector2.ZERO, xf), ctrl.size / float(xf["px_per_m"]))
+	_sharpen(view, rect, float(xf["px_per_m"]), ctrl)
+	if view["tex"] != null:
+		var r: Rect2 = view["rect"]
+		ctrl.draw_texture_rect(view["tex"], Rect2(_w2s(r.position, xf), r.size * float(xf["px_per_m"])), false)
+
 func _draw_full_map() -> void:
 	if _map_canvas == null or base_texture == null:
 		return
 	var sz := _map_canvas.size
 	var xf := _full_map_xform(sz)
-	var tl := _w2s(Vector2(-map_half, -map_half), xf)
-	var br := _w2s(Vector2(map_half, map_half), xf)
+	var tl := _w2s(-map_half, xf)
+	var br := _w2s(map_half, xf)
 	_map_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.12, 0.16, 0.13))
 	_map_canvas.draw_texture_rect(base_texture, Rect2(tl, br - tl), false)
+	_draw_view(_map_canvas, _full_view, xf)
 	_draw_world_overlays(_map_canvas, xf, true)
 
 	# Compass Rose (top-right)
@@ -1138,7 +1206,7 @@ func _draw_full_map() -> void:
 	_map_canvas.draw_string(font, cp + Vector2(-4, -2), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.96, 0.84))
 
 	# Scale Bar (bottom-left)
-	var bar_m := (500.0 if view_zoom >= 1.8 else 1000.0) if _is_real_tatry else (100.0 if view_zoom >= 1.8 else 200.0)
+	var bar_m := (500.0 if float(xf["px_per_m"]) > 0.12 else (1000.0 if float(xf["px_per_m"]) > 0.05 else 5000.0)) if _is_real_tatry else (100.0 if view_zoom >= 1.8 else 200.0)
 	var bar_px := bar_m * float(xf["px_per_m"])
 	var bp := Vector2(16, sz.y - 22)
 	_map_canvas.draw_rect(Rect2(bp - Vector2(6, 18), Vector2(bar_px + 12, 26)), Color(0.05, 0.07, 0.06, 0.78))
@@ -1153,10 +1221,11 @@ func _draw_minimap() -> void:
 	var sz := _minimap_canvas.size
 	var px_per_m := sz.x / (minimap_half_m * 2.0)
 	var xf := {"px_per_m": px_per_m, "center_px": sz * 0.5, "view_center": Vector2(player_pos.x, player_pos.z)}
-	var tl := _w2s(Vector2(-map_half, -map_half), xf)
-	var br := _w2s(Vector2(map_half, map_half), xf)
+	var tl := _w2s(-map_half, xf)
+	var br := _w2s(map_half, xf)
 	_minimap_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.10, 0.14, 0.11))
 	_minimap_canvas.draw_texture_rect(base_texture, Rect2(tl, br - tl), false)
+	_draw_view(_minimap_canvas, _mini_view, xf)
 	_draw_world_overlays(_minimap_canvas, xf, false)
 
 	# Edge-clamped waypoint chevron if outside minimap bounds

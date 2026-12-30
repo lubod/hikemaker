@@ -15,6 +15,7 @@ uniform float u_wetness = 0.0;
 uniform float u_snow_cover = 0.0;
 uniform vec3 foliage_vitality = vec3(0.74, 0.88, 0.64);
 uniform vec3 u_player_pos = vec3(0.0, -999.0, 0.0);
+uniform bool u_open_view = false; // no boughs between the camera and the hiker
 
 varying vec3 v_world_pos;
 varying float v_up;
@@ -71,6 +72,15 @@ void vertex() {
 }
 
 void fragment() {
+	if (u_open_view && !IN_SHADOW_PASS) {
+		vec3 axis = u_player_pos + vec3(0.0, 1.1, 0.0) - CAMERA_POSITION_WORLD;
+		vec3 from_cam = v_world_pos - CAMERA_POSITION_WORLD;
+		float t = clamp(dot(from_cam, axis) / max(dot(axis, axis), 0.01), 0.0, 1.0);
+		float gap = distance(from_cam, axis * t);
+		if (gap < mix(2.6, 1.0, t) * (0.75 + 0.25 * hash21(floor(FRAGCOORD.xy)))) {
+			discard;
+		}
+	}
 	vec4 tex = texture(albedo_tex, UV);
 	float lin_luma_cut = pow(max(luma_cut, 0.0), 2.2);
 	float tex_a = (luma_cut > 0.001) ? smoothstep(lin_luma_cut, lin_luma_cut + 0.025, dot(tex.rgb, vec3(0.299, 0.587, 0.114))) : tex.a;

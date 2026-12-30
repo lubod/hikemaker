@@ -12,7 +12,7 @@ const DEM_HALF := 1024.0
 const STARTUP_CACHE_DIR := "user://terrain_cache_v2"
 const RES_CACHE_DIR := "res://assets/terrain/cache_v2"
 const STARTUP_CACHE_VER := 7
-const REAL_CACHE_VER := 1
+const REAL_CACHE_VER := 2
 
 var base_heights := PackedFloat32Array()
 var live_heights := PackedFloat32Array()
@@ -22,25 +22,49 @@ var dem_source_name := ""
 var dem_real_min_m := 0.0
 var dem_real_max_m := 0.0
 
-var map_mode := "wilderness" # "wilderness" | "tatry_full" | "velicka" | "teryho"
-var world_size := TerrainMath.WORLD_SIZE
-var half_world := TerrainMath.HALF_WORLD
-var play_limit := TerrainMath.PLAY_LIMIT
+var map_mode := "wilderness" # or the name of a real map in assets/terrain
+var world_size := Vector2.ONE * TerrainMath.WORLD_SIZE # x = west-east, y = north-south
+var half_world := world_size * 0.5
+var play_limit := Vector2.ONE * TerrainMath.PLAY_LIMIT
 var elevation_offset_m := 0.0
 var vertex_spacing := 1.0
-var _splat_dim := SPLAT_SIZE
+var _splat_dim := Vector2i(SPLAT_SIZE, SPLAT_SIZE)
+var _dem_dim := Vector2i(DEM_SIZE, DEM_SIZE)
+var _tile_images: Array[Image] = [] # only until Terrain3D has them
 var real_map_data: Dictionary = {}
 var real_tarns: Array[Dictionary] = []
 var real_water_meshes: Array[MeshInstance3D] = []
+var horizon_material: ShaderMaterial = null
+var _tarn_cells := {} # Vector2i of TARN_CELL squares -> Array of indices to real_tarns
+
+const TARN_CELL := 256.0
+const PROBE_RANGE := 1600.0
+const HORIZON_VIEW := 45000.0
+
+# Classes of tools/range_cover.py
+const COVER_FOREST := 1
+const COVER_SCRUB := 2
+const COVER_GRASS := 3
+const COVER_SCREE := 4
+const COVER_ROCK := 5
+const COVER_FIELD := 6
+const COVER_BUILT := 7
+const COVER_VERTICES := 2 # terrain vertices per cover cell
+var _cover := PackedByteArray()
+var _cover_dim := Vector2i.ZERO
 
 static func has_map(mode: String) -> bool:
 	return mode == "wilderness" or (FileAccess.file_exists(_real_json_path(mode)) and FileAccess.file_exists(_real_dem_path(mode)))
 
+# Ranges built by tools/build_range_map.py have their own folder with terrain tiles, the small maps of
+# tools/build_tatry_route.py have two files
 static func _real_json_path(mode: String) -> String:
-	return "res://assets/terrain/%s_real.json" % mode
+	var tiled := "res://assets/terrain/%s/map.json" % mode
+	return tiled if FileAccess.file_exists(tiled) else "res://assets/terrain/%s_real.json" % mode
 
 static func _real_dem_path(mode: String) -> String:
-	return "res://assets/terrain/%s_dem_2048.r32" % mode
+	var tiled := "res://assets/terrain/%s/dem_0_0.bin" % mode
+	return tiled if FileAccess.file_exists(tiled) else "res://assets/terrain/%s_dem_2048.r32" % mode
 
 func is_real_tatry_map() -> bool:
 	return map_mode != "wilderness"
@@ -138,22 +162,32 @@ func _ready() -> void:
 	_build_water_and_waterfall()
 
 func _init_real_tatry_terrain() -> void:
-	# Check both files before changing any state, so the wilderness fallback starts clean
+	# Check all files before changing any state, so the wilderness fallback starts clean
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(_real_json_path(map_mode)))
-	var dem_raw := FileAccess.get_file_as_bytes(_real_dem_path(map_mode))
-	if typeof(parsed) != TYPE_DICTIONARY or dem_raw.size() != DEM_SIZE * DEM_SIZE * 4:
+	var md: Dictionary = (parsed as Dictionary).get("meta", {}) if typeof(parsed) == TYPE_DICTIONARY else {}
+	var heights := PackedFloat32Array()
+	var dim := Vector2i(DEM_SIZE, DEM_SIZE)
+	if md.has("tiles"):
+		var tiles := Vector2i(int(md["tiles"][0]), int(md["tiles"][1]))
+		dim = tiles * RangeTerrain.TILE_N
+		_tile_images = RangeTerrain.load_tiles(_real_json_path(map_mode).get_base_dir(), tiles, float(md["height_base"]), float(md["height_step"]))
+		if not _tile_images.is_empty():
+			heights = RangeTerrain.join_tiles(_tile_images, tiles)
+	else:
+		heights = FileAccess.get_file_as_bytes(_real_dem_path(map_mode)).to_float32_array()
+	if md.is_empty() or heights.size() != dim.x * dim.y:
 		push_error("TerrainSystem: missing or invalid data for map '%s'; falling back to wilderness" % map_mode)
 		map_mode = "wilderness"
 		_ready()
 		return
 	real_map_data = parsed
-	tatry_dem_heights = dem_raw.to_float32_array()
+	tatry_dem_heights = heights
 	dem_loaded = true
-	var md: Dictionary = real_map_data.get("meta", {})
-	world_size = float(md.get("world_size", 7168.0))
-	half_world = float(md.get("half_world", 3584.0))
-	play_limit = float(md.get("play_limit", 3420.0))
+	_dem_dim = dim
 	vertex_spacing = float(md.get("vertex_spacing", 3.5))
+	world_size = Vector2(dim) * vertex_spacing
+	half_world = world_size * 0.5
+	play_limit = half_world - Vector2.ONE * 160.0
 	elevation_offset_m = float(md.get("elevation_offset_m", 920.0))
 	dem_source_name = String(md.get("region_name", map_mode))
 	dem_real_min_m = float(md.get("real_min_m", 900.0))
@@ -178,6 +212,7 @@ func _init_real_tatry_terrain() -> void:
 				"elev_asl": float(wb.get("elev_asl", 1665.0)),
 				"polygon": poly
 			})
+			_register_tarn(real_tarns.size() - 1)
 
 	# Populate real High Tatras landmarks
 	landmarks.clear()
@@ -199,56 +234,173 @@ func _init_real_tatry_terrain() -> void:
 			"discovered": false
 		})
 
-	# Initialize 2048 splat (3.5m/px) and macro normal maps for 7168m world
-	_splat_dim = 2048
-	splat_image = Image.create(_splat_dim, _splat_dim, false, Image.FORMAT_RGBA8)
-	splat_image.fill(Color(0.0, 0.0, 0.0, 0.0))
-	splat_texture = ImageTexture.create_from_image(splat_image)
+	_load_cover()
 
-	var macro_n := 512
-	var m_cache_dir := "user://terrain_cache_%s" % map_mode
-	var m_cache_path := m_cache_dir + "/macro_normal_512.rgb8"
-	var m_meta_path := m_cache_dir + "/cache_meta.json"
-	var m_meta := JSON.stringify({"version": REAL_CACHE_VER, "dem_md5": FileAccess.get_md5(_real_dem_path(map_mode))})
-	var m_loaded := false
-	if FileAccess.file_exists(m_cache_path) and FileAccess.get_file_as_string(m_meta_path) == m_meta:
-		var fm: FileAccess = FileAccess.open(m_cache_path, FileAccess.READ)
-		if fm != null:
-			var m_raw: PackedByteArray = fm.get_buffer(macro_n * macro_n * 3)
-			fm.close()
-			if m_raw.size() == macro_n * macro_n * 3:
-				macro_normal_texture = ImageTexture.create_from_image(Image.create_from_data(macro_n, macro_n, false, Image.FORMAT_RGB8, m_raw))
-				m_loaded = true
-	if not m_loaded:
-		var m_img := Image.create(macro_n, macro_n, false, Image.FORMAT_RGB8)
-		var d_step := 7.0
-		for pz in range(macro_n):
-			var wz := -half_world + (float(pz) + 0.5) / float(macro_n) * world_size
-			for px in range(macro_n):
-				var wx := -half_world + (float(px) + 0.5) / float(macro_n) * world_size
-				var hc := get_terrain_height(wx, wz)
-				var hl := get_terrain_height(wx - d_step, wz)
-				var hr := get_terrain_height(wx + d_step, wz)
-				var hd := get_terrain_height(wx, wz - d_step)
-				var hu := get_terrain_height(wx, wz + d_step)
-				var n := Vector3(hl - hr, 2.0 * d_step, hd - hu).normalized()
-				var curv := clampf(0.5 + (hc - (hl + hr + hd + hu) * 0.25) * 0.08, 0.05, 0.95)
-				m_img.set_pixel(px, pz, Color(clampf(n.x * 0.5 + 0.5, 0.0, 1.0), clampf(n.z * 0.5 + 0.5, 0.0, 1.0), curv, 1.0))
-		macro_normal_texture = ImageTexture.create_from_image(m_img)
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(m_cache_dir))
-		var wf_m: FileAccess = FileAccess.open(m_cache_path, FileAccess.WRITE)
-		if wf_m != null:
-			wf_m.store_buffer(m_img.get_data())
-			wf_m.close()
-			var mf_m: FileAccess = FileAccess.open(m_meta_path, FileAccess.WRITE)
-			if mf_m != null:
-				mf_m.store_string(m_meta)
-				mf_m.close()
-		print("REAL_CACHE map=%s macro normals rebuilt" % map_mode)
+	# One splat pixel per terrain vertex; real maps only have dirt (R) and asphalt (G)
+	_splat_dim = _dem_dim
+	splat_image = Image.create(_splat_dim.x, _splat_dim.y, false, Image.FORMAT_RG8)
+	splat_texture = ImageTexture.create_from_image(splat_image)
+	_init_macro_normals()
 
 	_init_materials()
 	_build_velicka_terrain3d()
 	_build_velicka_water_and_waterfall()
+	if md.has("horizon"):
+		_build_real_horizon(md["horizon"])
+
+# Land cover from OpenStreetMap; maps without the file get it from altitude and slope
+func _load_cover() -> void:
+	var md: Dictionary = real_map_data.get("meta", {})
+	_cover_dim = _dem_dim / COVER_VERTICES
+	var packed := FileAccess.get_file_as_bytes(_real_json_path(map_mode).get_base_dir() + "/cover.bin") if md.has("tiles") else PackedByteArray()
+	if not packed.is_empty():
+		_cover = packed.decompress(_cover_dim.x * _cover_dim.y, FileAccess.COMPRESSION_DEFLATE)
+	if _cover.size() == _cover_dim.x * _cover_dim.y:
+		return
+	var rows: Array = []
+	rows.resize(_cover_dim.y)
+	var task := WorkerThreadPool.add_group_task(func(z: int) -> void: rows[z] = _guess_cover_row(z), _cover_dim.y, -1, true, "Land cover")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	_cover.clear()
+	for r in rows:
+		_cover.append_array(r)
+
+func _guess_cover_row(z: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(_cover_dim.x)
+	var cell := vertex_spacing * COVER_VERTICES
+	var wz := (z + 0.5) * cell - half_world.y
+	for x in range(_cover_dim.x):
+		var wx := (x + 0.5) * cell - half_world.x
+		var asl := get_terrain_height(wx, wz) + elevation_offset_m
+		# The belts end at a different altitude in every valley
+		asl += (TerrainMath.fbm(wx * 0.012, wz * 0.012, 2) - 0.5) * 110.0
+		var slope := get_terrain_slope_deg(wx, wz)
+		var c := COVER_GRASS
+		if slope > 42.0 or asl > 2150.0:
+			c = COVER_ROCK
+		elif asl < 1530.0:
+			c = COVER_FOREST
+		elif asl < 1840.0:
+			c = COVER_SCRUB
+		elif slope > 31.0:
+			c = COVER_SCREE
+		out[x] = c
+	return out
+
+func get_cover(x: float, z: float) -> int:
+	var cell := vertex_spacing * COVER_VERTICES
+	var cx := clampi(int((x + half_world.x) / cell), 0, _cover_dim.x - 1)
+	var cz := clampi(int((z + half_world.y) / cell), 0, _cover_dim.y - 1)
+	return _cover[cz * _cover_dim.x + cx]
+
+func _register_tarn(index: int) -> void:
+	var trn := real_tarns[index]
+	var c: Vector2 = trn["center"]
+	var reach := Vector2.ONE * (float(trn["radius"]) + 4.0)
+	var lo := Vector2i(((c - reach) / TARN_CELL).floor())
+	var hi := Vector2i(((c + reach) / TARN_CELL).floor())
+	for cz in range(lo.y, hi.y + 1):
+		for cx in range(lo.x, hi.x + 1):
+			(_tarn_cells.get_or_add(Vector2i(cx, cz), []) as Array).append(index)
+
+# Large-scale relief for the shader, one pixel per 4 x 4 vertices, computed once per map
+func _init_macro_normals() -> void:
+	var dim := _dem_dim / 4
+	var row_bytes := dim.x * 3
+	var cache_dir := "user://terrain_cache_%s" % map_mode
+	var cache_path := cache_dir + "/macro_normal.rgb8"
+	var meta_path := cache_dir + "/cache_meta.json"
+	var md: Dictionary = real_map_data.get("meta", {})
+	var dem_id := _tiles_md5(Vector2i(int(md["tiles"][0]), int(md["tiles"][1]))) if md.has("tiles") else FileAccess.get_md5(_real_dem_path(map_mode))
+	var meta := JSON.stringify({"version": REAL_CACHE_VER, "dem_md5": dem_id})
+	var raw := PackedByteArray()
+	if FileAccess.file_exists(cache_path) and FileAccess.get_file_as_string(meta_path) == meta:
+		raw = FileAccess.get_file_as_bytes(cache_path)
+	if raw.size() != row_bytes * dim.y:
+		var rows: Array = []
+		rows.resize(dim.y)
+		var task := WorkerThreadPool.add_group_task(func(pz: int) -> void:
+			rows[pz] = _macro_normal_row(pz, dim)
+		, dim.y, -1, true, "Macro normals")
+		WorkerThreadPool.wait_for_group_task_completion(task)
+		raw.clear()
+		for r in rows:
+			raw.append_array(r)
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(cache_dir))
+		var fw := FileAccess.open(cache_path, FileAccess.WRITE)
+		if fw != null:
+			fw.store_buffer(raw)
+			fw.close()
+			var mf := FileAccess.open(meta_path, FileAccess.WRITE)
+			if mf != null:
+				mf.store_string(meta)
+				mf.close()
+		print("REAL_CACHE map=%s macro normals rebuilt" % map_mode)
+	macro_normal_texture = ImageTexture.create_from_image(Image.create_from_data(dim.x, dim.y, false, Image.FORMAT_RGB8, raw))
+
+func _tiles_md5(tiles: Vector2i) -> String:
+	var all := ""
+	for i in range(tiles.x * tiles.y):
+		all += FileAccess.get_md5("%s/dem_%d_%d.bin" % [_real_dem_path(map_mode).get_base_dir(), i % tiles.x, i / tiles.x])
+	return all.md5_text()
+
+func _macro_normal_row(pz: int, dim: Vector2i) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(dim.x * 3)
+	var w := _dem_dim.x
+	var run := vertex_spacing * 4.0 # between the vertices left and right of the pixel centre
+	var row := (pz * 4 + 2) * w + 2
+	var down := w * (2 if pz < dim.y - 1 else 1)
+	for px in range(dim.x):
+		var at := row + px * 4
+		var hc := tatry_dem_heights[at]
+		var hl := tatry_dem_heights[at - 2]
+		var hr := tatry_dem_heights[at + (2 if px < dim.x - 1 else 1)]
+		var hd := tatry_dem_heights[at - 2 * w]
+		var hu := tatry_dem_heights[at + down]
+		var n := Vector3(hl - hr, run, hd - hu).normalized()
+		out[px * 3] = int(clampf(n.x * 0.5 + 0.5, 0.0, 1.0) * 255.0)
+		out[px * 3 + 1] = int(clampf(n.z * 0.5 + 0.5, 0.0, 1.0) * 255.0)
+		out[px * 3 + 2] = int(clampf(0.5 + (hc - (hl + hr + hd + hu) * 0.25) * 0.08, 0.05, 0.95) * 255.0)
+	return out
+
+# Water level around every tarn for the shader (wet shore, lake bed), -9999 elsewhere
+func _make_water_level_texture() -> ImageTexture:
+	var dim := _dem_dim / 4
+	var px := vertex_spacing * 4.0
+	var reach := px * 0.75 + 8.0
+	var img := Image.create(dim.x, dim.y, false, Image.FORMAT_RF)
+	img.fill(Color(-9999.0, 0.0, 0.0))
+	for trn in real_tarns:
+		var c: Vector2 = trn["center"]
+		var poly: PackedVector2Array = trn["polygon"]
+		var grow := Vector2.ONE * (float(trn["radius"]) + reach)
+		var lo := Vector2i(((c - grow + half_world) / px).floor()).clamp(Vector2i.ZERO, dim - Vector2i.ONE)
+		var hi := Vector2i(((c + grow + half_world) / px).floor()).clamp(Vector2i.ZERO, dim - Vector2i.ONE)
+		for z in range(lo.y, hi.y + 1):
+			for x in range(lo.x, hi.x + 1):
+				var p := (Vector2(x, z) + Vector2(0.5, 0.5)) * px - half_world
+				var near := Geometry2D.is_point_in_polygon(p, poly)
+				var i := 0
+				while not near and i < poly.size():
+					near = Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % poly.size()]).distance_to(p) < reach
+					i += 1
+				if near:
+					img.set_pixel(x, z, Color(float(trn["water_y"]), 0.0, 0.0))
+	return ImageTexture.create_from_image(img)
+
+func _build_real_horizon(rings: Array) -> void:
+	horizon_material = ShaderMaterial.new()
+	horizon_material.shader = load("res://shaders/horizon.gdshader")
+	horizon_material.set_shader_parameter("base_asl", elevation_offset_m)
+	for mesh in RangeTerrain.build_horizon(_real_json_path(map_mode).get_base_dir(), rings, half_world, vertex_spacing, elevation_offset_m, get_terrain_height):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = horizon_material
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		add_child(mi)
 
 func _build_velicka_terrain3d() -> void:
 	if not ClassDB.class_exists("Terrain3D"):
@@ -281,30 +433,45 @@ func _build_velicka_terrain3d() -> void:
 	terrain3d_node.set("collision_layer", 1)
 	terrain3d_node.set("collision_mask", 0)
 
-	var full_img := Image.create_from_data(DEM_SIZE, DEM_SIZE, false, Image.FORMAT_RF, tatry_dem_heights.to_byte_array())
-	var quad_origins: Array[Vector2i] = [
-		Vector2i(0, 0), Vector2i(1024, 0), Vector2i(0, 1024), Vector2i(1024, 1024)
-	]
-	var world_origins: Array[Vector3] = [
-		Vector3(-half_world, 0.0, -half_world),
-		Vector3(0.0, 0.0, -half_world),
-		Vector3(-half_world, 0.0, 0.0),
-		Vector3(0.0, 0.0, 0.0)
-	]
-	for i in range(4):
-		var qo := quad_origins[i]
-		var reg_img := full_img.get_region(Rect2i(qo.x, qo.y, 1024, 1024))
-		terrain3d_data.call("import_images", [reg_img, null, null], world_origins[i], 0.0, 1.0)
+	var tile_n := RangeTerrain.TILE_N
+	var tiles := _dem_dim / tile_n
+	if _tile_images.is_empty():
+		var full_img := Image.create_from_data(_dem_dim.x, _dem_dim.y, false, Image.FORMAT_RF, tatry_dem_heights.to_byte_array())
+		for i in range(tiles.x * tiles.y):
+			_tile_images.append(full_img.get_region(Rect2i(Vector2i(i % tiles.x, i / tiles.x) * tile_n, Vector2i(tile_n, tile_n))))
+	# Not import_images(): it uploads all regions again after every tile
+	var control_maps: Array[Image] = []
+	var blank_control: Image = null
+	for i in range(_tile_images.size()):
+		var region: Resource = ClassDB.instantiate("Terrain3DRegion")
+		region.set("region_size", tile_n)
+		region.set("vertex_spacing", vertex_spacing)
+		region.set("location", Vector2i(i % tiles.x, i / tiles.x) - tiles / 2)
+		region.set("height_map", _tile_images[i])
+		terrain3d_data.call("add_region", region, false)
+		# Our shader paints real maps without these two; at full size they would take 470 MB of video memory on the largest map
+		var control: Image = region.get("control_map")
+		if blank_control == null:
+			blank_control = control.duplicate()
+		for unused: Image in [control, region.get("color_map")]:
+			unused.clear_mipmaps()
+			unused.crop(1, 1)
+		control_maps.append(control)
+	_tile_images.clear()
 	terrain3d_hole_count = 0
 	terrain3d_data.call("update_maps", 3, true, false)
 	terrain3d_data.call("calc_height_range", true)
+	for control in control_maps:
+		control.copy_from(blank_control) # the collision reads it from the main memory
 
 	# Quick sanity check on Terrain3D world-coordinate mapping with vertex_spacing > 1
 	terrain3d_region_count = int(terrain3d_data.call("get_region_count"))
 	var test_x := 48.0
 	var test_z := -649.0
 	var h_dem := get_terrain_height(test_x, test_z)
-	var h_t3d := float(terrain3d_data.call("get_height", Vector3(test_x, 0.0, test_z)))
+	var test_px := Vector2i(((Vector2(test_x, test_z) + half_world) / vertex_spacing).floor())
+	var test_region: Resource = terrain3d_data.call("get_region", test_px / tile_n - tiles / 2)
+	var h_t3d := (test_region.get("height_map") as Image).get_pixelv(test_px % tile_n).r
 	print("REAL_T3D map=%s regions=%d spacing=%.2f h_dem=%.1f h_t3d=%.1f delta=%.2f" % [map_mode, terrain3d_region_count, vertex_spacing, h_dem, h_t3d, h_t3d - h_dem])
 
 	var prefixes: Array[String] = ["rock", "forest", "meadow", "cobble", "snow", "dirt", "asphalt"]
@@ -334,13 +501,8 @@ func _build_velicka_terrain3d() -> void:
 	_set_terrain_param("water_y", -9999.0)
 	_set_terrain_param("real_tatry_mode", true)
 	_set_terrain_param("real_base_asl", elevation_offset_m)
-	for ti in range(12):
-		var tv := Vector4(0.0, 0.0, 0.0, -9999.0)
-		if ti < real_tarns.size():
-			var trn: Dictionary = real_tarns[ti]
-			var c: Vector2 = trn["center"]
-			tv = Vector4(c.x, c.y, float(trn["radius"]) + 14.0, float(trn["water_y"]))
-		_set_terrain_param("real_tarn_%d" % ti, tv)
+	_set_terrain_param("water_level_tex", _make_water_level_texture())
+	_set_terrain_param("cover_tex", ImageTexture.create_from_image(Image.create_from_data(_cover_dim.x, _cover_dim.y, false, Image.FORMAT_R8, _cover)))
 	_set_terrain_param("slope_overlay", slope_overlay)
 	for key_var in _terrain_textures.keys():
 		var key := String(key_var)
@@ -383,30 +545,16 @@ func _build_velicka_water_and_waterfall() -> void:
 		add_child(mi)
 		real_water_meshes.append(mi)
 
-	# Build ReflectionProbes over major tarns (up to 2 across separate valleys)
-	var probe_centers: Array[Vector2] = []
-	for trn_p in real_tarns:
-		if probe_centers.size() >= 2:
-			break
-		var cp: Vector2 = trn_p["center"]
-		var too_close := false
-		for ec in probe_centers:
-			if cp.distance_to(ec) < 1200.0:
-				too_close = true
-				break
-		if too_close:
-			continue
-		probe_centers.append(cp)
+	# Two reflection probes follow the player to the nearest tarns
+	for i in range(mini(2, real_tarns.size())):
 		var lp := ReflectionProbe.new()
-		lp.position = Vector3(cp.x, float(trn_p["water_y"]) + 16.0, cp.y)
-		var rad := float(trn_p["radius"]) * 2.8
-		lp.size = Vector3(rad, 80.0, rad)
 		lp.interior = false
 		lp.enable_shadows = false
 		lp.intensity = 0.90
 		lp.update_mode = ReflectionProbe.UPDATE_ONCE
 		add_child(lp)
 		lake_probes.append(lp)
+		_place_probe(lp, i)
 
 	# Build all real waterfall cascade chutes + soft mist (Velický vodopád, Obrovský vodopád, etc.)
 	var wfs: Array = real_map_data.get("waterfalls", [])
@@ -500,6 +648,33 @@ func _build_velicka_water_and_waterfall() -> void:
 			waterfall_mesh = w_mi
 			waterfall_veil_mesh = v_mi
 			mist_particles = m_part
+
+func _place_probe(probe: ReflectionProbe, tarn_index: int) -> void:
+	var trn := real_tarns[tarn_index]
+	var c: Vector2 = trn["center"]
+	var span := float(trn["radius"]) * 2.8
+	probe.size = Vector3(span, 80.0, span)
+	probe.position = Vector3(c.x, float(trn["water_y"]) + 16.0, c.y) # moving it renders the reflection again
+	probe.set_meta("tarn", tarn_index)
+
+func update_lake_probes(player_pos: Vector3) -> void:
+	if not is_real_tatry_map() or lake_probes.is_empty():
+		return
+	var p := Vector2(player_pos.x, player_pos.z)
+	var near: Array = []
+	for i in range(real_tarns.size()):
+		var trn := real_tarns[i]
+		var d := p.distance_to(trn["center"]) - float(trn["radius"])
+		if d < PROBE_RANGE and float(trn["radius"]) > 20.0:
+			near.append([d, i])
+	near.sort()
+	near.resize(mini(near.size(), lake_probes.size()))
+	var wanted := near.map(func(e): return e[1])
+	var idle := lake_probes.filter(func(lp): return not wanted.has(lp.get_meta("tarn")))
+	for lp in lake_probes:
+		wanted.erase(lp.get_meta("tarn"))
+	for i in range(wanted.size()):
+		_place_probe(idle[i], wanted[i])
 
 func _load_tatry_dem() -> void:
 	var meta_path := "res://assets/terrain/tatry_dem_meta.json"
@@ -880,7 +1055,7 @@ func _build_terrain3d() -> void:
 
 	_set_terrain_param("splat_tex", splat_texture)
 	_set_terrain_param("macro_normal_tex", macro_normal_texture)
-	_set_terrain_param("world_size", TerrainMath.WORLD_SIZE)
+	_set_terrain_param("world_size", world_size)
 	_set_terrain_param("water_y", TerrainMath.WATER_Y)
 	_set_terrain_param("slope_overlay", slope_overlay)
 	for key_var in _terrain_textures.keys():
@@ -901,7 +1076,8 @@ func _build_terrain3d() -> void:
 func finalize_startup_collision() -> void:
 	if not using_terrain3d or terrain3d_node == null:
 		return
-	terrain3d_node.set("collision_mode", 3) # FullGame (builds collision automatically once inside tree)
+	# FullGame builds the whole map at once; a map of dozens of regions only needs the ground around the player
+	terrain3d_node.set("collision_mode", 1 if terrain3d_region_count > 4 else 3)
 	terrain3d_node.set("collision_layer", 1)
 	terrain3d_node.set("collision_mask", 0)
 
@@ -909,6 +1085,7 @@ func sync_camera(cam: Camera3D) -> void:
 	if using_terrain3d and terrain3d_node != null and cam != null:
 		terrain3d_node.call("set_camera", cam)
 		terrain3d_node.call("set_clipmap_target", cam)
+		terrain3d_node.call("set_collision_target", cam)
 
 func snap_clipmap() -> void:
 	if using_terrain3d and terrain3d_node != null:
@@ -1409,6 +1586,8 @@ func update_weather(elapsed: float, weather_state: Dictionary) -> void:
 	_set_terrain_param("u_wetness", wetness)
 	_set_terrain_param("u_rain_amount", rain_amount)
 	_set_terrain_param("u_snow_cover", snow_cover)
+	if horizon_material != null:
+		horizon_material.set_shader_parameter("u_snow_cover", snow_cover)
 
 	water_material.set_shader_parameter("u_time", elapsed)
 	water_material.set_shader_parameter("u_wind_strength", wind_level)
@@ -1611,17 +1790,22 @@ func _sync_terrain3d_rect(min_wx: int, max_wx: int, min_wz: int, max_wz: int, us
 
 func get_terrain_height(x: float, z: float) -> float:
 	if is_real_tatry_map():
-		var fx := clampf((x + half_world) / vertex_spacing, 0.0, float(DEM_SIZE - 1))
-		var fz := clampf((z + half_world) / vertex_spacing, 0.0, float(DEM_SIZE - 1))
-		var x0 := mini(int(floor(fx)), DEM_SIZE - 2)
-		var z0 := mini(int(floor(fz)), DEM_SIZE - 2)
-		var tx := fx - float(x0)
-		var tz := fz - float(z0)
-		var h00 := tatry_dem_heights[z0 * DEM_SIZE + x0]
-		var h10 := tatry_dem_heights[z0 * DEM_SIZE + x0 + 1]
-		var h01 := tatry_dem_heights[(z0 + 1) * DEM_SIZE + x0]
-		var h11 := tatry_dem_heights[(z0 + 1) * DEM_SIZE + x0 + 1]
-		return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
+		var w := _dem_dim.x
+		var fx := clampf((x + half_world.x) / vertex_spacing, 0.0, w - 1.0)
+		var fz := clampf((z + half_world.y) / vertex_spacing, 0.0, _dem_dim.y - 1.0)
+		var x0 := mini(int(fx), w - 2)
+		var z0 := mini(int(fz), _dem_dim.y - 2)
+		var tx := fx - x0
+		var tz := fz - z0
+		var at := z0 * w + x0
+		var h00 := tatry_dem_heights[at]
+		var h10 := tatry_dem_heights[at + 1]
+		var h01 := tatry_dem_heights[at + w]
+		var h11 := tatry_dem_heights[at + w + 1]
+		# The same two triangles as the nearest level of Terrain3D: the diagonal runs from (0, 0) to (1, 1)
+		if tx >= tz:
+			return h00 + (h10 - h00) * tx + (h11 - h10) * tz
+		return h00 + (h01 - h00) * tz + (h11 - h01) * tx
 	if maxf(absf(x), absf(z)) <= 730.0:
 		return _sample_grid_height(x, z, day0_peek)
 	return _sample_fused_height(x, z, day0_peek)
@@ -1641,7 +1825,8 @@ func get_terrain_slope_deg(x: float, z: float) -> float:
 func get_water_surface_y(x: float, z: float) -> float:
 	if is_real_tatry_map():
 		var p2 := Vector2(x, z)
-		for trn in real_tarns:
+		for ti in _tarn_cells.get(Vector2i((p2 / TARN_CELL).floor()), []):
+			var trn := real_tarns[ti]
 			var c: Vector2 = trn["center"]
 			if p2.distance_squared_to(c) <= pow(float(trn["radius"]) + 4.0, 2.0):
 				if Geometry2D.is_point_in_polygon(p2, trn["polygon"] as PackedVector2Array):
@@ -1694,9 +1879,10 @@ func is_water_at(x: float, z: float) -> bool:
 	return false
 
 func get_surface_info(x: float, z: float) -> Dictionary:
-	var px := clampi(int(floor((x + half_world) / world_size * _splat_dim)), 0, _splat_dim - 1)
-	var pz := clampi(int(floor((z + half_world) / world_size * _splat_dim)), 0, _splat_dim - 1)
-	var c := splat_image.get_pixel(px, pz)
+	var px := Vector2i(((Vector2(x, z) + half_world) / world_size * Vector2(_splat_dim)).floor()).clamp(Vector2i.ZERO, _splat_dim - Vector2i.ONE)
+	var c := splat_image.get_pixelv(px)
+	if is_real_tatry_map():
+		c = Color(0.0, c.r, c.g, 0.0)
 	return {
 		"animal": c.r,
 		"dirt": 0.0 if day0_peek else c.g,
@@ -1742,24 +1928,78 @@ func end_batch_edit() -> void:
 	_batch_dirty_px.clear()
 	_batch_dirty_chunks.clear()
 
+# Paints all trails of a real map at once: lines = [[PackedVector2Array points, bool asphalt], ...]
+func paint_real_trails(lines: Array) -> void:
+	var band_h := 128
+	var bands := ceili(float(_splat_dim.y) / band_h)
+	var per_px := world_size.x / _splat_dim.x
+	var segs: Array = []
+	for i in range(bands):
+		segs.append(PackedFloat32Array())
+	for line in lines:
+		var pts: PackedVector2Array = line[0]
+		var reach := (4.8 if line[1] else 3.6) / per_px
+		for i in range(pts.size() - 1):
+			var a := (pts[i] + half_world) / per_px - Vector2(0.5, 0.5)
+			var b := (pts[i + 1] + half_world) / per_px - Vector2(0.5, 0.5)
+			for k in range(clampi(int((minf(a.y, b.y) - reach) / band_h), 0, bands - 1), clampi(int((maxf(a.y, b.y) + reach) / band_h), 0, bands - 1) + 1):
+				(segs[k] as PackedFloat32Array).append_array([a.x, a.y, b.x, b.y, reach, 1.0 if line[1] else 0.0])
+	var parts: Array = []
+	parts.resize(bands)
+	var task := WorkerThreadPool.add_group_task(func(k: int) -> void:
+		parts[k] = _paint_band(segs[k], k * band_h, mini(band_h, _splat_dim.y - k * band_h))
+	, bands, -1, true, "Paint trails")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	var data := PackedByteArray()
+	for part in parts:
+		data.append_array(part)
+	splat_image = Image.create_from_data(_splat_dim.x, _splat_dim.y, false, Image.FORMAT_RG8, data)
+	if _batch_editing:
+		_batch_splat_dirty = true
+	else:
+		splat_texture.update(splat_image)
+
+func _paint_band(segs: PackedFloat32Array, y0: int, rows: int) -> PackedByteArray:
+	var w := _splat_dim.x
+	var out := PackedByteArray()
+	out.resize(w * rows * 2)
+	for s in range(0, segs.size(), 6):
+		var a := Vector2(segs[s], segs[s + 1])
+		var b := Vector2(segs[s + 2], segs[s + 3])
+		var reach := segs[s + 4]
+		var ch := int(segs[s + 5])
+		for y in range(maxi(y0, ceili(minf(a.y, b.y) - reach)), mini(y0 + rows - 1, floori(maxf(a.y, b.y) + reach)) + 1):
+			for x in range(maxi(0, ceili(minf(a.x, b.x) - reach)), mini(w - 1, floori(maxf(a.x, b.x) + reach)) + 1):
+				var p := Vector2(x, y)
+				var d := Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p)
+				if d < reach:
+					var at := ((y - y0) * w + x) * 2 + ch
+					out[at] = maxi(out[at], int(255.0 * (1.0 - smoothstep(reach * 0.45, reach, d))))
+	return out
+
 # surface_type: 1=animal, 2=dirt, 3=asphalt, 4=concrete
 func paint_surface(wx: float, wz: float, radius: float, surface_type: int, flatten_y: float = NAN, blend_strength: float = 1.0) -> void:
 	var eff_rad := maxf(radius, 3.6 if surface_type == 2 else 4.8) if is_real_tatry_map() else radius
-	var min_px := maxi(0, int(floor((wx - eff_rad + half_world) / world_size * _splat_dim)))
-	var max_px := mini(_splat_dim - 1, int(ceil((wx + eff_rad + half_world) / world_size * _splat_dim)))
-	var min_pz := maxi(0, int(floor((wz - eff_rad + half_world) / world_size * _splat_dim)))
-	var max_pz := mini(_splat_dim - 1, int(ceil((wz + eff_rad + half_world) / world_size * _splat_dim)))
+	var to_px := Vector2(_splat_dim) / world_size
+	var lo := Vector2i(((Vector2(wx - eff_rad, wz - eff_rad) + half_world) * to_px).floor()).max(Vector2i.ZERO)
+	var hi := Vector2i(((Vector2(wx + eff_rad, wz + eff_rad) + half_world) * to_px).ceil()).min(_splat_dim - Vector2i.ONE)
+	var real := is_real_tatry_map()
 
-	for pz in range(min_pz, max_pz + 1):
-		var world_z := -half_world + (float(pz) + 0.5) / _splat_dim * world_size
-		for px in range(min_px, max_px + 1):
-			var world_x := -half_world + (float(px) + 0.5) / _splat_dim * world_size
+	for pz in range(lo.y, hi.y + 1):
+		var world_z := -half_world.y + (pz + 0.5) / to_px.y
+		for px in range(lo.x, hi.x + 1):
+			var world_x := -half_world.x + (px + 0.5) / to_px.x
 			var d := Vector2(world_x - wx, world_z - wz).length()
 			if d > eff_rad:
 				continue
 			var strength := 1.0 - TerrainMath._smoothstep(eff_rad * 0.45, eff_rad, d)
 			var c := splat_image.get_pixel(px, pz)
-			if surface_type == 1:
+			if real:
+				if surface_type >= 3:
+					c.g = maxf(c.g, strength)
+				else:
+					c.r = maxf(c.r, strength)
+			elif surface_type == 1:
 				c.r = maxf(c.r, strength)
 			elif surface_type == 2:
 				c.g = maxf(c.g, strength)

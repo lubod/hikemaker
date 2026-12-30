@@ -53,22 +53,12 @@ uniform sampler2D asphalt_albedo : source_color, filter_linear_mipmap_anisotropi
 uniform sampler2D asphalt_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D asphalt_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 
-uniform float world_size = 1500.0;
+uniform vec2 world_size = vec2(1500.0);
 uniform float water_y = 7.5;
 uniform bool real_tatry_mode = false;
 uniform float real_base_asl = 920.0;
-uniform vec4 real_tarn_0 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_1 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_2 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_3 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_4 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_5 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_6 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_7 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_8 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_9 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_10 = vec4(0.0, 0.0, 0.0, -9999.0);
-uniform vec4 real_tarn_11 = vec4(0.0, 0.0, 0.0, -9999.0);
+uniform highp sampler2D water_level_tex : filter_nearest, repeat_disable; // water level around the tarns of a real map
+uniform sampler2D cover_tex : filter_nearest, repeat_disable; // land cover of a real map, see COVER_* in terrain_system.gd
 uniform bool slope_overlay = false;
 uniform float u_time = 0.0;
 uniform float u_cloud_strength = 0.44;
@@ -146,7 +136,7 @@ void vertex() {
 	UV2 = fma(UV, vec2(_region_texel_size), vec2(0.5 * _region_texel_size));
 
 	ivec3 v_region = get_index_coord(start_pos);
-	uint control = v_region.z >= 0 ? floatBitsToUint(texelFetch(_control_maps, v_region, 0)).r : 0u;
+	uint control = v_region.z >= 0 ? floatBitsToUint(texelFetch(_control_maps, ivec3(min(v_region.xy, textureSize(_control_maps, 0).xy - 1), v_region.z), 0)).r : 0u;
 	bool hole = bool(control >> 2u & 0x1u);
 
 	if (!(CAMERA_VISIBLE_LAYERS == _mouse_layer) &&
@@ -225,21 +215,25 @@ vec3 triplanar_world_normal(sampler2D ntex, vec3 wp, vec3 wn, float scale, float
 	return normalize(nx * b.x + ny * b.y + nz * b.z);
 }
 
+// How much of the ground is forest, dwarf pines and bare rock, smooth between the cells
+vec3 land_cover(vec2 xz) {
+	ivec2 dim = textureSize(cover_tex, 0);
+	vec2 at = (xz / world_size + vec2(0.5)) * vec2(dim) - vec2(0.5);
+	ivec2 cell = ivec2(floor(at));
+	vec2 f = fract(at);
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < 4; i++) {
+		ivec2 o = ivec2(i & 1, i >> 1);
+		int kind = int(texelFetch(cover_tex, clamp(cell + o, ivec2(0), dim - ivec2(1)), 0).r * 255.0 + 0.5);
+		float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+		sum += w * vec3(float(kind == 1), float(kind == 2), kind == 5 ? 1.0 : (kind == 4 ? 0.75 : 0.0));
+	}
+	return sum;
+}
+
 float local_water_y(vec2 xz) {
 	if (real_tatry_mode) {
-		if (real_tarn_0.w > -900.0 && distance(xz, real_tarn_0.xy) < real_tarn_0.z) return real_tarn_0.w;
-		if (real_tarn_1.w > -900.0 && distance(xz, real_tarn_1.xy) < real_tarn_1.z) return real_tarn_1.w;
-		if (real_tarn_2.w > -900.0 && distance(xz, real_tarn_2.xy) < real_tarn_2.z) return real_tarn_2.w;
-		if (real_tarn_3.w > -900.0 && distance(xz, real_tarn_3.xy) < real_tarn_3.z) return real_tarn_3.w;
-		if (real_tarn_4.w > -900.0 && distance(xz, real_tarn_4.xy) < real_tarn_4.z) return real_tarn_4.w;
-		if (real_tarn_5.w > -900.0 && distance(xz, real_tarn_5.xy) < real_tarn_5.z) return real_tarn_5.w;
-		if (real_tarn_6.w > -900.0 && distance(xz, real_tarn_6.xy) < real_tarn_6.z) return real_tarn_6.w;
-		if (real_tarn_7.w > -900.0 && distance(xz, real_tarn_7.xy) < real_tarn_7.z) return real_tarn_7.w;
-		if (real_tarn_8.w > -900.0 && distance(xz, real_tarn_8.xy) < real_tarn_8.z) return real_tarn_8.w;
-		if (real_tarn_9.w > -900.0 && distance(xz, real_tarn_9.xy) < real_tarn_9.z) return real_tarn_9.w;
-		if (real_tarn_10.w > -900.0 && distance(xz, real_tarn_10.xy) < real_tarn_10.z) return real_tarn_10.w;
-		if (real_tarn_11.w > -900.0 && distance(xz, real_tarn_11.xy) < real_tarn_11.z) return real_tarn_11.w;
-		return -9999.0;
+		return texture(water_level_tex, xz / world_size + vec2(0.5)).r;
 	}
 	if (distance(xz, vec2(0.0, -68.0)) < 23.0) return 33.0;
 	if (distance(xz, vec2(235.0, -225.0)) < 54.0) return 28.0;
@@ -344,7 +338,9 @@ void fragment() {
 	float ao_hd = ao_idx_d.z >= 0 ? texelFetch(_height_maps, ao_idx_d, 0).r : wp.y;
 	float ao_hu = ao_idx_u.z >= 0 ? texelFetch(_height_maps, ao_idx_u, 0).r : wp.y;
 	float h_avg3 = (ao_hl + ao_hr + ao_hd + ao_hu) * 0.25;
-	float v_ao = clamp(1.0 - max(0.0, (h_avg3 - wp.y) * 0.22), 0.42, 1.0);
+	// Compared with the exact height, not with the simplified distant mesh; the same slope counts the same on every spacing
+	float exact_y = bilerp ? dot(vec4(h_n[0], h_n[1], h_n[2], h_n[3]), weights) : h_n[3];
+	float v_ao = clamp(1.0 - max(0.0, (h_avg3 - exact_y) * (real_tatry_mode ? 0.08 : 0.22)), 0.42, 1.0);
 
 	if (slope_overlay) {
 		vec3 s_col = vec3(0.18, 0.72, 0.38);
@@ -406,8 +402,10 @@ void fragment() {
 		meadow_tint = mix(meadow_tint, vec3(0.44, 0.37, 0.23), smoothstep(0.64, 0.90, loam_var) * 0.28);
 		m_alb *= meadow_tint;
 
+		// A little noise hides the 10 m cells of the land cover
+		vec3 cover = real_tatry_mode ? land_cover(wp.xz + (vec2(noise2(wp.xz * 0.21), noise2(wp.zx * 0.23 + 7.0)) - 0.5) * 9.0) : vec3(0.0);
 		float forest_fac = real_tatry_mode
-			? smoothstep(0.18, 0.56, macro) * (1.0 - smoothstep(32.0, 40.0, h_biome)) * (1.0 - smoothstep(0.32, 0.52, slope)) * 0.92
+			? max(cover.r * 0.95, cover.g * 0.55) * (1.0 - smoothstep(0.32, 0.52, slope))
 			: smoothstep(0.36, 0.68, macro) * smoothstep(10.0, 17.0, h_biome) * (1.0 - smoothstep(28.0, 42.0, h_biome)) * 0.85;
 		vec3 f_alb = vec3(0.14, 0.22, 0.10);
 		vec3 f_nrm = vec3(0.0, 0.0, 1.0);
@@ -423,6 +421,9 @@ void fragment() {
 		vec2 splat_uv = wp.xz / world_size + vec2(0.5);
 		bool in_splat = splat_uv.x >= 0.0 && splat_uv.x <= 1.0 && splat_uv.y >= 0.0 && splat_uv.y <= 1.0;
 		vec4 sp = in_splat ? texture(splat_tex, splat_uv) : vec4(0.0);
+		if (real_tatry_mode) {
+			sp = vec4(0.0, sp.r, sp.g, 0.0); // real maps store only dirt and asphalt
+		}
 		float subalpine_band = smoothstep(real_tatry_mode ? 28.0 : 19.0, real_tatry_mode ? 36.0 : 29.0, h_biome) * (1.0 - smoothstep(real_tatry_mode ? 48.0 : 46.0, real_tatry_mode ? 62.0 : 58.0, h_biome));
 		float scree_w = smoothstep(0.19, 0.35, slope) * smoothstep(22.0, 32.0, h_biome);
 		float gravel_var = (macro - 0.5) * 0.72 + (fbm(wp.xz * 0.14) - 0.5) * 0.45;
@@ -437,7 +438,7 @@ void fragment() {
 			c_orm = sample_anti_tile(cobble_orm, uv * 1.35, tile_blend);
 		}
 
-		float snow_line = (real_tatry_mode ? mix(66.5, 16.0, u_snow_cover) : mix(59.0, 6.8, u_snow_cover)) + slope * mix(26.0, 11.0, u_snow_cover) + (macro - 0.5) * 9.0 - (1.0 - v_ao) * mix(16.0, 6.0, u_snow_cover);
+		float snow_line = (real_tatry_mode ? mix(86.0, 16.0, u_snow_cover) : mix(59.0, 6.8, u_snow_cover)) + slope * mix(26.0, 11.0, u_snow_cover) + (macro - 0.5) * 9.0 - (1.0 - v_ao) * mix(16.0, 6.0, u_snow_cover);
 		float snow_ledge = smoothstep(mix(0.56, 0.26, u_snow_cover), mix(0.76, 0.54, u_snow_cover), wn.y + (1.0 - v_ao) * 0.16);
 		float snow_drift = (u_snow_cover > 0.01) ? clamp(0.85 + (fbm(wp.xz * 0.09) - 0.35) * 0.65, 0.4, 1.0) : 1.0;
 		float snow_fac = smoothstep(snow_line - 2.5, snow_line + 3.5, h_biome) * snow_ledge * (1.0 - smoothstep(0.34, mix(0.56, 0.78, u_snow_cover), slope));
@@ -452,6 +453,10 @@ void fragment() {
 		}
 
 		float rock_fac = clamp(max(smoothstep(0.24, 0.43, slope), smoothstep(42.0, 56.0, h_biome) * 0.92), 0.0, 1.0);
+		if (real_tatry_mode) {
+			float bare = smoothstep(0.30, 0.75, cover.b + (macro - 0.5) * 0.5);
+			rock_fac = clamp(max(smoothstep(0.27, 0.45, slope) * (1.0 - max(cover.r, cover.g) * 0.6), bare * 0.94), 0.0, 1.0);
+		}
 		vec3 r_alb = vec3(0.5);
 		vec3 r_orm = vec3(1.0, 0.85, 0.5);
 		vec3 r_world_nrm = wn;
@@ -475,6 +480,10 @@ void fragment() {
 				? mix(vec3(0.42, 0.44, 0.48), vec3(0.68, 0.67, 0.66), smoothstep(-0.35, 0.60, horz_strata))
 				: mix(vec3(0.58, 0.61, 0.66), vec3(0.88, 0.85, 0.80), smoothstep(-0.35, 0.60, horz_strata));
 			vec3 rock_tint = mix(low_rock_tint, high_dolomite_tint, dolomites_alt);
+			if (real_tatry_mode) {
+				// Granite has no beds: from afar they would look like contour lines
+				rock_tint = mix(rock_tint, mix(vec3(0.45, 0.46, 0.48), vec3(0.58, 0.575, 0.56), macro), smoothstep(60.0, 400.0, cam_dist));
+			}
 			float seam = 1.0 - smoothstep(0.76, 0.99, abs(horz_strata)) * 0.15 - smoothstep(0.82, 0.99, abs(vert_joint)) * 0.11 - smoothstep(0.76, 0.99, abs(vert_flute)) * 0.16;
 			r_alb = r_base * rock_tint * seam;
 			float rock_lichen = smoothstep(0.58, 0.85, fbm(wp.xz * 0.16 + vec2(7.3, 1.9))) * (1.0 - smoothstep(32.0, 56.0, h_biome));
@@ -635,6 +644,14 @@ void fragment() {
 		base_col *= mix(0.64, 1.04, cur_orm.r) * mix(0.70, 1.0, v_ao);
 		base_col += vec3(0.92, 0.97, 1.0) * snow_glint;
 
+		if (real_tatry_mode) {
+			// Beyond the range of the trees the ground takes their colour
+			float mottle = 0.72 + 0.56 * noise2(wp.xz * 0.09);
+			float trees = cover.r * smoothstep(2300.0, 3000.0, cam_dist);
+			float bushes = cover.g * smoothstep(300.0, 420.0, cam_dist) * 0.9;
+			base_col = mix(base_col, vec3(0.034, 0.058, 0.026) * mottle, trees * (1.0 - u_snow_cover * 0.45));
+			base_col = mix(base_col, vec3(0.050, 0.082, 0.030) * mottle, bushes * (1.0 - u_snow_cover * 0.55));
+		}
 		ALBEDO = base_col;
 		float orm_rough = clamp(cur_orm.g, 0.25, 0.98);
 		ROUGHNESS = clamp(mix(mix(orm_rough, 0.14, total_wet), 0.06, puddle_mask) - snow_mask * 0.12, 0.05, 0.98);

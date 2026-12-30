@@ -186,8 +186,8 @@ func compute_bridge_plan(x: float, z: float, manual_rot: float, auto_align: bool
 func can_place(id: String, x: float, z: float, rotation_y: float = 0.0, auto_align: bool = false) -> Dictionary:
 	if not CATALOG.has(id):
 		return {"ok": false, "reason": "Unknown structure"}
-	var max_b := (terrain_ref.play_limit if terrain_ref != null else TerrainMath.PLAY_LIMIT) - 16.0
-	if absf(x) > max_b or absf(z) > max_b:
+	var max_b := (terrain_ref.play_limit if terrain_ref != null else Vector2.ONE * TerrainMath.PLAY_LIMIT) - Vector2(16.0, 16.0)
+	if absf(x) > max_b.x or absf(z) > max_b.y:
 		return {"ok": false, "reason": "Too close to valley boundary"}
 	if caves_ref != null and caves_ref.is_near_portal(x, z, 10.0):
 		return {"ok": false, "reason": "Too close to cave entrance"}

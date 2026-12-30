@@ -35,9 +35,9 @@ var _stats_rev := -1
 var edge_props := {}
 var custom_props: Array[Node3D] = []
 var night_lamps: Array[Dictionary] = [] # {mat, light}
-var ribbon_nodes: Array[Node3D] = []
 var ribbon_mats: Array[ShaderMaterial] = []
-var kst_marker_nodes: Array[Node3D] = []
+var real_trails: RealTrails = null # trail surface, markers and signposts of a real map
+var _box_meshes := {}
 var next_id := 1
 var signpost_count := 0
 var _dirt_edge_counter := 0
@@ -504,16 +504,55 @@ func _build_edge_prop(edge: Dictionary, a: Dictionary, b: Dictionary) -> void:
 	edge_props[edge["id"]] = holder
 	add_child(holder)
 
+# A real map gets its whole network at once: the points of its trails are the nodes of the graph
+func add_real_network(trails_list: Array, signposts: Array) -> void:
+	for tr_var in trails_list:
+		var tr: Dictionary = tr_var
+		var surface := String(tr.get("surface", "dirt"))
+		var color := String(tr.get("color", ""))
+		var prev := {}
+		for p_var in tr.get("points", []):
+			var node := _find_or_create_node(float(p_var[0]), float(p_var[1]))
+			if not prev.is_empty() and node["id"] != prev["id"]:
+				var key := _edge_key(prev["id"], node["id"])
+				if not _edge_pair_set.has(key):
+					_edge_pair_set[key] = true
+					var length := Vector2(node["x"] - prev["x"], node["z"] - prev["z"]).length()
+					var slope := rad_to_deg(atan2(absf(node["y"] - prev["y"]), maxf(0.5, length)))
+					edges.append({
+						"id": _make_id("te"), "a": prev["id"], "b": node["id"], "surface": surface,
+						"grade": "red" if slope >= 26.0 else ("blue" if slope >= 14.0 else "green"),
+						"route_color": color if color in KST_COLORS else "", "route_name": String(tr.get("name", "")),
+						"slope_deg": slope, "length": length
+					})
+			prev = node
+	graph_rev += 1
+	real_trails = RealTrails.new()
+	add_child(real_trails)
+	real_trails.setup_network(self, terrain_ref, trails_list, signposts)
+	signpost_count = signposts.size()
+
 func add_signpost(x: float, z: float, yaw: float, arrows: Array, header_title: String = "") -> void:
+	var root := make_signpost(x, z, yaw, arrows, header_title)
+	add_child(root)
+	custom_props.append(root)
+	signpost_count += 1
+
+func _box_mesh(size: Vector3) -> BoxMesh:
+	if not _box_meshes.has(size):
+		var box := BoxMesh.new()
+		box.size = size
+		_box_meshes[size] = box
+	return _box_meshes[size]
+
+func make_signpost(x: float, z: float, yaw: float, arrows: Array, header_title: String = "") -> Node3D:
 	var y := terrain_ref.get_terrain_height(x, z)
 	var root := Node3D.new()
 	root.position = Vector3(x, y, z)
 	root.rotation.y = yaw
 
 	var post := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.15, 2.75, 0.15)
-	post.mesh = pm
+	post.mesh = _box_mesh(Vector3(0.15, 2.75, 0.15))
 	post.material_override = _get_wood_mat()
 	post.position = Vector3(0.0, 1.32, 0.0)
 	root.add_child(post)
@@ -521,9 +560,7 @@ func add_signpost(x: float, z: float, yaw: float, arrows: Array, header_title: S
 	# Pitched wooden rain-cap roof ("strieska")
 	for side in [-1.0, 1.0]:
 		var rf := MeshInstance3D.new()
-		var rm := BoxMesh.new()
-		rm.size = Vector3(0.36, 0.04, 0.46)
-		rf.mesh = rm
+		rf.mesh = _box_mesh(Vector3(0.36, 0.04, 0.46))
 		rf.material_override = _get_wood_mat()
 		rf.position = Vector3(side * 0.12, 2.75, 0.0)
 		rf.rotation.z = -side * 0.44
@@ -533,9 +570,7 @@ func add_signpost(x: float, z: float, yaw: float, arrows: Array, header_title: S
 	if header_title != "":
 		var h_mat := _get_paint_mat("kst_header_yellow", Color(0.95, 0.80, 0.14))
 		var h_box := MeshInstance3D.new()
-		var hm := BoxMesh.new()
-		hm.size = Vector3(0.86, 0.22, 0.045)
-		h_box.mesh = hm
+		h_box.mesh = _box_mesh(Vector3(0.86, 0.22, 0.045))
 		h_box.material_override = h_mat
 		h_box.position = Vector3(0.0, 2.48, 0.095)
 		root.add_child(h_box)
@@ -571,16 +606,12 @@ func add_signpost(x: float, z: float, yaw: float, arrows: Array, header_title: S
 		arm.rotation.y = world_ry
 
 		var collar := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(0.18, 0.06, 0.18)
-		collar.mesh = cm
+		collar.mesh = _box_mesh(Vector3(0.18, 0.06, 0.18))
 		collar.material_override = _get_iron_mat()
 		arm.add_child(collar)
 
 		var plank := MeshInstance3D.new()
-		var plm := BoxMesh.new()
-		plm.size = Vector3(1.18, 0.175, 0.036)
-		plank.mesh = plm
+		plank.mesh = _box_mesh(Vector3(1.18, 0.175, 0.036))
 		plank.material_override = _get_plank_mat()
 		plank.position = Vector3(0.62, 0.0, 0.0)
 		arm.add_child(plank)
@@ -595,17 +626,13 @@ func add_signpost(x: float, z: float, yaw: float, arrows: Array, header_title: S
 		arm.add_child(tip)
 
 		var border_sq := MeshInstance3D.new()
-		var bqm := BoxMesh.new()
-		bqm.size = Vector3(0.16, 0.165, 0.040)
-		border_sq.mesh = bqm
+		border_sq.mesh = _box_mesh(Vector3(0.16, 0.165, 0.040))
 		border_sq.material_override = white_mat
 		border_sq.position = Vector3(1.09, 0.0, 0.0)
 		arm.add_child(border_sq)
 
 		var kst_sq := MeshInstance3D.new()
-		var km := BoxMesh.new()
-		km.size = Vector3(0.13, 0.145, 0.044)
-		kst_sq.mesh = km
+		kst_sq.mesh = _box_mesh(Vector3(0.13, 0.145, 0.044))
 		kst_sq.material_override = col_mat
 		kst_sq.position = Vector3(1.09, 0.0, 0.0)
 		arm.add_child(kst_sq)
@@ -630,9 +657,7 @@ func add_signpost(x: float, z: float, yaw: float, arrows: Array, header_title: S
 
 	_apply_prop_cull(root, 210.0 if (terrain_ref != null and terrain_ref.is_real_tatry_map()) else 140.0, false)
 	post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(root)
-	custom_props.append(root)
-	signpost_count += 1
+	return root
 
 func update_weather_ribbons(weather_state: Dictionary) -> void:
 	var wet := float(weather_state.get("wetness", 0.0))
@@ -654,365 +679,6 @@ func _make_ribbon_mat(prefix: String, curb_prefix: String, tint: Color, curb_tin
 	sm.set_shader_parameter("uv_scale", uv_sc)
 	ribbon_mats.append(sm)
 	return sm
-
-func _densify_trail_pts(raw_pts: Array, step_m: float = 3.2) -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	for i in range(raw_pts.size() - 1):
-		var pa: Array = raw_pts[i]
-		var pb: Array = raw_pts[i + 1]
-		var a := Vector2(float(pa[0]), float(pa[1]))
-		var b := Vector2(float(pb[0]), float(pb[1]))
-		var d := a.distance_to(b)
-		if d < 0.25:
-			continue
-		var sub := maxi(1, int(ceil(d / step_m)))
-		for k in range(sub):
-			if i > 0 and k == 0:
-				continue
-			out.append(a.lerp(b, float(k) / float(sub)))
-	if not raw_pts.is_empty():
-		var lp: Array = raw_pts[raw_pts.size() - 1]
-		out.append(Vector2(float(lp[0]), float(lp[1])))
-	return out
-
-func _new_ribbon_buf() -> Dictionary:
-	return {
-		"verts": PackedVector3Array(),
-		"normals": PackedVector3Array(),
-		"uvs": PackedVector2Array(),
-		"colors": PackedColorArray(),
-		"tangents": PackedFloat32Array(),
-		"indices": PackedInt32Array(),
-	}
-
-func _append_ribbon_strip(buf: Dictionary, pts: Array[Vector2], half_w: float, skirt_w: float, u_start: float = 0.0) -> void:
-	if pts.size() < 2:
-		return
-	var verts: PackedVector3Array = buf["verts"]
-	var normals: PackedVector3Array = buf["normals"]
-	var uvs: PackedVector2Array = buf["uvs"]
-	var colors: PackedColorArray = buf["colors"]
-	var tangents: PackedFloat32Array = buf["tangents"]
-	var indices: PackedInt32Array = buf["indices"]
-
-	var s_acc := u_start
-	var prev_base := -1
-	var offs := [-(half_w + skirt_w), -half_w, 0.0, half_w, half_w + skirt_w]
-	var cols := [0.0, 0.85, 1.0, 0.85, 0.0]
-	var us := [0.0, 0.15, 0.5, 0.85, 1.0]
-
-	for i in range(pts.size()):
-		var p := pts[i]
-		if i > 0:
-			s_acc += p.distance_to(pts[i - 1])
-		var p_prev := pts[maxi(0, i - 1)]
-		var p_next := pts[mini(pts.size() - 1, i + 1)]
-		var fwd := p_next - p_prev
-		if fwd.length_squared() < 0.0001:
-			fwd = Vector2(0.0, 1.0)
-		else:
-			fwd = fwd.normalized()
-		# For North fwd=(0,-1), right=(+1,0) East so [a0, b0, a1] / [a1, b0, b1] are CW front-facing from +Y.
-		var right := Vector2(-fwd.y, fwd.x)
-		var r3 := Vector3(right.x, 0.0, right.y)
-		var yc := terrain_ref.get_terrain_height(p.x, p.y)
-		if terrain_ref.is_water_at(p.x, p.y):
-			prev_base = -1
-			continue
-		var row_base := verts.size()
-		for j in range(5):
-			var q := p + right * float(offs[j])
-			var yq := terrain_ref.get_terrain_height(q.x, q.y)
-			var vy := (yq - 0.18) if (j == 0 or j == 4) else ((yq + 0.06) if (j == 1 or j == 3) else (yc + 0.09))
-			var nrm := terrain_ref.get_terrain_normal(q.x, q.y)
-			var tan_v := r3 - nrm * r3.dot(nrm)
-			tan_v = tan_v.normalized() if tan_v.length_squared() > 0.0001 else Vector3.RIGHT
-			var c_val := float(cols[j])
-			verts.append(Vector3(q.x, vy, q.y))
-			normals.append(nrm)
-			uvs.append(Vector2(float(us[j]) * 2.0, s_acc * 0.45))
-			colors.append(Color(c_val, c_val, c_val, 1.0))
-			tangents.append(tan_v.x)
-			tangents.append(tan_v.y)
-			tangents.append(tan_v.z)
-			tangents.append(1.0)
-		if prev_base >= 0:
-			for j in range(4):
-				var a0 := prev_base + j
-				var a1 := prev_base + j + 1
-				var b0 := row_base + j
-				var b1 := row_base + j + 1
-				indices.append(a0)
-				indices.append(b0)
-				indices.append(a1)
-				indices.append(a1)
-				indices.append(b0)
-				indices.append(b1)
-		prev_base = row_base
-
-	buf["verts"] = verts
-	buf["normals"] = normals
-	buf["uvs"] = uvs
-	buf["colors"] = colors
-	buf["tangents"] = tangents
-	buf["indices"] = indices
-
-func build_real_trail_ribbons(trails_list: Array) -> void:
-	for rn in ribbon_nodes:
-		if is_instance_valid(rn):
-			rn.queue_free()
-	ribbon_nodes.clear()
-	ribbon_mats.clear()
-
-	var holder := Node3D.new()
-	holder.name = "RealTrailRibbons"
-	add_child(holder)
-	ribbon_nodes.append(holder)
-
-	var buf_asphalt := _new_ribbon_buf()
-	var buf_dirt := _new_ribbon_buf()
-	var buf_stone := _new_ribbon_buf()
-	var elev_off := terrain_ref.elevation_offset_m
-
-	for tr_var in trails_list:
-		var tr: Dictionary = tr_var
-		var raw_pts: Array = tr.get("points", [])
-		if raw_pts.size() < 2:
-			continue
-		var surf := String(tr.get("surface", "dirt"))
-		var dense := _densify_trail_pts(raw_pts, 3.2)
-		if dense.size() < 2:
-			continue
-		if surf == "asphalt":
-			_append_ribbon_strip(buf_asphalt, dense, 1.85, 0.70)
-		else:
-			# Split hiking trail by altitude belt: warm dirt in forest, bright granite flagstones above 1520m
-			var run_pts: Array[Vector2] = [dense[0]]
-			var run_alpine := (terrain_ref.get_terrain_height(dense[0].x, dense[0].y) + elev_off) >= 1520.0
-			for i in range(1, dense.size()):
-				var p := dense[i]
-				var is_alp := (terrain_ref.get_terrain_height(p.x, p.y) + elev_off) >= 1520.0
-				run_pts.append(p)
-				if is_alp != run_alpine and run_pts.size() >= 2:
-					if run_alpine:
-						_append_ribbon_strip(buf_stone, run_pts, 1.15, 0.65)
-					else:
-						_append_ribbon_strip(buf_dirt, run_pts, 1.10, 0.60)
-					run_pts = [p]
-					run_alpine = is_alp
-			if run_pts.size() >= 2:
-				if run_alpine:
-					_append_ribbon_strip(buf_stone, run_pts, 1.15, 0.65)
-				else:
-					_append_ribbon_strip(buf_dirt, run_pts, 1.10, 0.60)
-
-	var specs := [
-		{"buf": buf_asphalt, "mat": _make_ribbon_mat("asphalt", "cobble", Color(0.76, 0.78, 0.80), Color(0.68, 0.68, 0.66), 0.75)},
-		{"buf": buf_dirt, "mat": _make_ribbon_mat("dirt", "cobble", Color(1.06, 0.90, 0.68), Color(0.82, 0.76, 0.64), 0.85)},
-		{"buf": buf_stone, "mat": _make_ribbon_mat("cobble", "rock", Color(1.22, 1.18, 1.10), Color(0.66, 0.65, 0.64), 0.80)}
-	]
-	var world_aabb := AABB(Vector3(-terrain_ref.half_world, -20.0, -terrain_ref.half_world), Vector3(terrain_ref.world_size, 2200.0, terrain_ref.world_size))
-	for sp in specs:
-		var buf: Dictionary = sp["buf"]
-		var idx: PackedInt32Array = buf["indices"]
-		if idx.is_empty():
-			continue
-		var arr := []
-		arr.resize(Mesh.ARRAY_MAX)
-		arr[Mesh.ARRAY_VERTEX] = buf["verts"]
-		arr[Mesh.ARRAY_NORMAL] = buf["normals"]
-		arr[Mesh.ARRAY_TEX_UV] = buf["uvs"]
-		arr[Mesh.ARRAY_COLOR] = buf["colors"]
-		arr[Mesh.ARRAY_TANGENT] = buf["tangents"]
-		arr[Mesh.ARRAY_INDEX] = idx
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = sp["mat"]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = world_aabb
-		holder.add_child(mi)
-
-func _build_kst_post_mesh(height_m: float, thick: float, col: Color, stripe_y: float, stripe_h: float, is_pole: bool) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var add_box := func(center: Vector3, sz: Vector3, c: Color) -> void:
-		var hx := sz.x * 0.5
-		var hy := sz.y * 0.5
-		var hz := sz.z * 0.5
-		var pts := [
-			center + Vector3(-hx, -hy, -hz), center + Vector3(hx, -hy, -hz),
-			center + Vector3(hx, hy, -hz), center + Vector3(-hx, hy, -hz),
-			center + Vector3(-hx, -hy, hz), center + Vector3(hx, -hy, hz),
-			center + Vector3(hx, hy, hz), center + Vector3(-hx, hy, hz)
-		]
-		var faces := [
-			[0, 1, 2, 3, Vector3(0, 0, -1)], [5, 4, 7, 6, Vector3(0, 0, 1)],
-			[4, 0, 3, 7, Vector3(-1, 0, 0)], [1, 5, 6, 2, Vector3(1, 0, 0)],
-			[3, 2, 6, 7, Vector3(0, 1, 0)], [4, 5, 1, 0, Vector3(0, -1, 0)]
-		]
-		for f in faces:
-			st.set_color(c)
-			st.set_normal(f[4])
-			st.add_vertex(pts[f[0]])
-			st.add_vertex(pts[f[1]])
-			st.add_vertex(pts[f[2]])
-			st.add_vertex(pts[f[0]])
-			st.add_vertex(pts[f[2]])
-			st.add_vertex(pts[f[3]])
-	var wood_c := Color(0.46, 0.34, 0.22) if not is_pole else Color(0.54, 0.42, 0.28)
-	add_box.call(Vector3(0.0, height_m * 0.5 - 0.12, 0.0), Vector3(thick, height_m + 0.24, thick), wood_c)
-	var bt := thick + 0.018
-	var sh := stripe_h / 3.0
-	var white_c := Color(0.95, 0.94, 0.91)
-	add_box.call(Vector3(0.0, stripe_y - sh, 0.0), Vector3(bt, sh, bt), white_c)
-	add_box.call(Vector3(0.0, stripe_y, 0.0), Vector3(bt, sh * 1.15, bt), col)
-	add_box.call(Vector3(0.0, stripe_y + sh, 0.0), Vector3(bt, sh, bt), white_c)
-	return st.commit()
-
-func _build_kst_rock_mesh(col: Color) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var add_box := func(center: Vector3, sz: Vector3, c: Color) -> void:
-		var hx := sz.x * 0.5
-		var hy := sz.y * 0.5
-		var hz := sz.z * 0.5
-		var pts := [
-			center + Vector3(-hx, -hy, -hz), center + Vector3(hx, -hy, -hz),
-			center + Vector3(hx, hy, -hz), center + Vector3(-hx, hy, -hz),
-			center + Vector3(-hx, -hy, hz), center + Vector3(hx, -hy, hz),
-			center + Vector3(hx, hy, hz), center + Vector3(-hx, hy, hz)
-		]
-		var faces := [
-			[0, 1, 2, 3, Vector3(0, 0, -1)], [5, 4, 7, 6, Vector3(0, 0, 1)],
-			[4, 0, 3, 7, Vector3(-1, 0, 0)], [1, 5, 6, 2, Vector3(1, 0, 0)],
-			[3, 2, 6, 7, Vector3(0, 1, 0)], [4, 5, 1, 0, Vector3(0, -1, 0)]
-		]
-		for f in faces:
-			st.set_color(c)
-			st.set_normal(f[4])
-			st.add_vertex(pts[f[0]])
-			st.add_vertex(pts[f[1]])
-			st.add_vertex(pts[f[2]])
-			st.add_vertex(pts[f[0]])
-			st.add_vertex(pts[f[2]])
-			st.add_vertex(pts[f[3]])
-	var rock_c := Color(0.62, 0.62, 0.61)
-	add_box.call(Vector3(0.0, 0.26, 0.0), Vector3(0.78, 0.84, 0.50), rock_c)
-	add_box.call(Vector3(0.0, 0.74, 0.0), Vector3(0.54, 0.26, 0.36), rock_c * 1.06)
-	var white_c := Color(0.95, 0.94, 0.91)
-	# Crisp large KST blaze painted on BOTH front & back faces of boulder
-	for z_s in [-1.0, 1.0]:
-		var zf: float = float(z_s) * 0.26
-		add_box.call(Vector3(0.0, 0.34, zf), Vector3(0.44, 0.10, 0.03), white_c)
-		add_box.call(Vector3(0.0, 0.45, zf), Vector3(0.44, 0.12, 0.03), col)
-		add_box.call(Vector3(0.0, 0.56, zf), Vector3(0.44, 0.10, 0.03), white_c)
-	return st.commit()
-
-func build_real_kst_markers(trails_list: Array) -> void:
-	for kn in kst_marker_nodes:
-		if is_instance_valid(kn):
-			kn.queue_free()
-	kst_marker_nodes.clear()
-
-	var holder := Node3D.new()
-	holder.name = "RealKSTMarkers"
-	add_child(holder)
-	kst_marker_nodes.append(holder)
-
-	var buckets := {} # key = "kind|color" -> Array[Transform3D]
-	var elev_off := terrain_ref.elevation_offset_m
-	var seen_grid := {} # avoid duplicate markers when trails overlap
-
-	for tr_var in trails_list:
-		var tr: Dictionary = tr_var
-		var is_asphalt := String(tr.get("surface", "dirt")) == "asphalt"
-		var rcol := String(tr.get("color", ""))
-		if not KST_COLORS.has(rcol):
-			continue
-		var pts := _densify_trail_pts(tr.get("points", []), 6.0)
-		if pts.size() < 2:
-			continue
-		var s_acc := 18.0
-		var m_idx := 0
-		var lat_off := 2.35 if is_asphalt else 1.60
-		for i in range(1, pts.size()):
-			var a := pts[i - 1]
-			var b := pts[i]
-			var seg_l := a.distance_to(b)
-			if seg_l < 0.2:
-				continue
-			s_acc += seg_l
-			var h_asl := terrain_ref.get_terrain_height(b.x, b.y) + elev_off
-			var spacing := 26.0 if h_asl < 1560.0 else (24.0 if h_asl < 2050.0 else 22.0)
-			if s_acc < spacing:
-				continue
-			s_acc = 0.0
-			var gk := Vector2i(int(round(b.x / 10.0)), int(round(b.y / 10.0)))
-			if seen_grid.has(gk):
-				continue
-			seen_grid[gk] = true
-			var fwd := (b - a) / seg_l
-			var right := Vector2(-fwd.y, fwd.x)
-			var side := 1.0 if (m_idx % 2 == 0) else -1.0
-			var px := b.x + right.x * lat_off * side
-			var pz := b.y + right.y * lat_off * side
-			if terrain_ref.is_water_at(px, pz):
-				continue
-			var py := terrain_ref.get_terrain_height(px, pz)
-			var yaw := atan2(fwd.x, fwd.y)
-			var kind := "post"
-			if h_asl >= 2050.0:
-				kind = "pole" if (m_idx % 2 == 0) else "rock"
-			elif h_asl >= 1560.0:
-				kind = "rock" if (m_idx % 2 == 0) else "post"
-			var key := "%s|%s" % [kind, rcol]
-			if not buckets.has(key):
-				buckets[key] = []
-			(buckets[key] as Array).append(Transform3D(Basis(Vector3.UP, yaw), Vector3(px, py, pz)))
-			m_idx += 1
-
-	var vmat := StandardMaterial3D.new()
-	vmat.vertex_color_use_as_albedo = true
-	vmat.roughness = 0.68
-	var world_aabb := AABB(Vector3(-terrain_ref.half_world, -20.0, -terrain_ref.half_world), Vector3(terrain_ref.world_size, 2200.0, terrain_ref.world_size))
-	var total_m := 0
-	for key_var in buckets.keys():
-		var key := String(key_var)
-		var parts := key.split("|")
-		var kind := parts[0]
-		var rcol := parts[1]
-		var xfs: Array = buckets[key]
-		if xfs.is_empty():
-			continue
-		var col: Color = KST_COLORS[rcol]
-		var mesh: ArrayMesh
-		var vis_end := 280.0
-		if kind == "pole":
-			mesh = _build_kst_post_mesh(2.45, 0.12, col, 2.05, 0.54, true)
-			vis_end = 360.0
-		elif kind == "rock":
-			mesh = _build_kst_rock_mesh(col)
-			vis_end = 240.0
-		else:
-			mesh = _build_kst_post_mesh(1.72, 0.15, col, 1.32, 0.38, false)
-			vis_end = 280.0
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.instance_count = xfs.size()
-		mm.mesh = mesh
-		for xi in range(xfs.size()):
-			mm.set_instance_transform(xi, xfs[xi])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = vmat
-		mmi.custom_aabb = world_aabb
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_end = vis_end
-		holder.add_child(mmi)
-		total_m += xfs.size()
-	print("REAL_KST_MARKERS total=%d batches=%d" % [total_m, buckets.size()])
 
 func _apply_prop_cull(node: Node, vis_end: float, allow_shadow: bool) -> void:
 	if node is GeometryInstance3D:
@@ -1315,6 +981,9 @@ func clear_all() -> void:
 		if is_instance_valid(cp):
 			cp.queue_free()
 	custom_props.clear()
+	if real_trails != null:
+		real_trails.queue_free()
+		real_trails = null
 	signpost_count = 0
 	_dirt_edge_counter = 0
 	night_lamps.clear()

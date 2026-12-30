@@ -19,6 +19,7 @@ signal quality_cycle_requested()
 signal map_toggle_requested()
 signal minimap_toggle_requested()
 signal teleport_requested(pos: Vector2, label: String)
+signal map_change_requested(map_id: String, start_id: String)
 signal save_requested()
 signal reset_confirmed()
 
@@ -701,6 +702,22 @@ func setup_map(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildings: 
 		hiking_map.set_world_refs(terrain, trails, ferrata, buildings, caves)
 		if not hiking_map.teleport_requested.is_connected(_on_map_teleport):
 			hiking_map.teleport_requested.connect(_on_map_teleport)
+			hiking_map.map_change_requested.connect(func(m: String, s: String): map_change_requested.emit(m, s))
+
+# Covers the screen while another map loads; the picture stays until the new scene draws its first frame
+func show_loading(text: String) -> void:
+	var cover := ColorRect.new()
+	cover.color = Color(0.05, 0.08, 0.07)
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(cover)
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 26)
+	lbl.add_theme_color_override("font_color", Color(0.96, 0.89, 0.68))
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(lbl)
 
 func _on_map_teleport(pos: Vector2, label: String) -> void:
 	teleport_requested.emit(pos, label)

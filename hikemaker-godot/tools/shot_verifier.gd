@@ -8,6 +8,41 @@ extends RefCounted
 const MainScript := preload("res://scripts/main.gd")
 const TEST_COUNT := 24 # Update when adding or removing a VERIFY_ test in step_suite()
 
+# Landmark, landmark to look at, offset from the first one in metres, pitch
+const REAL_SHOTS := {
+	"tatry": [
+		["sliezsky_dom", "velicke_pleso", Vector2(24, 34), 0.05],
+		["polsky_hreben", "vychodna_vysoka", Vector2(0, 0), 0.06],
+		["teryho_chata", "priecne_sedlo", Vector2(0, 0), 0.06],
+		["hrebienok", "lomnicky_stit", Vector2(0, 0), 0.06],
+		["velke_hincovo_pleso", "vysne_koprovske_sedlo", Vector2(0, 0), 0.02],
+		["krivan", "strbske_pleso", Vector2(0, 0), -0.06],
+		["strbske_pleso", "krivan", Vector2(0, 0), 0.05],
+		["tatliakova_chata", "banikov", Vector2(20, 20), 0.08],
+		["banikov", "sivy_vrch", Vector2(0, 0), -0.05],
+		["ziarska_chata", "ziarske_sedlo", Vector2(0, 0), 0.06],
+		["podbanske", "krivan", Vector2(0, 0), 0.05],
+		["tatranska_kotlina", "zdiar", Vector2(0, 0), 0.05],
+	],
+	"teryho": [
+		["hrebienok", "hrebienok", Vector2(12, 20), 0.05],
+		["vodopady", "vodopady", Vector2(10, 26), 0.12],
+		["zamkovskeho", "zamkovskeho", Vector2(16, 22), 0.06],
+		["teryho_chata", "teryho_chata", Vector2(22, 32), 0.06],
+		["priecne_sedlo", "zbojnicka_chata", Vector2(16, 22), 0.08],
+		["zbojnicka_chata", "zbojnicka_chata", Vector2(22, 22), 0.05],
+	],
+	"velicka": [
+		["polianka", "sliezsky_dom", Vector2(0, 0), 0.06],
+		["sliezsky_dom", "velicke_pleso", Vector2(24, 34), 0.05],
+		["velicke_pleso", "gerlach", Vector2(68, 88), 0.06],
+		["dlhe_pleso", "polsky_hreben", Vector2(24, 32), 0.06],
+		["polsky_hreben", "vychodna_vysoka", Vector2(16, 22), 0.06],
+		["vychodna_vysoka", "gerlach", Vector2(0, 0), -0.05],
+	],
+}
+const SHOT_FRAMES := 45 # from the teleport to the picture; indirect light needs about 30 frames
+
 var main: MainScript
 var frame := 0
 var _run_count := 0
@@ -27,67 +62,50 @@ func step_real_map() -> void:
 	if frame == 1 and main.hud != null and main.hud.toast_box != null:
 		for ch in main.hud.toast_box.get_children():
 			ch.queue_free()
-	var shots: Array = []
-	if main._cli_map == "tatry_full":
-		shots = [
-			{"f": 8, "id": "sliezsky_dom", "file": "01_sliezsky.png", "dx": 24.0, "dz": 34.0, "pitch": 0.05, "look_id": "velicke_pleso"},
-			{"f": 22, "id": "polsky_hreben", "file": "02_polsky_hreben.png", "dx": 16.0, "dz": 22.0, "pitch": 0.06, "look_id": "vychodna_vysoka"},
-			{"f": 36, "id": "zbojnicka_chata", "file": "03_zbojnicka.png", "dx": 22.0, "dz": 22.0, "pitch": 0.05, "look_id": "zbojnicka_chata"},
-			{"f": 50, "id": "teryho_chata", "file": "04_teryho.png", "dx": 22.0, "dz": 32.0, "pitch": 0.06, "look_id": "teryho_chata"},
-			{"f": 64, "id": "zamkovskeho", "file": "05_zamkovskeho.png", "dx": 16.0, "dz": 22.0, "pitch": 0.06, "look_id": "zamkovskeho"},
-			{"f": 78, "id": "vodopady", "file": "06_vodopady.png", "dx": 10.0, "dz": 26.0, "pitch": 0.12, "look_id": "vodopady"},
-		]
-	elif main._cli_map == "teryho":
-		shots = [
-			{"f": 8, "id": "hrebienok", "file": "01_hrebienok.png", "dx": 12.0, "dz": 20.0, "pitch": 0.05, "look_id": "hrebienok"},
-			{"f": 22, "id": "vodopady", "file": "02_vodopady.png", "dx": 10.0, "dz": 26.0, "pitch": 0.12, "look_id": "vodopady"},
-			{"f": 36, "id": "zamkovskeho", "file": "03_zamkovskeho.png", "dx": 16.0, "dz": 22.0, "pitch": 0.06, "look_id": "zamkovskeho"},
-			{"f": 50, "id": "teryho_chata", "file": "04_teryho_plesa.png", "dx": 22.0, "dz": 32.0, "pitch": 0.06, "look_id": "teryho_chata"},
-			{"f": 64, "id": "priecne_sedlo", "file": "05_priecne_sedlo.png", "dx": 16.0, "dz": 22.0, "pitch": 0.08, "look_id": "zbojnicka_chata"},
-			{"f": 78, "id": "zbojnicka_chata", "file": "06_zbojnicka.png", "dx": 22.0, "dz": 22.0, "pitch": 0.05, "look_id": "zbojnicka_chata"},
-		]
-	else:
-		shots = [
-			{"f": 8, "id": "polianka", "file": "01_polianka.png", "dx": 10.0, "dz": 14.0, "pitch": 0.06, "look_id": "sliezsky_dom"},
-			{"f": 22, "id": "sliezsky_dom", "file": "02_sliezsky_razcestnik.png", "dx": 24.0, "dz": 34.0, "pitch": 0.05, "look_id": "velicke_pleso"},
-			{"f": 36, "id": "velicke_pleso", "file": "03_velicke_pleso.png", "dx": 68.0, "dz": 88.0, "pitch": 0.06, "look_id": "gerlach"},
-			{"f": 50, "id": "dlhe_pleso", "file": "04_dlhe_pleso.png", "dx": 24.0, "dz": 32.0, "pitch": 0.06, "look_id": "polsky_hreben"},
-			{"f": 64, "id": "polsky_hreben", "file": "05_polsky_hreben.png", "dx": 16.0, "dz": 22.0, "pitch": 0.06, "look_id": "vychodna_vysoka"},
-			{"f": 78, "id": "vychodna_vysoka", "file": "06_vychodna_vysoka.png", "dx": 0.0, "dz": 0.0, "pitch": -0.05, "look_id": "gerlach"},
-		]
-	for sh in shots:
-		if frame == int(sh["f"]):
-			var lm_id := String(sh["id"])
-			var look_id := String(sh["look_id"])
-			var look_pt := Vector2.ZERO
-			var has_lk := false
-			for lm2 in main.terrain.landmarks:
-				if String(lm2["id"]) == look_id:
-					var lp2: Vector3 = lm2["pos"]
-					look_pt = Vector2(lp2.x, lp2.z)
-					has_lk = true
-					break
-			for lm in main.terrain.landmarks:
-				if String(lm["id"]) == lm_id:
-					var p: Vector3 = lm["pos"]
-					var lk: Vector2 = look_pt if has_lk else lm.get("look_at", Vector2(p.x, p.z - 120.0))
-					var dry_p := main._find_dry_pos(p.x + float(sh["dx"]), p.z + float(sh["dz"]))
-					main._place_fp_at(dry_p.x, dry_p.y, lk, float(sh["pitch"]))
-					main.cam_ctrl.set_view_mode("drone", true)
-					main.cam_ctrl.drone_dist = 8.5
-					main.cam_ctrl.drone_pitch = 0.20
-					main.cam_ctrl._sync_immediate()
-					main.terrain.snap_clipmap()
-					print("REAL_SHOT map=%s prep=%s asl=%.0fm" % [main._cli_map, lm_id, main.cam_ctrl.get_feet_elevation()])
-		if frame == int(sh["f"]) + 10:
-			_save_real_shot(String(sh["file"]))
-	if frame == 94:
+	var shots: Array = REAL_SHOTS.get(main._cli_map, REAL_SHOTS["velicka"])
+	var k := (frame - 8) / SHOT_FRAMES
+	var step := (frame - 8) % SHOT_FRAMES
+	if frame >= 8 and k < shots.size():
+		var sh: Array = shots[k]
+		if step == 0:
+			_go_to_real_shot(String(sh[0]), String(sh[1]), sh[2], float(sh[3]))
+		elif step == SHOT_FRAMES - 1:
+			_save_real_shot("%02d_%s.png" % [k + 1, sh[0]])
+	elif k == shots.size() and step == 0:
 		main.hud.set_map_open(true)
-	if frame == 102:
-		_save_real_shot("07_map.png")
-		var all_ok := _ok_count == shots.size() + 1
-		print("REAL_VERIFY_DONE saved=%d expected=%d ok=%s" % [_ok_count, shots.size() + 1, str(all_ok)])
+	elif k == shots.size() and step == SHOT_FRAMES - 1:
+		_save_real_shot("%02d_map.png" % (k + 1))
+		main.hud.hiking_map.view_zoom = 1.0
+		main.hud.hiking_map._clamp_view_center()
+		main.hud.hiking_map._maps_popup.visible = true
+	elif k == shots.size() + 1 and step == SHOT_FRAMES - 1:
+		_save_real_shot("%02d_choice.png" % (k + 1))
+		var all_ok := _ok_count == shots.size() + 2
+		print("REAL_VERIFY_DONE saved=%d expected=%d ok=%s" % [_ok_count, shots.size() + 2, str(all_ok)])
 		main.get_tree().quit(0 if all_ok else 1)
+
+func _go_to_real_shot(id: String, look_id: String, offset: Vector2, pitch: float) -> void:
+	var at := Vector2.INF
+	var look := Vector2.INF
+	for lm in main.terrain.landmarks:
+		var p := Vector2(lm["pos"].x, lm["pos"].z)
+		if String(lm["id"]) == id:
+			at = p
+			if look == Vector2.INF:
+				look = lm["look_at"]
+		if String(lm["id"]) == look_id:
+			look = p
+	if at == Vector2.INF:
+		push_error("REAL_SHOT: map %s has no landmark %s" % [main._cli_map, id])
+		return
+	var dry := main._find_dry_pos(at.x + offset.x, at.y + offset.y) if offset != Vector2.ZERO else main._landmark_arrival_pos(Vector3(at.x, 0.0, at.y))
+	main._place_fp_at(dry.x, dry.y, look, pitch)
+	main.cam_ctrl.set_view_mode("drone", true)
+	main.cam_ctrl.drone_dist = 8.5
+	main.cam_ctrl.drone_pitch = 0.20
+	main.cam_ctrl._sync_immediate()
+	main.terrain.snap_clipmap()
+	print("REAL_SHOT map=%s prep=%s asl=%.0fm" % [main._cli_map, id, main.cam_ctrl.get_feet_elevation()])
 
 func _save_real_shot(file: String) -> void:
 	var img := main.get_viewport().get_texture().get_image()
@@ -850,8 +868,8 @@ func step_suite() -> void:
 		main.hud.set_map_open(false)
 		var m_closed := not main.hud.is_map_open()
 		var map_ok := (
-			int(msum.get("tex_w", 0)) == 512
-			and int(msum.get("tex_h", 0)) == 512
+			int(msum.get("tex_w", 0)) == HikingMapUI.TEX_SIZE
+			and int(msum.get("tex_h", 0)) == HikingMapUI.TEX_SIZE
 			and int(msum.get("entry_count", 0)) >= 26
 			and int(msum.get("ferrata_count", 0)) >= 4
 			and int(msum.get("boardwalk_count", 0)) >= 7
