@@ -119,7 +119,9 @@ def _get_godot_pid() -> int | None:
                 cmd = (entry / "cmdline").read_bytes()
             except OSError:
                 continue
-            if b"godot" in cmd and b"hikemaker-godot" in cmd:
+            # The program itself: this server and the tests have the name of the project in their commands too
+            args = cmd.split(b"\0")
+            if Path(os.fsdecode(args[0])).name.lower().startswith("godot") and b"hikemaker-godot" in cmd and b"--headless" not in args:
                 return int(entry.name)
     except OSError:
         return None
