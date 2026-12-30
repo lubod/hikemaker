@@ -29,6 +29,9 @@ var mossy_rock_mat: ShaderMaterial
 
 var chunk_buckets: Array = []
 var collider_chunks: Array = []
+const COL_CELL_M := 8.0
+const COL_MARGIN_M := 6.0 # how far from a cell its collider list stays complete
+var _col_cells := {}
 var _rock_col_templates := {}
 var _rock_mesh_chunks: Array = []
 var _rock_bodies: Array[StaticBody3D] = []
@@ -1796,6 +1799,7 @@ func _spawn_paired_chunk(c: int, items: Array, mesh_a: Mesh, mat_a: Material, me
 			var cs: Dictionary = (it["col_spec"] as Dictionary).duplicate()
 			cs["cleared"] = cleared_ref
 			(collider_chunks[c] as Array).append(cs)
+			_col_cells.clear()
 
 	var velicka_aabb := AABB(local_min, (local_max - local_min).max(Vector3(10.0, 10.0, 10.0)))
 	var is_vel := _terrain_ref != null and _terrain_ref.is_real_tatry_map()
@@ -1909,6 +1913,7 @@ func _spawn_single_chunk(
 				var cs: Dictionary = (it["col_spec"] as Dictionary).duplicate()
 				cs["cleared"] = cleared_ref
 				(collider_chunks[c] as Array).append(cs)
+				_col_cells.clear()
 			if rock_mesh_key != "":
 				(_rock_mesh_chunks[c] as Array).append({
 					"xf": xf,
@@ -2515,17 +2520,11 @@ func _resolve_circle_vs_obb(p: Vector2, c_entry: Dictionary, pr: float) -> Dicti
 	var world_push := Vector2(rx * push_local.x + fx * push_local.y, rz * push_local.x + fz * push_local.y)
 	return {"hit": true, "inside": inside_rect, "pos": p + world_push}
 
-func resolve_player_movement(pos: Vector2, feet_y: float, player_radius: float) -> Dictionary:
-	var cur := pos
-	var support_y := -9999.0
-	var hit_kind := ""
-	var brush_drag := 0.0
-	var reach := player_radius + 10.5
-
-	var cx0 := clampi(int((cur.x - reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
-	var cx1 := clampi(int((cur.x + reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
-	var cz0 := clampi(int((cur.y - reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
-	var cz1 := clampi(int((cur.y + reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
+func _colliders_in_reach(pos: Vector2, reach: float) -> Array:
+	var cx0 := clampi(int((pos.x - reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
+	var cx1 := clampi(int((pos.x + reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
+	var cz0 := clampi(int((pos.y - reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
+	var cz1 := clampi(int((pos.y + reach + _half_world) / _chunk_span), 0, SPATIAL_CHUNKS - 1)
 
 	var nearby: Array = []
 	for cz in range(cz0, cz1 + 1):
@@ -2533,6 +2532,43 @@ func resolve_player_movement(pos: Vector2, feet_y: float, player_radius: float) 
 			var bucket: Array = collider_chunks[cz * SPATIAL_CHUNKS + cx]
 			for c_var in bucket:
 				nearby.append(c_var)
+	return nearby
+
+# Colliders that can touch anything within COL_MARGIN_M of the 8 m cell around pos.
+# The chunks are hundreds of metres wide on the real maps, too many colliders to scan on every step.
+func _colliders_near(pos: Vector2) -> Array:
+	var key := Vector2i((pos / COL_CELL_M).floor())
+	if _col_cells.has(key):
+		return _col_cells[key]
+	var center := (Vector2(key) + Vector2(0.5, 0.5)) * COL_CELL_M
+	var cell_r := COL_CELL_M * 0.7072 + COL_MARGIN_M
+	var out: Array = []
+	for col_var in _colliders_in_reach(center, cell_r + 10.5):
+		var col: Dictionary = col_var
+		var is_obb := String(col["kind"]) == "obb"
+		var c := Vector2(float(col["cx"]), float(col["cz"])) if is_obb else Vector2(float(col["x"]), float(col["z"]))
+		var r := Vector2(float(col["hx"]), float(col["hz"])).length() if is_obb else float(col["r"])
+		if center.distance_to(c) <= cell_r + r:
+			out.append(col)
+	if _col_cells.size() > 4096:
+		_col_cells.clear()
+	_col_cells[key] = out
+	return out
+
+func resolve_player_movement(pos: Vector2, feet_y: float, player_radius: float) -> Dictionary:
+	if player_radius < COL_MARGIN_M:
+		var res := _resolve_against(_colliders_near(pos), pos, feet_y, player_radius)
+		if float(res["max_push"]) + player_radius < COL_MARGIN_M:
+			return res
+	# Pushed out of the cell's margin: use every collider around
+	return _resolve_against(_colliders_in_reach(pos, player_radius + 10.5), pos, feet_y, player_radius)
+
+func _resolve_against(nearby: Array, pos: Vector2, feet_y: float, player_radius: float) -> Dictionary:
+	var cur := pos
+	var max_push := 0.0
+	var support_y := -9999.0
+	var hit_kind := ""
+	var brush_drag := 0.0
 
 	for _pass in range(8):
 		for c_var in nearby:
@@ -2563,6 +2599,7 @@ func resolve_player_movement(pos: Vector2, feet_y: float, player_radius: float) 
 					var d := sqrt(d2)
 					var push_dir := Vector2(1.0, 0.0) if d < 0.001 else (dv / d)
 					cur = cpos + push_dir * min_d
+					max_push = maxf(max_push, cur.distance_to(pos))
 					hit_kind = String(col["hit"])
 			elif kind == "obb":
 				if climbable and feet_y >= top_y - 0.28:
@@ -2576,13 +2613,15 @@ func resolve_player_movement(pos: Vector2, feet_y: float, player_radius: float) 
 				var obb_res := _resolve_circle_vs_obb(cur, col, player_radius)
 				if bool(obb_res["hit"]):
 					cur = obb_res["pos"]
+					max_push = maxf(max_push, cur.distance_to(pos))
 					hit_kind = String(col["hit"])
 
 	return {
 		"pos": cur,
 		"support_y": support_y,
 		"hit_kind": hit_kind,
-		"brush_drag": brush_drag
+		"brush_drag": brush_drag,
+		"max_push": max_push
 	}
 
 func find_climbable_rock_ahead(pos: Vector2, feet_y: float, fwd_2d: Vector2, max_dist: float = 1.75) -> Dictionary:
