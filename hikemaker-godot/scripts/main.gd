@@ -17,6 +17,12 @@ var micro_fauna: MicroFaunaSystem
 var trails: TrailSystem
 var ferrata: FerrataSystem
 var lifts: LiftSystem = null # only on maps that have them
+var streams: RealStreams # maps with gorges
+var rivers: RealStreams
+var gorge_ways: GorgeWays
+var _oneway_last := Vector2.ZERO
+var _oneway_wrong := 0.0
+var _oneway_quiet := 0.0
 var buildings: BuildingSystem
 var visitors: VisitorSystem
 var cam_ctrl: CameraController
@@ -121,7 +127,7 @@ func _ready() -> void:
 			var t0: Dictionary = terrain.real_tarns[0]
 			var tc: Vector2 = t0["center"]
 			tarn_p = Vector3(tc.x, float(t0["water_y"]), tc.y)
-		atmosphere.configure_for_map(_cli_map, wf_p, tarn_p)
+		atmosphere.configure_for_map(_cli_map, terrain.real_map_data.has("walkways"), wf_p, tarn_p)
 		terrain.finalize_startup_collision()
 		nature.setup(terrain, [], null)
 		trails.setup(terrain, nature, buildings)
@@ -633,7 +639,16 @@ func _build_real_tatry_world() -> void:
 		sp["x"] = dry.x
 		sp["z"] = dry.y
 		signposts.append(sp)
-	trails.add_real_network(raw_trails, signposts)
+	var water: Array = data.get("streams", [])
+	if not water.is_empty():
+		streams = RealStreams.new()
+		add_child(streams)
+		streams.setup_water(terrain, water, false)
+		rivers = RealStreams.new()
+		add_child(rivers)
+		rivers.setup_water(terrain, water, true)
+		nature.real.streams = streams.index
+	trails.add_real_network(raw_trails, signposts, streams.index if streams != null else null)
 	nature.real.trails = trails.real_trails
 	terrain.paint_real_trails(trails.real_trails.painted_lines())
 
@@ -664,7 +679,8 @@ func _build_real_tatry_world() -> void:
 		for lift in data["lifts"]:
 			lifts.add_lift(lift, nature.real)
 
-	# Real iron chains (via ferrata)
+	# Real iron chains (via ferrata); in the gorges ladders, iron steps and footbridges
+	var gorges := data.has("walkways")
 	for fr_var in data.get("ferratas", []):
 		var fr: Dictionary = fr_var
 		var pts2: Array = []
@@ -679,7 +695,11 @@ func _build_real_tatry_world() -> void:
 				"style": String(fr.get("style", "chains")),
 				"summit_cross": bool(fr.get("summit_cross", false)),
 				"points": pts2
-			})
+			}.merged({"straight": true, "sign": false, "view": 420.0} if gorges else {}))
+	if gorges:
+		gorge_ways = GorgeWays.new()
+		add_child(gorge_ways)
+		gorge_ways.setup_ways(terrain, ferrata, data["walkways"], data["handlines"])
 
 	nature.end_batch_edit()
 	terrain.end_batch_edit()
@@ -687,6 +707,33 @@ func _build_real_tatry_world() -> void:
 		_cli_map, raw_trails.size(), trails.nodes.size(), trails.edges.size(),
 		ferrata.ferratas.size(), terrain.real_tarns.size(), trails.signpost_count, terrain.landmarks.size()
 	])
+
+func _update_around(p: Vector3) -> void:
+	for part: CellStreamer in [trails.real_trails, streams, rivers, gorge_ways]:
+		if part != null:
+			part.update(p)
+	if streams != null and audio.river_player != null:
+		# The nearest running water can be heard
+		var at := Vector2(p.x, p.z)
+		var near := streams.index.closest(at, 45.0)
+		if near.is_empty():
+			near = rivers.index.closest(at, 70.0)
+		var q: Vector2 = near.get("point", Vector2(at.x, at.y + 5000.0))
+		audio.water_pos = Vector3(q.x, terrain.get_terrain_height(q.x, q.y) + 0.5 if not near.is_empty() else p.y, q.y)
+
+# The gorges are walked only upwards; whoever goes back is told so, but not stopped
+func _check_oneway(dt: float) -> void:
+	_oneway_quiet = maxf(0.0, _oneway_quiet - dt)
+	var at := Vector2(cam_ctrl.player_pos.x, cam_ctrl.player_pos.z)
+	var step := at - _oneway_last
+	_oneway_last = at
+	if _oneway_quiet > 0.0 or step.length() < 0.004 or step.length() > 2.0:
+		return
+	_oneway_wrong = _oneway_wrong + dt if trails.real_trails.is_against_oneway(at, step) else 0.0
+	if _oneway_wrong > 1.5:
+		_oneway_wrong = 0.0
+		_oneway_quiet = 45.0
+		hud.push_toast("Jednosmerná trasa", "Touto roklinou sa smie ísť len opačným smerom.", "warning")
 
 func _spawn_at_real_landmark(lm_id: String) -> void:
 	for lm in terrain.landmarks:
@@ -1349,7 +1396,8 @@ func _process(dt: float) -> void:
 
 	terrain.update_weather(elapsed, w_state)
 	if trails.real_trails != null:
-		trails.real_trails.update(cam_ctrl.player_pos)
+		_update_around(cam_ctrl.player_pos)
+		_check_oneway(step_dt)
 		nature.real.update(cam_ctrl.player_pos)
 		nature.set_camera_behind(cam_ctrl.view_mode == "drone")
 		terrain.update_lake_probes(cam_ctrl.player_pos)
@@ -1477,6 +1525,9 @@ func _place_fp_at(px: float, pz: float, look_target: Vector2, p_pitch: float = -
 	cam_ctrl._sync_immediate()
 	if trails.real_trails != null:
 		trails.real_trails.load_now(cam_ctrl.player_pos, 200.0)
+		for part: CellStreamer in [streams, gorge_ways]:
+			if part != null:
+				part.load_now(cam_ctrl.player_pos, 200.0)
 		nature.real.load_now(cam_ctrl.player_pos, verify_routes_path == "")
 
 func _find_dry_pos(sx: float, sz: float) -> Vector2:

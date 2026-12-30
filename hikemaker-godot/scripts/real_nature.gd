@@ -36,6 +36,7 @@ const NEAR_SETS := [
 ]
 
 var trails: RealTrails
+var streams: LineIndex
 var _terrain: TerrainSystem
 var _meshes := {} # name -> [Mesh, Material or null for the materials of the mesh]
 var _rock_hull := PackedVector3Array() # corners of a boulder, for its collisions
@@ -137,7 +138,7 @@ func _add_plant(out: PackedFloat32Array, kind: int, x: float, z: float, center: 
 		sc = 0.75 + 0.6 * r2
 		gap = 1.1
 	var p := Vector2(x, z)
-	if (trails != null and trails.is_near(p, gap)) or _in_zone(p, sc if kind <= ROCK else 0.0) or _terrain.is_water_at(x, z):
+	if (trails != null and trails.is_near(p, gap)) or (streams != null and streams.is_near(p, 0.8 if kind >= ROCK else 1.6)) or _in_zone(p, sc if kind <= ROCK else 0.0) or _terrain.is_water_at(x, z):
 		return
 	var n := _terrain.get_terrain_normal(x, z)
 	var steep := 1.0 - n.y

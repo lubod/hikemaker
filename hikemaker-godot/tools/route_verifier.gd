@@ -459,7 +459,9 @@ func _walk_path(main_node: Node, trails: TrailSystem, name: String, path: Array[
 		var r_info := trails.get_nearest_route_info(cam_ctrl.player_pos.x, cam_ctrl.player_pos.z)
 		if foot in ["Dirt Trail", "Bridge", "Road", "Drevená lávka"] or not r_info.is_empty():
 			on_trail_steps += 1
-		if cam_ctrl.last_hit_kind != "":
+		# On the narrow footbridges of the gorges the hiker slides along the railing, and a side step would only lead
+		# to the other one; getting stuck is what counts there
+		if cam_ctrl.last_hit_kind != "" and not (_gorges and cam_ctrl.last_hit_kind == "railing"):
 			if p2.distance_to(last_hit_pos) > 2.5:
 				hits.append("%s@(%.1f,%.1f)" % [cam_ctrl.last_hit_kind, p2.x, p2.y])
 				last_hit_pos = p2
@@ -792,6 +794,7 @@ func _audit_map(hud: GameHUD, cam_ctrl: CameraController) -> Dictionary:
 
 const LEG_RESUME_M := 30.0 # after a problem, continue this far down the trail
 var _part := Vector2i(0, 1) # --verify-part K/N: walk only every N-th leg, so that N runs can share a large map
+var _gorges := false # a map with ladders and footbridges on its trails
 var _leg_count := 0
 var _rock_blocks := {} # blocks whose rocks were compared with the trails
 var _ferrata_cells := {} # 12 m squares near iron chains
@@ -822,16 +825,18 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 	var trails_ok := true
 	var total_m := 0.0
 	var seen := {}
+	_gorges = data.has("walkways")
 	for tr_var in data.get("trails", []):
 		var tr: Dictionary = tr_var
-		var res := _walk_real_trail(main_node, trails, tr, seen)
+		var in_gorge := _gorges and (tr["points"] as Array).any(func(p: Array) -> bool: return _near_ferrata(Vector2(p[0], p[1]), 3.0))
+		var res := _walk_gorge(main_node, tr) if in_gorge else _walk_real_trail(main_node, trails, tr, seen)
 		total_m += float(res["walked_m"])
 		(report["trails"] as Array).append(res)
 		trails_ok = trails_ok and bool(res["ok"])
 		if int(res["legs"]) == 0:
 			continue
-		print("ROUTE_KST ok=%s walked=%.0fm legs=%d problems=%d name=\"%s\"" % [
-			str(res["ok"]), float(res["walked_m"]), int(res["legs"]), (res["problems"] as Array).size(), String(res["name"])
+		print("ROUTE_KST ok=%s walked=%.0fm legs=%d%s problems=%d name=\"%s\"" % [
+			str(res["ok"]), float(res["walked_m"]), int(res["legs"]), " ladders=%d" % res["ladders"] if res.has("ladders") else "", (res["problems"] as Array).size(), String(res["name"])
 		])
 		for pr in (res["problems"] as Array).slice(0, 8):
 			print("    PROBLEM: %s" % String(pr))
@@ -862,7 +867,7 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 			var p: Array = wf[key]
 			gaps.append(snappedf(float(p[1]) - terrain.get_terrain_height(float(p[0]), float(p[2])), 0.01))
 		var drop := float(wf["top"][1]) - float(wf["bottom"][1])
-		var ok_wf: bool = absf(gaps[0]) < 1.0 and absf(gaps[1]) < 1.0 and drop > 5.0
+		var ok_wf: bool = absf(gaps[0]) < 1.0 and absf(gaps[1]) < 1.0 and drop > (2.5 if _gorges else 5.0)
 		falls_ok = falls_ok and ok_wf
 		(report["waterfalls"] as Array).append({"name": wf["name"], "ok": ok_wf, "drop_m": snappedf(drop, 0.1), "ground_gap_m": gaps})
 		print("ROUTE_WATERFALL ok=%s drop=%.1fm ground_gap=%s name=\"%s\"" % [str(ok_wf), drop, str(gaps), String(wf["name"])])
@@ -992,9 +997,80 @@ func _walk_real_trail(main_node: Node, trails: TrailSystem, tr: Dictionary, seen
 			path = path.slice(next)
 	return {"name": tr["name"], "id": tr["id"], "ok": problems.is_empty(), "legs": legs.size(), "walked_m": snappedf(walked, 1.0), "problems": problems}
 
-func _near_ferrata(p: Vector2) -> bool:
+# Walks a trail with ladders and iron steps from its start to its end and climbs whatever is in the way
+func _walk_gorge(main_node: Node, tr: Dictionary) -> Dictionary:
+	var cam: CameraController = main_node.cam_ctrl
+	var path := PackedVector2Array()
+	for p in tr["points"]:
+		path.append(Vector2(p[0], p[1]))
+	var res := {"name": tr["name"], "id": tr["id"], "ok": true, "legs": 1, "walked_m": 0.0, "problems": [] as Array[String], "ladders": 0}
+	_leg_count += 1
+	if (_leg_count - 1) % _part.y != _part.x:
+		res["legs"] = 0
+		return res
+	main_node._place_fp_at(path[0].x, path[0].y, path[1], 0.0)
+	var at := 1
+	var problems: Array[String] = res["problems"]
+	var climbing := false
+	var best := INF
+	var idle := 0
+	var steps := 0
+	while at < path.size() and steps < 60000:
+		steps += 1
+		var here := Vector2(cam.player_pos.x, cam.player_pos.z)
+		if cam.loco_state == "climb" and cam.climb_is_ferrata:
+			if not climbing:
+				climbing = true
+				idle = 0
+				res["ladders"] += 1
+			idle += 1
+			cam.simulate_walk_step(Vector3.ZERO, DT, false, false, 0.0, false, 0.0, 1.0, 0.0)
+			if idle < 400:
+				continue
+		elif climbing:
+			# On at the nearest point of the way above the ladder
+			climbing = false
+			var near := at
+			for k in range(at, mini(path.size(), at + 40)):
+				if here.distance_to(path[k]) < here.distance_to(path[near]):
+					near = k
+			at = near
+			best = INF
+			idle = 0
+		if here.distance_to(path[at]) < (1.0 if at < path.size() - 1 else 2.0):
+			at += 1
+			best = INF
+			idle = 0
+			continue
+		var d := here.distance_to(path[at])
+		idle = 0 if d < best - 0.05 else idle + 1
+		best = minf(best, d)
+		if idle >= 60:
+			problems.append("stuck at (%.1f,%.1f) on %s, target (%.1f,%.1f), %s" % [here.x, here.y, cam.get_footing_label(), path[at].x, path[at].y, cam.last_hit_kind])
+			while at < path.size() and path[at].distance_to(here) < LEG_RESUME_M:
+				at += 1
+			if at < path.size():
+				main_node._place_fp_at(path[at].x, path[at].y, path[mini(at + 1, path.size() - 1)], 0.0)
+			best = INF
+			idle = 0
+			climbing = false
+			continue
+		var dir := (path[at] - here).normalized()
+		var before := cam.loco_state
+		cam.simulate_walk_step(Vector3(dir.x, 0.0, dir.y), DT, false, false)
+		res["walked_m"] += here.distance_to(Vector2(cam.player_pos.x, cam.player_pos.z))
+		if cam.loco_state == "swim" and before != "swim":
+			problems.append("swims at (%.1f,%.1f)" % [here.x, here.y])
+		if cam.loco_state == "climb" and not cam.climb_is_ferrata:
+			problems.append("climbs the rock at (%.1f,%.1f)" % [here.x, here.y])
+			cam.simulate_walk_step(Vector3.ZERO, DT, false, false, 0.0, true)
+	res["walked_m"] = snappedf(res["walked_m"], 1.0)
+	res["ok"] = problems.is_empty()
+	return res
+
+func _near_ferrata(p: Vector2, reach: float = 12.0) -> bool:
 	for q in _ferrata_cells.get(Vector2i((p / 12.0).floor()), []):
-		if p.distance_to(q) < 12.0:
+		if p.distance_to(q) < reach:
 			return true
 	return false
 

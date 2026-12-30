@@ -69,6 +69,7 @@ var ferrata_id := ""
 var ferrata_s := 0.0
 var ferrata_name := ""
 var ferrata_grade := ""
+var ferrata_forward := 1.0
 var ferrata_ik_data := {}
 var walk_vel_xz := Vector2.ZERO
 var _turn_bank := 0.0
@@ -314,6 +315,8 @@ func _try_clip_ferrata(push_dir_2d: Vector2, max_dist: float = 2.35) -> bool:
 	climb_top_y = -9999.0
 	ferrata_id = fid
 	ferrata_s = fs
+	# Forward on a ladder of a trail means the way the hiker was walking, so from its top down
+	ferrata_forward = -1.0 if bool(ferrata_ref.is_plain(fid)) and float(fh["s"]) > float(fh["total_len"]) * 0.5 else 1.0
 	ferrata_name = String(sp["name"])
 	ferrata_grade = String(sp["grade"])
 	is_underwater = false
@@ -341,7 +344,7 @@ func _try_clip_ferrata(push_dir_2d: Vector2, max_dist: float = 2.35) -> bool:
 	}
 	climb_accum = 0.0
 	current_surface = "rock"
-	footing_label = "Via Ferrata • %s (%s)" % [ferrata_name, ferrata_grade]
+	footing_label = ferrata_ref.climb_label(ferrata_id)
 	climb_grip_triggered.emit(true)
 	return true
 
@@ -1417,7 +1420,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 		return 0.0
 
 	if climb_is_ferrata and ferrata_ref != null:
-		var drive := climb_up
+		var drive := climb_up * ferrata_forward
 		if absf(drive) < 0.05 and move_dir.length_squared() > 0.0001:
 			var fm2 := Vector2(move_dir.x, move_dir.z).normalized()
 			var f_cur: Dictionary = ferrata_ref.sample_ferrata_at(ferrata_id, ferrata_s, climb_phase)
@@ -1498,7 +1501,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 		}
 		_last_climb_input = Vector2(0.0, drive)
 		current_surface = "rock"
-		footing_label = "Via Ferrata • %s (%s)" % [ferrata_name, ferrata_grade]
+		footing_label = ferrata_ref.climb_label(ferrata_id)
 		var f_moved := absf(ferrata_s - old_s)
 		if absf(drive) > 0.05 and f_moved > 0.002:
 			climb_phase += dt * (6.8 if sprinting else 4.8) * (1.0 if drive >= 0.0 else -1.0)
@@ -1768,7 +1771,7 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 		surf_mult = 1.16
 	elif on_bw:
 		current_surface = "bridge"
-		footing_label = "Drevená lávka"
+		footing_label = ferrata_ref.deck_label(player_pos.x, player_pos.z)
 		surf_mult = 1.14
 	elif on_deck:
 		current_surface = "bridge"

@@ -575,7 +575,8 @@ func _build_velicka_water_and_waterfall() -> void:
 		var ba: Array = wf.get("bottom", [0.0, 805.0, -1080.0])
 		var p_top := Vector3(float(ta[0]), float(ta[1]), float(ta[2]))
 		var p_bot := Vector3(float(ba[0]), float(ba[1]), float(ba[2]))
-		var wf_w := maxf(8.0, float(wf.get("width", 7.5)))
+		var wf_w := float(wf.get("width", 8.0))
+		var small := wf_w < 4.0 # in the gorges
 		var fall_dir := Vector2(p_bot.x - p_top.x, p_bot.z - p_top.z)
 		var yaw := atan2(fall_dir.x, fall_dir.y)
 		var fall_len := fall_dir.length() + 6.0
@@ -596,7 +597,7 @@ func _build_velicka_water_and_waterfall() -> void:
 			var mid := start + fall_dir * along
 			var pt := mid + side_dir * v.x
 			var ground := minf(get_terrain_height(mid.x, mid.y), get_terrain_height(pt.x, pt.y))
-			var bulge := 0.45 + 0.35 * cos(v.x / wf_w * PI)
+			var bulge := (0.45 + 0.35 * cos(v.x / wf_w * PI)) * (0.35 if small else 1.0)
 			wf_verts[i] = Vector3(v.x, ground - p_bot.y + bulge, along)
 		wf_surf[Mesh.ARRAY_VERTEX] = wf_verts
 		var wf_raw := ArrayMesh.new()
@@ -617,27 +618,27 @@ func _build_velicka_water_and_waterfall() -> void:
 		var v_mi := MeshInstance3D.new()
 		v_mi.mesh = wf_mesh
 		v_mi.material_override = waterfall_veil_material
-		v_mi.position = w_mi.position + Vector3(0.0, 0.5, 0.0)
+		v_mi.position = w_mi.position + Vector3(0.0, 0.18 if small else 0.5, 0.0)
 		v_mi.rotation.y = yaw
 		v_mi.scale = Vector3(1.12, 1.0, 1.0)
 		v_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(v_mi)
 
 		var m_part := GPUParticles3D.new()
-		m_part.amount = 220
+		m_part.amount = 60 if small else 220
 		m_part.lifetime = 2.6
-		m_part.position = p_bot + Vector3(0.0, 1.2, 0.0)
+		m_part.position = p_bot + Vector3(0.0, 0.4 if small else 1.2, 0.0)
 		m_part.visibility_aabb = AABB(Vector3(-18.0, -4.0, -18.0), Vector3(36.0, 26.0, 36.0))
 		var pm := ParticleProcessMaterial.new()
 		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-		pm.emission_box_extents = Vector3(wf_w * 0.7, 1.0, 3.5)
+		pm.emission_box_extents = Vector3(wf_w * 0.7, 0.5, 0.8) if small else Vector3(wf_w * 0.7, 1.0, 3.5)
 		pm.direction = Vector3(0.0, 1.0, 0.25)
 		pm.spread = 36.0
 		pm.initial_velocity_min = 1.6
 		pm.initial_velocity_max = 3.5
 		pm.gravity = Vector3(0.0, -0.7, 0.0)
-		pm.scale_min = 3.2
-		pm.scale_max = 6.5
+		pm.scale_min = 1.4 if small else 3.2
+		pm.scale_max = 3.0 if small else 6.5
 		m_part.process_material = pm
 		var quad := QuadMesh.new()
 		quad.size = Vector2(1.0, 1.0)
@@ -647,7 +648,12 @@ func _build_velicka_water_and_waterfall() -> void:
 		mist_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		mist_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		mist_mat.albedo_texture = _create_soft_mist_texture()
-		mist_mat.albedo_color = Color(0.90, 0.95, 0.98, 0.18)
+		mist_mat.albedo_color = Color(0.90, 0.95, 0.98, 0.07 if small else 0.18)
+		if small: # one can stand right in it
+			mist_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+			mist_mat.distance_fade_min_distance = 1.5
+			mist_mat.distance_fade_max_distance = 7.0
+			m_part.visibility_range_end = 150.0
 		quad.material = mist_mat
 		m_part.draw_pass_1 = quad
 		add_child(m_part)

@@ -22,6 +22,14 @@ const MAPS := [
 		]
 	},
 	{
+		"id": "slovensky_raj", "name": "Slovenský raj", "about": "Skutočný terén 1:1, 20 × 15 km, rokliny, rebríky a lávky",
+		"starts": [
+			["podlesok", "Podlesok"], ["sucha_bela", "Suchá Belá"], ["hrdlo_hornadu", "Prielom Hornádu"], ["klastorisko", "Kláštorisko"], ["cingov", "Čingov"],
+			["tomasovsky_vyhlad", "Tomášovský výhľad"], ["letanovsky_mlyn", "Letanovský mlyn"], ["piecky", "Piecky"], ["velky_sokol", "Veľký Sokol"], ["kysel", "Kyseľ"],
+			["sokolia_dolina_dolny_koniec", "Sokolia dolina"], ["zejmarska_roklina_dolny_koniec", "Zejmarská roklina"], ["geravy", "Geravy"], ["dobsinska_ladova_jaskyna", "Dobšinská ľadová jaskyňa"]
+		]
+	},
+	{
 		"id": "velicka", "name": "Velická dolina", "about": "Podrobný terén 3,5 m, 7 × 7 km pod Gerlachom",
 		"starts": [["sliezsky_dom", "Sliezsky dom"], ["polianka", "Tatranská Polianka"], ["polsky_hreben", "Poľský hrebeň"]]
 	},

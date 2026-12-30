@@ -42,6 +42,7 @@ var sun: DirectionalLight3D
 var _filmic_lut_3d: ImageTexture3D = null
 
 var time_of_day := 9.2
+var in_gorges := false # a map of narrow gorges
 var auto_cycle := false
 var sky_time := 0.0
 
@@ -280,11 +281,14 @@ func _build_mist_volumes() -> void:
 		add_child(fv)
 		mist_volumes.append(fv)
 
-func configure_for_map(map_mode: String, waterfall_pos: Vector3 = Vector3.ZERO, tarn_pos: Vector3 = Vector3.ZERO) -> void:
+func configure_for_map(map_mode: String, gorges: bool, waterfall_pos: Vector3 = Vector3.ZERO, tarn_pos: Vector3 = Vector3.ZERO) -> void:
 	real_tatry_mode = (map_mode != "wilderness")
+	in_gorges = gorges
 	if not real_tatry_mode:
 		return
 	env.sdfgi_energy = 0.95 # whole slopes lie in the shade of the mountains; with less they turn black
+	if in_gorges:
+		env.sdfgi_energy = 2.4 # little of the sky is seen from the bottom of a gorge
 	if cam_attr != null:
 		cam_attr.dof_blur_far_distance = 1800.0
 		cam_attr.dof_blur_far_transition = 700.0

@@ -2,7 +2,7 @@
 # Walks every trail of the real maps in several runs at once, but only as many as the memory allows.
 #
 # Usage: tools/check_routes.sh [--jobs N] [--reserve GB] [--out DIR] [MAP ...]
-#   MAP            tatry | nizke_tatry | velicka | teryho (default: all of them)
+#   MAP            tatry | nizke_tatry | slovensky_raj | velicka | teryho (default: all of them)
 #   --jobs N       at most N runs at once (default: half of the processor threads)
 #   --reserve GB   memory that stays free for other programs (default: a quarter of the RAM)
 #   --out DIR      logs and reports (default: a new directory in /tmp)
@@ -14,7 +14,7 @@ PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GODOT="${GODOT:-godot}"
 JOB_MB=1800      # what one run takes on the largest map, with some room
 JOB_MAX_MB=3000
-declare -A PARTS=([tatry]=16 [nizke_tatry]=16 [velicka]=4 [teryho]=4)
+declare -A PARTS=([tatry]=16 [nizke_tatry]=16 [slovensky_raj]=12 [velicka]=4 [teryho]=4)
 
 total_mb() { awk '/^MemTotal/{print int($2 / 1024)}' /proc/meminfo; }
 free_mb() { awk '/^MemAvailable/{print int($2 / 1024)}' /proc/meminfo; }
@@ -29,7 +29,7 @@ while [ $# -gt 0 ]; do
     *) [ -n "${PARTS[$1]:-}" ] || { echo "ERROR: unknown map or option '$1'" >&2; exit 2; }; maps+=("$1"); shift ;;
   esac
 done
-[ ${#maps[@]} -gt 0 ] || maps=(tatry nizke_tatry velicka teryho)
+[ ${#maps[@]} -gt 0 ] || maps=(tatry nizke_tatry slovensky_raj velicka teryho)
 [ "$jobs_max" -ge 1 ] || jobs_max=1
 [ -n "$out" ] || out="$(mktemp -d /tmp/hikemaker_routes.XXXXXX)"
 mkdir -p "$out"

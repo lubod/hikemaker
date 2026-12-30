@@ -8,7 +8,8 @@ extends RefCounted
 const MainScript := preload("res://scripts/main.gd")
 const TEST_COUNT := 24 # Update when adding or removing a VERIFY_ test in step_suite()
 
-# Landmark, landmark to look at, offset from the first one in metres, pitch
+# Landmark, landmark to look at, offset from the first one in metres, pitch, with names. A place on a trail can stand
+# instead of a landmark, given in metres on the map.
 const REAL_SHOTS := {
 	"tatry": [
 		["sliezsky_dom", "velicke_pleso", Vector2(24, 34), 0.05],
@@ -40,6 +41,22 @@ const REAL_SHOTS := {
 		["kralova_hola", "telgart", Vector2(0, 0), 0.10],
 		["telgart", "kralova_hola", Vector2(0, 0), 0.06],
 		["demanovska_jaskyna_slobody", "krakova_hola", Vector2(0, 0), 0.06],
+	],
+	"slovensky_raj": [
+		["sucha_bela", "sucha_bela", Vector2(0, 0), 0.03],
+		[Vector2(-1934.6, -4663.9), Vector2(-1935.4, -4640.0), Vector2(0, 0), 0.03],
+		[Vector2(-1882.9, -3814.0), Vector2(-1895.0, -3796.0), Vector2(0, 0), 0.12],
+		[Vector2(-1735.0, -3428.2), Vector2(-1737.0, -3412.0), Vector2(0, 0), 0.10],
+		[Vector2(-980.6, 4666.0), Vector2(-984.8, 4650.0), Vector2(0, 0), 0.15],
+		[Vector2(211.8, -1451.3), Vector2(203.0, -1451.0), Vector2(0, 0), 0.25],
+		[Vector2(225.7, -2382.9), Vector2(262.0, -2366.0), Vector2(0, 0), 0.15],
+		[Vector2(10.9, -4463.9), Vector2(40.0, -4476.0), Vector2(0, 0), 0.02],
+		[Vector2(1025.8, -4000.3), Vector2(990.0, -3985.0), Vector2(0, 0), 0.02],
+		[Vector2(388.3, -4581.1), Vector2(425.0, -4575.0), Vector2(0, 0), 0.02],
+		["tomasovsky_vyhlad", "hrdlo_hornadu", Vector2(0, 0), -0.08],
+		["klastorisko", "klastorisko", Vector2(20, 20), 0.05],
+		["geravy", "havrania_skala", Vector2(0, 0), 0.03],
+		["stratensky_kanon", "stratensky_kanon", Vector2(0, 0), 0.10],
 	],
 	"teryho": [
 		["hrebienok", "hrebienok", Vector2(12, 20), 0.05],
@@ -86,9 +103,9 @@ func step_real_map() -> void:
 		var sh: Array = shots[k]
 		if step == 0:
 			main.hud.set_labels_visible(sh.size() > 4) # with the names of the places
-			_go_to_real_shot(String(sh[0]), String(sh[1]), sh[2], float(sh[3]))
+			_go_to_real_shot(sh[0], sh[1], sh[2], float(sh[3]))
 		elif step == SHOT_FRAMES - 1:
-			_save_real_shot("%02d_%s.png" % [k + 1, sh[0]])
+			_save_real_shot("%02d_%s.png" % [k + 1, sh[0] if sh[0] is String else "trail"])
 	elif k == shots.size() and step == 0:
 		main.hud.set_map_open(true)
 	elif k == shots.size() and step == SHOT_FRAMES - 1:
@@ -102,28 +119,28 @@ func step_real_map() -> void:
 		print("REAL_VERIFY_DONE saved=%d expected=%d ok=%s" % [_ok_count, shots.size() + 2, str(all_ok)])
 		main.get_tree().quit(0 if all_ok else 1)
 
-func _go_to_real_shot(id: String, look_id: String, offset: Vector2, pitch: float) -> void:
-	var at := Vector2.INF
-	var look := Vector2.INF
+func _go_to_real_shot(id: Variant, look_id: Variant, offset: Vector2, pitch: float) -> void:
+	var at: Vector2 = id if id is Vector2 else Vector2.INF
+	var look: Vector2 = look_id if look_id is Vector2 else Vector2.INF
 	for lm in main.terrain.landmarks:
 		var p := Vector2(lm["pos"].x, lm["pos"].z)
-		if String(lm["id"]) == id:
+		if id is String and lm["id"] == id:
 			at = p
 			if look == Vector2.INF:
 				look = lm["look_at"]
-		if String(lm["id"]) == look_id:
+		if look_id is String and lm["id"] == look_id:
 			look = p
 	if at == Vector2.INF:
 		push_error("REAL_SHOT: map %s has no landmark %s" % [main._cli_map, id])
 		return
-	var dry := main._find_dry_pos(at.x + offset.x, at.y + offset.y) if offset != Vector2.ZERO else main._landmark_arrival_pos(Vector3(at.x, 0.0, at.y))
+	var dry := main._find_dry_pos(at.x + offset.x, at.y + offset.y) if offset != Vector2.ZERO else (at if id is Vector2 else main._landmark_arrival_pos(Vector3(at.x, 0.0, at.y)))
 	main._place_fp_at(dry.x, dry.y, look, pitch)
 	main.cam_ctrl.set_view_mode("drone", true)
-	main.cam_ctrl.drone_dist = 8.5
+	main.cam_ctrl.drone_dist = 5.0 if id is Vector2 else 8.5
 	main.cam_ctrl.drone_pitch = 0.20
 	main.cam_ctrl._sync_immediate()
 	main.terrain.snap_clipmap()
-	print("REAL_SHOT map=%s prep=%s asl=%.0fm" % [main._cli_map, id, main.cam_ctrl.get_feet_elevation()])
+	print("REAL_SHOT map=%s prep=%s asl=%.0fm" % [main._cli_map, str(id), main.cam_ctrl.get_feet_elevation()])
 
 func _save_real_shot(file: String) -> void:
 	var img := main.get_viewport().get_texture().get_image()

@@ -455,7 +455,7 @@ void fragment() {
 		float rock_fac = clamp(max(smoothstep(0.24, 0.43, slope), smoothstep(42.0, 56.0, h_biome) * 0.92), 0.0, 1.0);
 		if (real_tatry_mode) {
 			float bare = smoothstep(0.30, 0.75, cover.b + (macro - 0.5) * 0.5);
-			rock_fac = clamp(max(smoothstep(0.27, 0.45, slope) * (1.0 - max(cover.r, cover.g) * 0.6), bare * 0.94), 0.0, 1.0);
+			rock_fac = clamp(max(smoothstep(0.27, 0.45, slope) * (1.0 - max(cover.r, cover.g) * 0.6 * (1.0 - smoothstep(0.34, 0.50, slope))), bare * 0.94), 0.0, 1.0);
 		}
 		vec3 r_alb = vec3(0.5);
 		vec3 r_orm = vec3(1.0, 0.85, 0.5);

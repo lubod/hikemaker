@@ -10,6 +10,9 @@ signal map_change_requested(map_id: String, start_id: String)
 const TEX_SIZE := 2048
 const LIST_MAX := 60 # rows in the sidebar
 const REAL_FILTERS := [["all", "Všetky"], ["peak", "Vrcholy"], ["hut", "Chaty"], ["water", "Plesá"], ["ferrata", "Ferraty"], ["start", "Štarty"]]
+const GORGE_FILTERS := [["all", "Všetky"], ["peak", "Vrcholy"], ["hut", "Chaty"], ["water", "Voda"], ["ferrata", "Rebríky"], ["boardwalk", "Lávky"], ["start", "Štarty"]]
+const LEGEND := "LEGENDA (KST / VKÚ):\n━ Červená / Modrá / Zelená / Žltá trasa\n┄ Oranžová línia  ⛓ %s\n═ Hnedá čiara  ▤ Drevená lávka / Most\n▲ Vrchol   ≈ Pleso/Vodopád   ∩ Jaskyňa\n★ Štart   ⌂ Chata   ◉ Vyhliadka"
+const STREAM_COLOR := Color(0.20, 0.50, 0.70, 0.9)
 const WILD_FILTERS := [["all", "Všetky"], ["ferrata", "Ferraty"], ["cave", "Jaskyne"], ["peak", "Vrcholy"], ["boardwalk", "Lávky"]]
 
 var map_half := Vector2(735.0, 735.0)
@@ -19,6 +22,8 @@ var _contour_minor := 5.0
 var _contour_major := 20.0
 var _grid_step := 200.0
 var _elev_offset := 0.0
+var _gorges := false # a map with hundreds of ladders and footbridges: they are listed only in their own categories
+var _streams: Array = [] # [line, its box, is a river]
 var _is_real_tatry := false
 
 const KST_MAP_COLORS := {
@@ -72,6 +77,7 @@ var _map_canvas: Control = null
 var _sidebar_list: VBoxContainer = null
 var _filter_buttons := {}
 var _filter_row: HBoxContainer = null
+var _legend_lbl: Label = null
 var _search: LineEdit = null
 var _maps_popup: PanelContainer = null
 var _wp_status_lbl: Label = null
@@ -157,7 +163,19 @@ func set_world_refs(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildi
 		_max_zoom = maxf(3.8, map_span.x / 900.0)
 		_near_zoom = maxf(1.8, map_span.x / 5000.0)
 		view_zoom = maxf(1.0, map_span.x / 9000.0)
-		_build_filters(REAL_FILTERS)
+		_gorges = terrain_ref.real_map_data.has("walkways")
+		_streams.clear()
+		for st in terrain_ref.real_map_data.get("streams", []):
+			var line := PackedVector2Array()
+			for p in st["points"]:
+				line.append(Vector2(p[0], p[1]))
+			var box := Rect2(line[0], Vector2.ZERO)
+			for q in line:
+				box = box.expand(q)
+			_streams.append([line, box.grow(1.0), String(st["kind"]) == "river"])
+		_build_filters(GORGE_FILTERS if _gorges else REAL_FILTERS)
+		if _legend_lbl != null and _gorges:
+			_legend_lbl.text = LEGEND % "Rebrík, kramle\n▶ Šípka: jednosmerná trasa"
 		if _map_title_lbl != null:
 			_map_title_lbl.text = "Turistická mapa — %s" % terrain_ref.dem_source_name
 		base_texture = null
@@ -170,6 +188,8 @@ func set_world_refs(terrain: TerrainSystem, trails: TrailSystem, ferrata, buildi
 		_contour_major = 20.0
 		_grid_step = 200.0
 		_elev_offset = 0.0
+		_gorges = false
+		_streams.clear()
 		_build_filters(WILD_FILTERS)
 		if _map_title_lbl != null:
 			_map_title_lbl.text = "Turistická mapa — Vysoké Tatry & Dolina"
@@ -429,7 +449,8 @@ func _build_ui() -> void:
 	side_vb.add_child(leg_panel)
 
 	var leg_lbl := Label.new()
-	leg_lbl.text = "LEGENDA (KST / VKÚ):\n━ Červená / Modrá / Zelená / Žltá trasa\n┄ Oranžová línia  ⛓ Via Ferrata (B/C–D)\n═ Hnedá čiara  ▤ Drevená lávka / Most\n▲ Vrchol   ≈ Pleso/Vodopád   ∩ Jaskyňa\n★ Štart   ⌂ Chata   ◉ Vyhliadka"
+	_legend_lbl = leg_lbl
+	leg_lbl.text = LEGEND % "Via Ferrata (B/C–D)"
 	leg_lbl.add_theme_font_size_override("font_size", 11)
 	leg_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.74))
 	leg_panel.add_child(leg_lbl)
@@ -608,8 +629,8 @@ func refresh_catalog() -> void:
 			var grade := String(fr.get("grade", "B/C"))
 			entries.append({
 				"id": "fr_" + String(fr["id"]),
-				"name": "%s (%s)" % [String(fr["name"]), grade],
-				"subtitle": "Zaistená cesta • %dm" % int(round(float(fr.get("total_len", 0.0)))),
+				"name": String(fr["name"]) if _gorges else "%s (%s)" % [String(fr["name"]), grade],
+				"subtitle": "%s • %dm" % ["Zaistená cesta" if not _gorges else ("Kramle" if fr["style"] == "rungs" else "Rebrík"), int(round(float(fr.get("total_len", 0.0))))],
 				"category": "ferrata",
 				"icon": "⛓",
 				"color": Color(0.98, 0.52, 0.16),
@@ -628,12 +649,12 @@ func refresh_catalog() -> void:
 			entries.append({
 				"id": "bw_" + String(bw["id"]),
 				"name": String(bw["name"]),
-				"subtitle": "Drevená lávka • %dm" % int(round(float(bw.get("total_len", 0.0)))),
+				"subtitle": "%s • %dm" % [FerrataSystem.DECK_LABELS[bw.get("kind", "planks")], int(round(float(bw.get("total_len", 0.0))))],
 				"category": "boardwalk",
 				"icon": "▤",
 				"color": Color(0.84, 0.64, 0.36),
 				"pos": Vector2(mp.x, mp.z),
-				"elev": int(round(mp.y)),
+				"elev": int(round(mp.y + _elev_offset)),
 				"discovered": false,
 				"grade": ""
 			})
@@ -684,12 +705,17 @@ func _listed_entries() -> Array[Dictionary]:
 		if wanted != "":
 			if _plain(e["name"]).contains(wanted):
 				out.append(e)
-		elif active_filter == "all" or String(e["category"]) == active_filter:
+		elif _is_listed(e):
 			out.append(e)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return p2.distance_squared_to(a["pos"] as Vector2) < p2.distance_squared_to(b["pos"] as Vector2)
 	)
 	return out.slice(0, LIST_MAX)
+
+func _is_listed(e: Dictionary) -> bool:
+	if active_filter == "all":
+		return not (_gorges and String(e["category"]) in ["ferrata", "boardwalk"])
+	return String(e["category"]) == active_filter
 
 func _go_to_entry(e: Dictionary) -> void:
 	set_waypoint(e["pos"], String(e["name"]), String(e["category"]))
@@ -1010,6 +1036,23 @@ func _full_map_trail_batches(xf: Dictionary) -> Dictionary:
 		out[col] = _world_to_screen_xform(xf) * (_trail_world_batches[col] as PackedVector2Array)
 	return out
 
+# Arrowheads along the trails that may be walked only in one direction
+func _draw_oneway_arrows(ctrl: Control, xf: Dictionary, clip_rect: Rect2) -> void:
+	for line in trails_ref.real_trails.oneway_lines():
+		var pts := _world_to_screen_xform(xf) * line
+		var walked := 20.0
+		for i in range(pts.size() - 1):
+			walked += pts[i].distance_to(pts[i + 1])
+			if walked >= 34.0:
+				walked = 0.0
+				if clip_rect.has_point(pts[i + 1]):
+					var d := (pts[i + 1] - pts[maxi(0, i - 3)]).normalized()
+					var tip := pts[i + 1] + d * 5.0
+					var back := pts[i + 1] - d * 4.0
+					var side := Vector2(-d.y, d.x) * 4.6
+					ctrl.draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), Color(0.99, 0.98, 0.94))
+					ctrl.draw_polyline(PackedVector2Array([tip, back + side, back - side, tip]), Color(0.08, 0.08, 0.08, 0.9), 1.2, true)
+
 func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void:
 	var clip_rect := Rect2(Vector2(-30, -30), ctrl.size + Vector2(60, 60))
 
@@ -1027,6 +1070,12 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 				if clip_rect.has_point(s0) or clip_rect.has_point(s1):
 					_draw_dashed_line(ctrl, s0, s1, Color(c_col.r, c_col.g, c_col.b, 0.72), 2.2 if detailed else 1.5, 5.0, 4.0)
 
+	var world_view := Rect2(_s2w(clip_rect.position, xf), clip_rect.size / float(xf["px_per_m"]))
+	for st in _streams:
+		# Small streams only close up
+		if (st[1] as Rect2).intersects(world_view) and (st[2] or not detailed or view_zoom >= 1.8):
+			ctrl.draw_polyline(_world_to_screen_xform(xf) * (st[0] as PackedVector2Array), STREAM_COLOR, 2.6 if st[2] else 1.3, true)
+
 	# 2. KST Hiking Trails (casing + color line)
 	if trails_ref != null:
 		var batches := {}
@@ -1041,6 +1090,8 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 			ctrl.draw_multiline(pts, Color(0.08, 0.08, 0.08, 0.72), 4.2 if detailed else 3.0, true)
 		for col in batches:
 			ctrl.draw_multiline(batches[col], col, 2.3 if detailed else 1.7, true)
+		if _gorges and (not detailed or view_zoom >= 1.8):
+			_draw_oneway_arrows(ctrl, xf, clip_rect)
 
 	# Cable cars and chair lifts: a thin black line with a dot at each tower
 	if _is_real_tatry:
@@ -1086,7 +1137,7 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 				var smid: Vector3 = (samples[int(samples.size() >> 1)] as Dictionary)["pos"]
 				var mp := _w2s(Vector2(smid.x, smid.z), xf)
 				var grade := String(fr.get("grade", ""))
-				if clip_rect.has_point(mp):
+				if clip_rect.has_point(mp) and not _gorges:
 					ctrl.draw_rect(Rect2(mp + Vector2(6, -10), Vector2(30, 14)), Color(0.16, 0.08, 0.02, 0.88))
 					ctrl.draw_string(ThemeDB.fallback_font, mp + Vector2(9, 1), grade, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.72, 0.28))
 
@@ -1134,9 +1185,9 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 		_shown.clear()
 	for e in _by_importance:
 		var cat := String(e["category"])
-		if detailed and active_filter != "all" and cat != active_filter:
+		if detailed and not _is_listed(e):
 			continue
-		if not detailed and cat == "boardwalk":
+		if not detailed and (cat == "boardwalk" or (_gorges and cat == "ferrata")):
 			continue
 		var sp := _w2s(e["pos"] as Vector2, xf)
 		if not clip_rect.has_point(sp):

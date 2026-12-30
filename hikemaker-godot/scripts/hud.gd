@@ -640,9 +640,9 @@ func update_tick(heading: String, elev: int, nearest: Variant, tod: float, day0:
 		foot_col = Color(0.35, 0.96, 0.78)
 	elif footing in ["Swimming", "Underwater"]:
 		foot_col = Color(0.32, 0.90, 0.98)
-	elif footing.begins_with("Via Ferrata"):
+	elif footing.begins_with("Via Ferrata") or footing.ends_with("rebrík") or footing.ends_with("kramle"):
 		foot_col = Color(1.0, 0.62, 0.20)
-	elif footing == "Drevená lávka":
+	elif footing in FerrataSystem.DECK_LABELS.values():
 		foot_col = Color(0.88, 0.74, 0.44)
 	elif footing in ["Climbing", "Bolted Climb", "Wet Climb"]:
 		foot_col = Color(0.98, 0.82, 0.36)

@@ -1,12 +1,17 @@
 class_name FerrataSystem
 extends Node3D
 
+const DECK_CELL := 32.0
+const RAIL_START := 1.0 # the railings of a real footbridge begin a step behind its end
+const DECK_LABELS := {"planks": "Drevená lávka", "steps": "Stúpačky", "suspension": "Visutá lávka", "road": "Most"}
+
 var terrain_ref: TerrainSystem = null
 var nature_ref: NatureSystem = null
 
 var ferratas: Array[Dictionary] = []
 var boardwalks: Array[Dictionary] = []
 var _ferrata_by_id := {}
+var _deck_cells := {} # square of DECK_CELL metres -> Array of boardwalks that reach into it
 
 var _steel_mat: StandardMaterial3D = null
 var _cable_mat: StandardMaterial3D = null
@@ -79,6 +84,7 @@ func clear_all() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	boardwalks.clear()
+	_deck_cells.clear()
 
 func _safe_looking_at(dir: Vector3) -> Basis:
 	var d := dir.normalized() if dir.length_squared() > 0.00001 else Vector3.FORWARD
@@ -273,6 +279,7 @@ func add_ferrata_route(spec: Dictionary) -> Dictionary:
 	var style := String(spec.get("style", "rungs"))
 	var raw_pts: Array = spec.get("points", [])
 	var summit_cross := bool(spec.get("summit_cross", false))
+	var straight := bool(spec.get("straight", false)) # a ladder that leans over the hollows of the rock
 	if raw_pts.size() < 2:
 		return {}
 
@@ -298,6 +305,8 @@ func add_ferrata_route(spec: Dictionary) -> Dictionary:
 
 	if raw_3d.size() < 2:
 		return {}
+	if straight:
+		raw_3d = _taut(raw_3d)
 
 	# Clear obstructing trees & boulders tightly along the climbing line
 	if nature_ref != null:
@@ -331,6 +340,9 @@ func add_ferrata_route(spec: Dictionary) -> Dictionary:
 		for j in range(maxi(0, i - 2), mini(raw_3d.size(), i + 3)):
 			sn += raw_normals[j]
 		sn = Vector3.BACK if sn.length_squared() < 0.001 else sn.normalized()
+		if straight:
+			var level := Vector2(tang.x, tang.z).length()
+			sn = Vector3(-tang.x / maxf(0.01, level) * tang.y, level, -tang.z / maxf(0.01, level) * tang.y).normalized()
 		var side := Vector3.UP.cross(sn) if absf(tang.y) < 0.45 else tang.cross(sn)
 		if side.length_squared() < 0.001:
 			side = Vector3(-sn.z, 0.0, sn.x).normalized()
@@ -387,8 +399,9 @@ func add_ferrata_route(spec: Dictionary) -> Dictionary:
 
 		# Forged steel U-rung crossbar + two legs bolted deep into rock
 		_append_beam(st_steel, left_out, right_out, 0.032, 0.032)
-		_append_beam(st_steel, left_in, left_out, 0.028, 0.028)
-		_append_beam(st_steel, right_in, right_out, 0.028, 0.028)
+		if not straight or rung_idx % 7 == 1:
+			_append_beam(st_steel, left_in, left_out, 0.028, 0.028)
+			_append_beam(st_steel, right_in, right_out, 0.028, 0.028)
 
 		# Ladder side rails spanning continuously between iron rungs
 		if style == "ladder":
@@ -456,17 +469,26 @@ func add_ferrata_route(spec: Dictionary) -> Dictionary:
 
 	# Bottom start signboard (offset slightly beside rungs so it never blocks climbing)
 	var s0: Dictionary = samples[0]
-	var sign_pos: Vector3 = (s0["pos"] as Vector3) + (s0["side"] as Vector3) * 1.15 + (s0["normal"] as Vector3) * 0.45
-	sign_pos.y = terrain_ref.get_terrain_height(sign_pos.x, sign_pos.z)
-	_spawn_ferrata_sign(holder, sign_pos, s0["normal"] as Vector3, grade, title)
+	if bool(spec.get("sign", true)):
+		var sign_pos: Vector3 = (s0["pos"] as Vector3) + (s0["side"] as Vector3) * 1.15 + (s0["normal"] as Vector3) * 0.45
+		sign_pos.y = terrain_ref.get_terrain_height(sign_pos.x, sign_pos.z)
+		_spawn_ferrata_sign(holder, sign_pos, s0["normal"] as Vector3, grade, title)
 
 	if summit_cross:
 		var slast: Dictionary = samples[samples.size() - 1]
 		_spawn_summit_cross(holder, slast["pos"] as Vector3)
 
+	if spec.has("view"):
+		for part in [steel_mi, cable_mi]:
+			part.visibility_range_end = float(spec["view"])
 	add_child(holder)
 
+	var box := AABB(samples[0]["pos"], Vector3.ZERO)
+	for sm in samples:
+		box = box.expand(sm["pos"])
 	var route := {
+		"box": box,
+		"plain": not bool(spec.get("sign", true)),
 		"id": id,
 		"name": title,
 		"grade": grade,
@@ -487,6 +509,8 @@ func find_ferrata_near(feet_pos: Vector3, push_dir_2d: Vector2, max_dist: float 
 	var best := {"ok": false}
 	var pdir := push_dir_2d.normalized() if push_dir_2d.length_squared() > 0.001 else Vector2.ZERO
 	for route in ferratas:
+		if not (route["box"] as AABB).grow(best_d).has_point(feet_pos):
+			continue
 		var samples: Array = route["samples"]
 		var total_len := float(route["total_len"])
 		for i in range(samples.size()):
@@ -531,6 +555,30 @@ func find_ferrata_near(feet_pos: Vector3, push_dir_2d: Vector2, max_dist: float 
 				"dist": d
 			}
 	return best
+
+# The line of a rope pulled tight over the points from below: it keeps the ends and never dips under a point
+static func _taut(pts: Array[Vector3]) -> Array[Vector3]:
+	var along := PackedFloat32Array([0.0])
+	for i in range(1, pts.size()):
+		along.append(along[i - 1] + Vector2(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z).length())
+	var knots: Array[int] = []
+	for i in range(pts.size()):
+		while knots.size() >= 2:
+			var a := knots[-2]
+			var b := knots[-1]
+			if (pts[b].y - pts[a].y) * (along[i] - along[a]) > (pts[i].y - pts[a].y) * (along[b] - along[a]):
+				break
+			knots.pop_back()
+		knots.append(i)
+	var out: Array[Vector3] = []
+	for k in range(knots.size() - 1):
+		var a := knots[k]
+		var b := knots[k + 1]
+		for i in range(a, b):
+			var t := (along[i] - along[a]) / maxf(0.001, along[b] - along[a])
+			out.append(Vector3(pts[i].x, lerpf(pts[a].y, pts[b].y, t), pts[i].z))
+	out.append(pts[-1])
+	return out
 
 func _find_nearest_rung(rungs: Array, target_s: float, side_key: String) -> Vector3:
 	if rungs.is_empty():
@@ -853,14 +901,24 @@ func add_boardwalk(spec: Dictionary) -> Dictionary:
 		"node": holder,
 		"col_body": col_body
 	}
-	boardwalks.append(bw)
+	add_deck(bw)
 	return bw
+
+# Makes a deck walkable; the footbridges of the gorges draw themselves elsewhere (GorgeWays) and only register here
+func add_deck(bw: Dictionary) -> void:
+	boardwalks.append(bw)
+	for cz in range(floori((float(bw["min_z"]) - 1.5) / DECK_CELL), floori((float(bw["max_z"]) + 1.5) / DECK_CELL) + 1):
+		for cx in range(floori((float(bw["min_x"]) - 1.5) / DECK_CELL), floori((float(bw["max_x"]) + 1.5) / DECK_CELL) + 1):
+			(_deck_cells.get_or_add(Vector2i(cx, cz), []) as Array).append(bw)
+
+func _decks_at(x: float, z: float) -> Array:
+	return _deck_cells.get(Vector2i(floori(x / DECK_CELL), floori(z / DECK_CELL)), [])
 
 func get_walkable_height(x: float, z: float) -> float:
 	if _day0_peek:
 		return -9999.0
 	var best := -9999.0
-	for bw in boardwalks:
+	for bw in _decks_at(x, z):
 		if x < float(bw["min_x"]) or x > float(bw["max_x"]) or z < float(bw["min_z"]) or z > float(bw["max_z"]):
 			continue
 		var segs: Array = bw["segs"]
@@ -884,6 +942,20 @@ func get_walkable_height(x: float, z: float) -> float:
 				best = maxf(best, lerpf(a.y, b.y, t))
 	return best
 
+# A ladder or a few staples in a gorge are no via ferrata
+func is_plain(id: String) -> bool:
+	return _ferrata_by_id[id]["plain"]
+
+func climb_label(id: String) -> String:
+	var route: Dictionary = _ferrata_by_id[id]
+	return String(route["name"]) if is_plain(id) else "Via Ferrata • %s (%s)" % [route["name"], route["grade"]]
+
+func deck_label(x: float, z: float) -> String:
+	for bw in _decks_at(x, z):
+		if x >= bw["min_x"] and x <= bw["max_x"] and z >= bw["min_z"] and z <= bw["max_z"]:
+			return DECK_LABELS[bw.get("kind", "planks")]
+	return DECK_LABELS["planks"]
+
 func is_on_boardwalk(x: float, z: float) -> bool:
 	return get_walkable_height(x, z) > -9000.0
 
@@ -892,8 +964,16 @@ func resolve_player_movement(pos: Vector2, feet_y: float, player_radius: float) 
 	var hit_kind := ""
 	if _day0_peek:
 		return {"pos": cur, "hit_kind": hit_kind}
-	for bw in boardwalks:
+	for bw in _decks_at(pos.x, pos.y):
+		if int(bw.get("rails", 2)) == 0:
+			continue
 		if cur.x < float(bw["min_x"]) - player_radius - 0.6 or cur.x > float(bw["max_x"]) + player_radius + 0.6 or cur.y < float(bw["min_z"]) - player_radius - 0.6 or cur.y > float(bw["max_z"]) + player_radius + 0.6:
+			continue
+		if bw.has("rails"):
+			var res := _keep_behind_railing(bw, cur, feet_y, player_radius)
+			if res != cur:
+				cur = res
+				hit_kind = "railing"
 			continue
 		var railing_both := bool(bw["railing_both"])
 		var segs: Array = bw["segs"]
@@ -932,6 +1012,34 @@ func resolve_player_movement(pos: Vector2, feet_y: float, player_radius: float) 
 					cur += right2 * (-out_limit - lat)
 					hit_kind = "railing"
 	return {"pos": cur, "hit_kind": hit_kind}
+
+# The footbridges of the real maps have bends, so what counts is the distance to the nearest point of the whole deck
+static func _keep_behind_railing(bw: Dictionary, p: Vector2, feet_y: float, player_radius: float) -> Vector2:
+	var best := INF
+	var foot := Vector2.ZERO
+	var deck_y := 0.0
+	var walked := 0.0
+	for seg in bw["segs"]:
+		var a: Vector3 = seg["a"]
+		var b: Vector3 = seg["b"]
+		var len2: float = seg["len2"]
+		var along := clampf((p - Vector2(a.x, a.z)).dot(seg["dir2"]), 0.0, len2)
+		var q := Vector2(a.x, a.z) + (seg["dir2"] as Vector2) * along
+		var d := p.distance_to(q)
+		if d < best:
+			best = d
+			foot = q
+			deck_y = lerpf(a.y, b.y, along / maxf(0.001, len2))
+			walked = float(seg["s0"]) + along
+	var half: float = bw["half_w"]
+	var outside := half + maxf(0.18, player_radius * 0.6)
+	if best < 0.001 or best > outside or walked < RAIL_START or walked > float(bw["total_len"]) - RAIL_START or feet_y < deck_y - 0.85 or feet_y > deck_y + 1.6:
+		return p
+	var away := (p - foot) / best
+	if feet_y >= deck_y - 0.35 and best <= half - 0.04:
+		var free := maxf(0.25, half - 0.28)
+		return p if best <= free else foot + away * free
+	return foot + away * outside
 
 func get_ferrata_summary() -> Dictionary:
 	var total_rungs := 0

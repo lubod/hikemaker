@@ -505,7 +505,7 @@ func _build_edge_prop(edge: Dictionary, a: Dictionary, b: Dictionary) -> void:
 	add_child(holder)
 
 # A real map gets its whole network at once: the points of its trails are the nodes of the graph
-func add_real_network(trails_list: Array, signposts: Array) -> void:
+func add_real_network(trails_list: Array, signposts: Array, streams: LineIndex = null) -> void:
 	for tr_var in trails_list:
 		var tr: Dictionary = tr_var
 		var surface := String(tr.get("surface", "dirt"))
@@ -529,7 +529,7 @@ func add_real_network(trails_list: Array, signposts: Array) -> void:
 	graph_rev += 1
 	real_trails = RealTrails.new()
 	add_child(real_trails)
-	real_trails.setup_network(self, terrain_ref, trails_list, signposts)
+	real_trails.setup_network(self, terrain_ref, trails_list, signposts, streams)
 	signpost_count = signposts.size()
 
 func add_signpost(x: float, z: float, yaw: float, arrows: Array, header_title: String = "") -> void:

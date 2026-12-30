@@ -10,6 +10,7 @@ var rain_player: AudioStreamPlayer
 var cave_player: AudioStreamPlayer
 var wf_player: AudioStreamPlayer3D
 var river_player: AudioStreamPlayer3D
+var water_pos := Vector3.INF # the nearest stream of a real map
 var sfx_player: AudioStreamPlayer
 
 var _sfx_pool: Array[AudioStreamPlayer] = []
@@ -191,7 +192,7 @@ func update_audio(dt: float, cam_y: float, weather: Dictionary = {}, underwater:
 
 	if river_player != null:
 		var rz := clampf(cam_pos.z, 18.0, 740.0)
-		river_player.position = Vector3(TerrainMath.river_center_x(rz), TerrainMath.WATER_Y + 0.5, rz)
+		river_player.position = water_pos if water_pos != Vector3.INF else Vector3(TerrainMath.river_center_x(rz), TerrainMath.WATER_Y + 0.5, rz)
 		var target_river := 0.12 if underwater else (0.36 * cave_atten)
 		_river_gain = lerpf(_river_gain, target_river, k)
 		river_player.volume_db = linear_to_db(maxf(0.0001, _river_gain))
