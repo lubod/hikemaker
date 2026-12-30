@@ -147,7 +147,7 @@ hikemaker-godot/
 │   ├── terrain/           # Vysoké Tatry DEM, Terrain3D cache & ATTRIBUTION.md
 │   └── textures/          # Calibrated PBR textures, filmic LUT & ATTRIBUTION.md
 ├── addons/terrain_3d/     # Bundled Terrain3D v1.1.0-stable GDExtension (MIT)
-└── tools/                 # Asset fetching/optimization scripts & route_verifier.gd
+└── tools/                 # Asset fetching/optimization scripts, route_verifier.gd & shot_verifier.gd
 ```
 
 ## Licenses & Attribution
