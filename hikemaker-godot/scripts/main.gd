@@ -89,6 +89,7 @@ func _ready() -> void:
 
 	add_child(atmosphere)
 	add_child(terrain)
+	_cli_map = terrain.map_mode # wilderness when the map's data turned out to be invalid
 	add_child(caves)
 	add_child(world_features)
 	add_child(wildlife)
@@ -269,8 +270,10 @@ func _parse_cli_args() -> void:
 				var m := String(args[i + 1]).to_lower()
 				if m == "tatry":
 					m = "tatry_full"
-				if m in ["tatry_full", "velicka", "teryho", "krivan", "wilderness"]:
+				if TerrainSystem.has_map(m):
 					_cli_map = m
+				else:
+					push_error("--map %s: no such map in assets/terrain; using %s" % [m, _cli_map])
 			elif args[i] == "--spawn":
 				_cli_spawn = String(args[i + 1]).to_lower()
 			elif args[i] == "--quality":

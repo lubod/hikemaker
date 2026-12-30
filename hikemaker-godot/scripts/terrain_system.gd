@@ -21,7 +21,7 @@ var dem_source_name := ""
 var dem_real_min_m := 0.0
 var dem_real_max_m := 0.0
 
-var map_mode := "wilderness" # "wilderness" | "velicka" | "teryho" | "krivan"
+var map_mode := "wilderness" # "wilderness" | "tatry_full" | "velicka" | "teryho"
 var world_size := TerrainMath.WORLD_SIZE
 var half_world := TerrainMath.HALF_WORLD
 var play_limit := TerrainMath.PLAY_LIMIT
@@ -31,6 +31,15 @@ var _splat_dim := SPLAT_SIZE
 var real_map_data: Dictionary = {}
 var real_tarns: Array[Dictionary] = []
 var real_water_meshes: Array[MeshInstance3D] = []
+
+static func has_map(mode: String) -> bool:
+	return mode == "wilderness" or (FileAccess.file_exists(_real_json_path(mode)) and FileAccess.file_exists(_real_dem_path(mode)))
+
+static func _real_json_path(mode: String) -> String:
+	return "res://assets/terrain/%s_real.json" % mode
+
+static func _real_dem_path(mode: String) -> String:
+	return "res://assets/terrain/%s_dem_2048.r32" % mode
 
 func is_real_tatry_map() -> bool:
 	return map_mode != "wilderness"
@@ -128,19 +137,17 @@ func _ready() -> void:
 	_build_water_and_waterfall()
 
 func _init_real_tatry_terrain() -> void:
-	var json_path := "res://assets/terrain/%s_real.json" % map_mode
-	if not FileAccess.file_exists(json_path):
-		push_error("TerrainSystem: missing %s; falling back to wilderness" % json_path)
-		map_mode = "wilderness"
-		_ready()
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(json_path))
-	if typeof(parsed) != TYPE_DICTIONARY:
-		push_error("TerrainSystem: invalid %s; falling back to wilderness" % json_path)
+	# Check both files before changing any state, so the wilderness fallback starts clean
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(_real_json_path(map_mode)))
+	var dem_raw := FileAccess.get_file_as_bytes(_real_dem_path(map_mode))
+	if typeof(parsed) != TYPE_DICTIONARY or dem_raw.size() != DEM_SIZE * DEM_SIZE * 4:
+		push_error("TerrainSystem: missing or invalid data for map '%s'; falling back to wilderness" % map_mode)
 		map_mode = "wilderness"
 		_ready()
 		return
 	real_map_data = parsed
+	tatry_dem_heights = dem_raw.to_float32_array()
+	dem_loaded = true
 	var md: Dictionary = real_map_data.get("meta", {})
 	world_size = float(md.get("world_size", 7168.0))
 	half_world = float(md.get("half_world", 3584.0))
@@ -150,21 +157,6 @@ func _init_real_tatry_terrain() -> void:
 	dem_source_name = String(md.get("region_name", map_mode))
 	dem_real_min_m = float(md.get("real_min_m", 900.0))
 	dem_real_max_m = float(md.get("real_max_m", 2655.0))
-
-	var r32_path := "res://assets/terrain/%s_dem_2048.r32" % map_mode
-	var f: FileAccess = FileAccess.open(r32_path, FileAccess.READ)
-	if f != null:
-		var expected_bytes := DEM_SIZE * DEM_SIZE * 4
-		var raw: PackedByteArray = f.get_buffer(expected_bytes)
-		f.close()
-		if raw.size() == expected_bytes:
-			tatry_dem_heights = raw.to_float32_array()
-	dem_loaded = tatry_dem_heights.size() == DEM_SIZE * DEM_SIZE
-	if not dem_loaded:
-		push_error("TerrainSystem: missing or invalid %s" % r32_path)
-		map_mode = "wilderness"
-		_ready()
-		return
 
 	# Parse real tarn polygons
 	real_tarns.clear()
