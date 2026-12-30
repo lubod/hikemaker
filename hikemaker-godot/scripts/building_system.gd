@@ -391,7 +391,9 @@ func place_building(id: String, x: float, z: float, rot: float, existing: Dictio
 			"arch_rise": float(plan["arch_rise"])
 		}
 	else:
-		var y := maxf(terrain_ref.get_terrain_height(x, z), TerrainMath.WATER_Y + 0.05)
+		var y := terrain_ref.get_terrain_height(x, z)
+		if not terrain_ref.is_real_tatry_map(): # there the valleys may lie lower than the river of the hand-made one
+			y = maxf(y, TerrainMath.WATER_Y + 0.05)
 		next_id += 1
 		data = {"id": "bld-%d" % next_id, "type": id, "x": x, "y": y, "z": z, "rotation": rot}
 

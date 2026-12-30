@@ -924,12 +924,22 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 		print("ROUTE_LIFT ok=%s rope_above_ground=%.1fm towers_in_trails=%d name=\"%s\"" % [str(ok_lift), low, blocked, lift["name"]])
 	lifts_ok = lifts_ok and lift_count == (data.get("lifts", []) as Array).size()
 
+	# G. Huts, gates and masts stand on the ground
+	var buildings_ok := true
+	for inst in main_node.buildings.instances:
+		var b: Dictionary = inst["data"]
+		var above: float = float(b["y"]) - terrain.get_terrain_height(float(b["x"]), float(b["z"]))
+		if absf(above) > 1.5:
+			buildings_ok = false
+			print("ROUTE_BUILDING ok=false type=%s above_ground=%.1fm at=(%.0f, %.0f)" % [b["type"], above, b["x"], b["z"]])
+	print("ROUTE_BUILDINGS ok=%s count=%d" % [str(buildings_ok), main_node.buildings.instances.size()])
+
 	var display_ok := _check_display(main_node, terrain)
 
-	var overall: bool = trails_ok and ferratas_ok and falls_ok and landmarks_ok and bool(sp_audit["ok"]) and lifts_ok and display_ok
+	var overall: bool = trails_ok and ferratas_ok and falls_ok and landmarks_ok and bool(sp_audit["ok"]) and lifts_ok and buildings_ok and display_ok
 	report["overall_ok"] = overall
-	print("=== ROUTE_VERIFIER DONE map=%s overall_ok=%s km=%.1f (trails=%s ferratas=%s waterfalls=%s landmarks=%s signposts=%s lifts=%s display=%s) ===" % [
-		terrain.map_mode, str(overall), total_m / 1000.0, str(trails_ok), str(ferratas_ok), str(falls_ok), str(landmarks_ok), str(sp_audit["ok"]), str(lifts_ok), str(display_ok)
+	print("=== ROUTE_VERIFIER DONE map=%s overall_ok=%s km=%.1f (trails=%s ferratas=%s waterfalls=%s landmarks=%s signposts=%s lifts=%s buildings=%s display=%s) ===" % [
+		terrain.map_mode, str(overall), total_m / 1000.0, str(trails_ok), str(ferratas_ok), str(falls_ok), str(landmarks_ok), str(sp_audit["ok"]), str(lifts_ok), str(buildings_ok), str(display_ok)
 	])
 	_write_report(report, report_path)
 	return overall
