@@ -33,6 +33,20 @@ out body;
 out skel qt;
 """
 
+# Lifts and masts, asked for separately so that the older downloads stay valid
+LIFT_QUERY = """[out:json][timeout:170];
+(
+  way["aerialway"~"^(cable_car|gondola|mixed_lift|chair_lift)$"]({b});
+  nwr["aerialway"="station"]({b});
+  way["railway"="funicular"]({b});
+  nwr["man_made"~"^(mast|communications_tower|tower)$"]({b});
+  nwr["natural"="cave_entrance"]["name"]({b});
+);
+out body;
+>;
+out skel qt;
+"""
+
 COVER_QUERY = """[out:json][timeout:170];
 (
   wr["natural"~"^(wood|scrub|heath|grassland|fell|tundra|bare_rock|scree|shingle|rock|wetland)$"]({b});

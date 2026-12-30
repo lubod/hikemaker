@@ -5,7 +5,7 @@ Sources: ÚGKK SR DMR 5.0 (CC BY 4.0) and AWS Terrain Tiles for the elevation, O
 Everything on the map comes from the data by itself. RANGES below only holds the extent, the famous summits
 without a marked trail, and corrections.
 
-Usage: build_range_map.py [tatry] [--content-only]
+Usage: build_range_map.py [tatry | nizke_tatry] [--content-only]
 --content-only keeps the terrain files and rebuilds just map.json.
 
 Output in assets/terrain/<range>/: map.json, dem_<x>_<z>.bin (1024 x 1024 heights each), horizon_<ring>.bin, cover.bin
@@ -79,9 +79,47 @@ RANGES: dict[str, dict[str, Any]] = {
             {"type": "sliezsky_dom", "name": "Horský hotel Sliezsky dom", "lat": 49.1559778, "lon": 20.1565107, "yaw": -1.42},
         ],
     },
+    "nizke_tatry": {
+        "region_name": "Nízke Tatry (1:1)",
+        "bbox": (48.800, 19.180, 49.070, 20.265),
+        "e_min": 368000.0,
+        "n_min": 5408600.0,
+        "tiles": (15, 5),
+        "spacing": 5.0,
+        "geoid": 43.9,
+        "default_spawn": "chopok",
+        "summits": (),
+        "huts": ("Kosodrevina", "Rotunda", "Horská chata Smrekovica"),
+        "shelters": ("Ramža (útulňa)", "Hiadeľské sedlo"),
+        "caves": ("Demänovská jaskyňa Slobody", "Demänovská ľadová jaskyňa", "Bystrianska jaskyňa"),
+        "lifts": True,
+        "hut_styles": {},
+        "ids": {
+            "Chata M. R. Štefánika": "stefanikova_chata", "Kamenná chata pod Chopkom": "kamenna_chata", "Útulňa Ďurková": "durkova", "Útulňa Andrejcová": "andrejcova",
+            "Útulňa Ramža": "ramza",
+        },
+        "names": {
+            "Chata generála Milana Rastislava Štefánika": "Chata M. R. Štefánika", "Chata pod Kráľovou Hoľou": "Chata pod Kráľovou hoľou",
+            "Útulňa Ďurková pod Chabencom": "Útulňa Ďurková", "Ramža (útulňa)": "Útulňa Ramža", "Demänovská jaskyňa Slobody": "Demänovská jaskyňa slobody",
+            "Závadka nad Hronom obec": "Závadka nad Hronom", "Závadka nad Hronom zastávka": "", "Telgárt penzión": "", "Hotel Rotunda": "Rotunda na Chopku",
+            "sedlo Teplice": "Sedlo Teplice", "sedlo Zámostskej hole": "Sedlo Zámostskej hole", "sedlo Latiborskej hole": "Sedlo Latiborskej hole",
+            "pod Vtáčnikom": "Pod Vtáčnikom", "pod Kohútom": "Pod Kohútom", "Hasičská nádrž": "", "Nápustný objekt - Bauková": "", "Sedlo": "",
+            "Hnusnô I.": "", "Hnusnô II.": "", "Ostredok - južný vrchol": "",
+        },
+        "subtitles": {
+            "Ďumbier": "Najvyšší vrchol Nízkych Tatier", "Chopok": "Vrchol na hlavnom hrebeni, lanovky z oboch strán",
+            "Kráľova hoľa": "Vrchol s vysielačom, pod ním prameň Hrona", "Kamenná chata pod Chopkom": "Chata na hrebeni pod vrcholom Chopku",
+            "Chata M. R. Štefánika": "Chata pod Ďumbierom", "Demänovská jaskyňa slobody": "Sprístupnená jaskyňa",
+            "Demänovská ľadová jaskyňa": "Sprístupnená jaskyňa", "Bystrianska jaskyňa": "Sprístupnená jaskyňa",
+        },
+        "buildings": [
+            {"type": "transmitter", "name": "Vysielač Kráľova hoľa", "osm_way": 881453540, "height": 137},
+        ],
+    },
 }
 
-CATEGORY_LABEL = {"hut": "Chata", "peak": "Vrchol", "pass": "Sedlo", "water": "Pleso", "fall": "Vodopád", "start": "Východisko túr", "sight": "Rázcestie"}
+CATEGORY_LABEL = {"hut": "Chata", "peak": "Vrchol", "pass": "Sedlo", "water": "Pleso", "fall": "Vodopád", "start": "Východisko túr", "sight": "Zaujímavosť", "shelter": "Útulňa"}
+HUT_SIZE = {"hrebienok": (20.8, 14.2), "rainer": (13.3, 10.7), "utulna": (9.8, 8.6)}  # with the plinth, see BuildingSystem.place_alpine_chata
 ICE = re.compile(r"\b(ľad|lad|ľadopád|ľadopad)\b", re.I)
 
 
@@ -120,6 +158,7 @@ class RangeMap:
         self.out.mkdir(parents=True, exist_ok=True)
         range_dem.CACHE_DIR.mkdir(parents=True, exist_ok=True)
         self.osm = range_osm.fetch(name, c["bbox"], range_dem.CACHE_DIR)
+        self.lift_osm = range_osm.fetch(f"{name}_lifts", c["bbox"], range_dem.CACHE_DIR, range_osm.LIFT_QUERY) if c.get("lifts") else None
         self.country = range_osm.Country(self.osm, self.grid.n_max)
         self.dem = self._elevation(content_only)
 
@@ -351,9 +390,16 @@ class RangeMap:
             near = self.net.near(p, reach)
             found.append({"name": name, "pos": p, "cat": cat, "ele": ele, "node": near[0][1] if near else None})
 
-        huts = self._named(lambda t: t.get("tourism") == "alpine_hut" or (t.get("tourism") == "hotel" and any(h in t.get("name", "") for h in cfg["huts"])))
+        huts = self._named(lambda t: t.get("tourism") == "alpine_hut" or (t.get("tourism") in ("hotel", "chalet") and any(h in t.get("name", "") for h in cfg["huts"])))
         for name, p, tags in huts:
             add(name, p, "hut", tags.get("ele"), 250.0)
+        # Simple shelters without a keeper, only the ones beside a marked trail and in a usable state
+        self.shelters = {name for name, _, _ in huts if "tulňa" in name}
+        for name, p, tags in self._named(lambda t: t.get("tourism") == "wilderness_hut" and ("tulňa" in t["name"] or t["name"] in cfg.get("shelters", ()))):
+            if "dezol" not in name and self.net.near(p, 250.0):
+                name = name if "tulňa" in name else f"Útulňa {name}"
+                self.shelters.add(name)
+                add(name, p, "hut", tags.get("ele"), 250.0)
         for name, p, tags in self._named(lambda t: t.get("natural") == "peak"):
             if name in cfg["summits"] or self.net.near(p, 40.0):
                 add(name, p, "peak", tags.get("ele"), 40.0)
@@ -375,6 +421,10 @@ class RangeMap:
             near = self.net.near(post or p, 400.0)
             if near:
                 add(name, self.world(near[0][1]), "start", None, 5.0)
+        for name, p, tags in self.lift_osm_named("cave_entrance"):
+            if tags["name"] in cfg.get("caves", ()):
+                near = self.net.near(p, 400.0)
+                add(name, self.world(near[0][1]) if near else p, "sight", tags.get("ele"), 5.0)
         ids: set[str] = set()
         for f in found:
             base = cfg["ids"].get(f["name"], slug(f["name"]))
@@ -388,11 +438,15 @@ class RangeMap:
         for f in found:
             p = f["pos"]
             ele = float(f["ele"]) if f["ele"] and re.fullmatch(r"\d+(\.\d+)?", f["ele"]) else self.asl(p)
+            if abs(ele - self.asl(p)) > 50.0:
+                print(f"  [CHECK] {f['name']}: map {ele:.0f} m is wrong, using terrain {self.asl(p):.0f} m")
+                ele = self.asl(p)
             near = [v for v in views if 150.0 < dist(v["pos"], p) < 3000.0]
             look = next((t["center"] for t in tarns if t["name"] == f["name"] and f["cat"] == "water"), None)
             if look is None or dist(look, p) < 5.0:
                 look = min(near, key=lambda v: dist(v["pos"], p))["pos"] if near else (p[0], p[1] - 200.0)
-            label = self.cfg["subtitles"].get(f["name"], "Vodná plocha" if f["cat"] == "water" and ele < 1100.0 else CATEGORY_LABEL[f["cat"]])
+            kind = "shelter" if f["name"] in self.shelters else f["cat"]
+            label = self.cfg["subtitles"].get(f["name"], "Vodná plocha" if f["cat"] == "water" and ele < 1100.0 else CATEGORY_LABEL[kind])
             out.append({
                 "id": f["id"], "name": f["name"], "subtitle": f"{label} ({ele:.0f} m n.m.)", "category": "water" if f["cat"] == "fall" else f["cat"],
                 "x": round(p[0], 2), "z": round(p[1], 2), "elev_asl": round(self.asl(p), 1), "ele_ref": round(ele), "look_at": [round(look[0], 2), round(look[1], 2)],
@@ -401,7 +455,7 @@ class RangeMap:
 
     def signposts(self, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """A signpost at every guidepost of OpenStreetMap; the arrows follow the marked trails from there."""
-        weight = {"hut": 3, "pass": 3, "peak": 3, "start": 2, "water": 1, "fall": 1}
+        weight = {"hut": 3, "pass": 3, "peak": 3, "start": 2, "water": 1, "fall": 1, "sight": 1}
         goals: dict[int, dict[str, Any]] = {}
         for f in sorted(found, key=lambda f: weight[f["cat"]]):
             if f["node"] is not None:
@@ -494,8 +548,14 @@ class RangeMap:
     def buildings(self, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out = []
         for b in self.cfg["buildings"]:
-            x, z = self.grid.to_world(*btr.latlon_to_utm34n(b["lat"], b["lon"]))
-            out.append({"type": b["type"], "name": b["name"], "x": round(x, 2), "z": round(z, 2), "yaw": b["yaw"]})
+            if "osm_way" in b:
+                shape = [self.grid.to_world(*p) for p in self.lift_osm.line(self.lift_osm.ways[b["osm_way"]]["nodes"][:-1])]
+                x, z = sum(p[0] for p in shape) / len(shape), sum(p[1] for p in shape) / len(shape)
+            else:
+                x, z = self.grid.to_world(*btr.latlon_to_utm34n(b["lat"], b["lon"]))
+            if b["type"] == "transmitter":
+                x, z = self.beside_trails(x, z, 0.0, 25.0, 12.0)
+            out.append({"type": b["type"], "name": b["name"], "x": round(x, 2), "z": round(z, 2), "yaw": b.get("yaw", 0.0)} | ({"height": b["height"]} if "height" in b else {}))
         for f in found:
             x, z = f["pos"]
             if any(math.hypot(x - o["x"], z - o["z"]) < 60.0 for o in out):
@@ -503,8 +563,11 @@ class RangeMap:
             if f["cat"] == "hut":
                 # The front looks down the slope
                 gx, gz = self.height(x + 25, z) - self.height(x - 25, z), self.height(x, z + 25) - self.height(x, z - 25)
-                out.append({"type": "chata", "name": f["name"], "x": round(x, 2), "z": round(z, 2), "yaw": round(math.atan2(-gx, -gz), 4),
-                            "style": self.cfg["hut_styles"].get(f["name"], "chata"), "elev": int(float(f["ele"])) if f["ele"] else round(self.asl(f["pos"]))})
+                yaw = math.atan2(-gx, -gz)
+                style = self.cfg["hut_styles"].get(f["name"], "utulna" if f["name"] in self.shelters else "chata")
+                x, z = self.beside_trails(x, z, yaw, *HUT_SIZE.get(style, (17.4, 12.8)))
+                out.append({"type": "chata", "name": f["name"], "x": round(x, 2), "z": round(z, 2), "yaw": round(yaw, 4),
+                            "style": style, "elev": int(float(f["ele"])) if f["ele"] else round(self.asl(f["pos"]))})
             elif f["cat"] == "start":
                 # The arch stands beside the trails, its posts would be in the way of the ones that cross it
                 spots = [(x + math.cos(a * math.pi / 8.0) * r, z + math.sin(a * math.pi / 8.0) * r) for r in (6.0, 8.0, 11.0, 15.0) for a in range(16)]
@@ -513,16 +576,70 @@ class RangeMap:
                     out.append({"type": "trailhead", "name": f["name"], "x": round(spot[0], 2), "z": round(spot[1], 2), "yaw": round(math.atan2(x - spot[0], z - spot[1]), 4)})
         return out
 
+    def beside_trails(self, x: float, z: float, yaw: float, wide: float, deep: float) -> tuple[float, float]:
+        """The nearest place where a building of this size does not stand in a trail."""
+        c, s = math.cos(yaw), math.sin(yaw)
+        base = [(wide * a / 8.0, deep * b / 6.0) for a in range(-4, 5) for b in range(-3, 4)]
+        spots = [(x, z), *((x + math.cos(k * math.pi / 8.0) * r, z + math.sin(k * math.pi / 8.0) * r) for r in range(2, 25, 2) for k in range(16))]
+        for px, pz in spots:
+            if all(self.trail_distance((px + a * c + b * s, pz - a * s + b * c)) > 1.8 for a, b in base):
+                return px, pz
+        print(f"  [CHECK] building at {x:.0f}, {z:.0f} stands in a trail")
+        return x, z
+
+    def lift_osm_named(self, natural: str) -> list[tuple[str, tuple[float, float], dict[str, str]]]:
+        if self.lift_osm is None:
+            return []
+        out = []
+        for el in self.lift_osm.nodes.values():
+            tags = el.get("tags", {})
+            if tags.get("natural") == natural and "name" in tags:
+                p = self.grid.to_world(*self.lift_osm.utm(el["id"]))
+                if self.on_map(p, EDGE + 20.0):
+                    out.append((self.cfg["names"].get(tags["name"], tags["name"]), p, tags))
+        return out
+
+    def lifts(self) -> list[dict[str, Any]]:
+        """Cable cars and chair lifts; the inner nodes of their ways are the towers."""
+        out = []
+        for w in self.lift_osm.ways.values() if self.lift_osm else ():
+            tags = w.get("tags", {})
+            kind = {"cable_car": "gondola", "gondola": "gondola", "mixed_lift": "gondola", "chair_lift": "chair"}.get(tags.get("aerialway", ""))
+            pts = [self.grid.to_world(*p) for p in self.lift_osm.line(w["nodes"])]
+            if not kind or not all(self.on_map(p, EDGE + 40.0) for p in pts) or sum(dist(a, b) for a, b in zip(pts, pts[1:])) < 250.0:
+                continue
+            if self.height(*pts[0]) > self.height(*pts[-1]):
+                pts.reverse()
+            line = [pts[0]]
+            for a, p, b in zip(pts, pts[1:], pts[2:]):
+                # A tower does not stand in a trail, move it along the line; keep it away from its neighbours
+                d = max(0.1, dist(a, b))
+                spots = [(p[0] + (b[0] - a[0]) / d * k, p[1] + (b[1] - a[1]) / d * k) for k in (0, 3, -3, 6, -6, 9, -9)]
+                spot = next((s for s in spots if self.trail_distance(s) > 3.0), None)
+                if spot and dist(line[-1], spot) > 28.0 and dist(spot, pts[-1]) > 28.0:
+                    line.append(spot)
+            line.append(pts[-1])
+            seats = re.findall(r"\d+", tags.get("aerialway:occupancy", ""))
+            out.append({"name": tags.get("name", "Lanovka"), "kind": kind, "seats": int(seats[-1]) if seats else 4, "points": [[round(x, 2), round(z, 2)] for x, z in line]})
+        return out
+
+    def index_drawn(self, trails: list[dict]) -> None:
+        """Pieces of at most 40 m, so that one end of the nearest one is always close."""
+        pieces = []
+        for t in trails:
+            for a, b in zip(t["points"], t["points"][1:]):
+                n = max(1, math.ceil(dist(a, b) / 40.0))
+                cut = [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
+                pieces += [(c, (c, d)) for c, d in zip(cut, cut[1:])]
+        self.drawn = Index(pieces)
+
     def trail_distance(self, p: tuple[float, float]) -> float:
-        """Metres to the nearest trail, exact up to about 200 m."""
-        best = 1e9
-        for _, n in self.net.near(p, 300.0):
-            a = self.world(n)
-            for link in self.links[n]:
-                b = self.world(link[0])
-                dx, dz = b[0] - a[0], b[1] - a[1]
-                t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / max(1e-6, dx * dx + dz * dz)))
-                best = min(best, math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]))
+        """Metres to the nearest trail as the game draws it, right up to about 30."""
+        best = 60.0
+        for _, (a, b) in self.drawn.near(p, 60.0):
+            dx, dz = b[0] - a[0], b[1] - a[1]
+            t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / max(1e-6, dx * dx + dz * dz)))
+            best = min(best, math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]))
         return best
 
     # --- output --------------------------------------------------------------------------------------------------
@@ -533,10 +650,14 @@ class RangeMap:
         tarns = self.tarns()
         self.carve(tarns)
         found = self.places(tarns)
+        trails = self.trails()
+        self.index_drawn(trails)
         content = {
-            "trails": self.trails(), "ferratas": self.chains(found), "water_bodies": tarns, "waterfalls": self.waterfalls(found),
+            "trails": trails, "ferratas": self.chains(found), "water_bodies": tarns, "waterfalls": self.waterfalls(found),
             "landmarks": self.landmarks(found, tarns), "signposts": self.signposts(found), "buildings": self.buildings(found),
         }
+        if self.lift_osm:
+            content["lifts"] = self.lifts()
         meta = {
             "route_id": self.name, "region_name": cfg["region_name"], "default_spawn": cfg["default_spawn"],
             "source_dem": "ÚGKK SR DMR 5.0 (CC BY 4.0), AWS Terrain Tiles", "source_osm": "OpenStreetMap contributors (ODbL)", "crs": "EPSG:3046",
