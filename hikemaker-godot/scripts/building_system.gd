@@ -1487,6 +1487,61 @@ func place_sliezsky_dom(x: float, z: float, yaw: float) -> Dictionary:
 	instances.append({"data": data, "root": root, "anim": Callable()})
 	return data
 
+# A television mast in red and white bands over its technical building; only scenery, not one of the park's buildings
+func place_transmitter(x: float, z: float, yaw: float, height: float) -> void:
+	var root := Node3D.new()
+	root.position = Vector3(x, terrain_ref.get_terrain_height(x, z), z)
+	root.rotation.y = yaw
+	var concrete := Color(0.66, 0.66, 0.63)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	LiftSystem._box(st, Vector3(0.0, 1.5, 0.0), Vector3(24.0, 13.0, 11.0), concrete)
+	for floor_y in [2.4, 5.6]:
+		LiftSystem._box(st, Vector3(0.0, floor_y, 0.0), Vector3(22.0, 1.1, 11.12), Color(0.12, 0.16, 0.19))
+	LiftSystem._box(st, Vector3(0.0, 8.3, 0.0), Vector3(24.8, 0.6, 11.8), Color(0.25, 0.26, 0.28))
+	for y in [30.0, 38.0, 46.0]: # galleries with aerials
+		LiftSystem._box(st, Vector3(0.0, y, 0.0), Vector3(9.0, 0.5, 9.0), Color(0.50, 0.50, 0.50))
+		for k in range(4):
+			var a := k * PI * 0.5
+			LiftSystem._box(st, Vector3(cos(a) * 4.0, y + 1.5, sin(a) * 4.0), Vector3(1.6, 2.2, 1.6), Color(0.88, 0.88, 0.86))
+	var box := MeshInstance3D.new()
+	box.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.8
+	box.material_override = mat
+	root.add_child(box)
+	var parts := [[8.0, 50.0, 2.6, concrete]]
+	var bands := 9
+	for k in range(bands):
+		var y0 := 50.0 + (height - 50.0) * k / bands
+		parts.append([y0, 50.0 + (height - 50.0) * (k + 1) / bands, lerpf(1.7, 0.5, k / float(bands)), Color(0.74, 0.12, 0.10) if k % 2 == 0 else Color(0.92, 0.92, 0.90)])
+	for part in parts:
+		var tube := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = part[2]
+		cyl.bottom_radius = part[2]
+		cyl.height = part[1] - part[0]
+		cyl.radial_segments = 16
+		cyl.rings = 1
+		tube.mesh = cyl
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = part[3]
+		paint.roughness = 0.6
+		tube.material_override = paint
+		tube.position.y = (part[0] + part[1]) * 0.5
+		root.add_child(tube)
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 2
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(24.0, 13.0, 11.0)
+	cs.shape = bx
+	cs.position.y = 1.5
+	sb.add_child(cs)
+	root.add_child(sb)
+	add_child(root)
+
 func place_alpine_chata(x: float, z: float, yaw: float, title: String, elev_m: int, style: String = "chata") -> Dictionary:
 	var y := terrain_ref.get_terrain_height(x, z)
 	var root := Node3D.new()
@@ -1520,6 +1575,11 @@ func place_alpine_chata(x: float, z: float, yaw: float, title: String, elev_m: i
 	var w := 18.0 if style == "hrebienok" else (10.5 if style == "rainer" else 14.5)
 	var d := 11.0 if style == "hrebienok" else (7.5 if style == "rainer" else 9.5)
 	var h := 7.2 if style == "hrebienok" else (4.2 if style == "rainer" else 6.0)
+	var small := style in ["rainer", "utulna"]
+	if style == "utulna": # a log shelter
+		w = 7.0
+		d = 5.4
+		h = 3.4
 
 	# Foundation stone plinth sunk deep into alpine slope
 	var base := MeshInstance3D.new()
@@ -1535,7 +1595,7 @@ func place_alpine_chata(x: float, z: float, yaw: float, title: String, elev_m: i
 	var bdm := BoxMesh.new()
 	bdm.size = Vector3(w, h, d)
 	body.mesh = bdm
-	body.material_override = stone_mat if style in ["teryho", "rainer"] else plaster_mat
+	body.material_override = stone_mat if style in ["teryho", "rainer"] else (wood_mat if style == "utulna" else plaster_mat)
 	body.position = Vector3(0.0, 0.9 + h * 0.5, 0.0)
 	root.add_child(body)
 
@@ -1549,7 +1609,7 @@ func place_alpine_chata(x: float, z: float, yaw: float, title: String, elev_m: i
 	root.add_child(band)
 
 	# Steep pitched Tatras gable roof
-	var rf_h := 3.6 if style != "rainer" else 2.2
+	var rf_h := 3.6 if not small else 2.2
 	var rf_len := sqrt((d * 0.5 + 1.1) * (d * 0.5 + 1.1) + rf_h * rf_h)
 	var rf_ang := atan2(rf_h, d * 0.5 + 1.1)
 	for side in [-1.0, 1.0]:
@@ -1567,7 +1627,7 @@ func place_alpine_chata(x: float, z: float, yaw: float, title: String, elev_m: i
 	for side_z in [-(d * 0.5 + 0.08), d * 0.5 + 0.08]:
 		for ci in range(cols):
 			var wx := (float(ci) - float(cols - 1) * 0.5) * 3.0
-			for wy_r in range(1 if style == "rainer" else 2):
+			for wy_r in range(1 if small else 2):
 				var wy := 2.6 + float(wy_r) * 2.4
 				var frame := MeshInstance3D.new()
 				var fm := BoxMesh.new()

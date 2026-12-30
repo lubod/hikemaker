@@ -16,6 +16,7 @@ var nature: NatureSystem
 var micro_fauna: MicroFaunaSystem
 var trails: TrailSystem
 var ferrata: FerrataSystem
+var lifts: LiftSystem = null # only on maps that have them
 var buildings: BuildingSystem
 var visitors: VisitorSystem
 var cam_ctrl: CameraController
@@ -630,7 +631,16 @@ func _build_real_tatry_world() -> void:
 			nature.clear_nature_in_radius(bx + HUT_YARD.x, bz + HUT_YARD.y, 10.0, "building")
 		elif bt == "trailhead":
 			buildings.place_building("trailhead", bx, bz, byaw)
+		elif bt == "transmitter":
+			buildings.place_transmitter(bx, bz, byaw, float(bld["height"]))
+			nature.clear_nature_in_radius(bx, bz, 18.0, "building")
 
+	if data.has("lifts"):
+		lifts = LiftSystem.new()
+		add_child(lifts)
+		lifts.setup(terrain, trails.real_trails)
+		for lift in data["lifts"]:
+			lifts.add_lift(lift, nature.real)
 
 	# Real iron chains (via ferrata)
 	for fr_var in data.get("ferratas", []):
@@ -1321,6 +1331,8 @@ func _process(dt: float) -> void:
 		nature.real.update(cam_ctrl.player_pos)
 		nature.set_camera_behind(cam_ctrl.view_mode == "drone")
 		terrain.update_lake_probes(cam_ctrl.player_pos)
+	if lifts != null:
+		lifts.update(elapsed, cam_ctrl.player_pos)
 	var u_swim := fposmod(cam_ctrl.swim_phase, TAU) / TAU
 	var kick_pulse := exp(-pow((u_swim - 0.65) / 0.14, 2.0))
 	terrain.update_swimmer_water(elapsed, cam_ctrl.player_pos, cam_ctrl.swim_vel_xz, cam_ctrl.loco_state == "swim", kick_pulse)

@@ -1042,6 +1042,18 @@ func _draw_world_overlays(ctrl: Control, xf: Dictionary, detailed: bool) -> void
 		for col in batches:
 			ctrl.draw_multiline(batches[col], col, 2.3 if detailed else 1.7, true)
 
+	# Cable cars and chair lifts: a thin black line with a dot at each tower
+	if _is_real_tatry:
+		for lift in terrain_ref.real_map_data.get("lifts", []):
+			var line := PackedVector2Array()
+			for p in lift["points"]:
+				line.append(_w2s(Vector2(p[0], p[1]), xf))
+			if clip_rect.intersects(Rect2(line[0], Vector2.ZERO).expand(line[line.size() - 1])):
+				ctrl.draw_polyline(line, Color(0.05, 0.05, 0.05, 0.9), 1.3, true)
+				if line[0].distance_to(line[line.size() - 1]) > 60.0:
+					for q in line:
+						ctrl.draw_circle(q, 1.8, Color(0.05, 0.05, 0.05, 0.9))
+
 	# 3. Wooden Boardwalks & Gorge Footbridges
 	if ferrata_ref != null:
 		for bw_var in ferrata_ref.boardwalks:

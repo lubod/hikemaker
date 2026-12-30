@@ -422,7 +422,12 @@ func _build_velicka_terrain3d() -> void:
 		terrain3d_node = null
 		return
 
-	terrain3d_node.call("change_region_size", 1024)
+	# Regions lie on a grid that starts in the middle of the map; half-size ones fit an odd number of tiles too
+	var tile_n := RangeTerrain.TILE_N
+	var tiles := _dem_dim / tile_n
+	var region_n := tile_n if tiles % 2 == Vector2i.ZERO else tile_n / 2
+	var first_region := -_dem_dim / region_n / 2
+	terrain3d_node.call("change_region_size", region_n)
 	terrain3d_node.set("vertex_spacing", vertex_spacing)
 	terrain3d_node.set("mesh_lods", 8)
 	terrain3d_node.set("mesh_size", 48)
@@ -433,8 +438,6 @@ func _build_velicka_terrain3d() -> void:
 	terrain3d_node.set("collision_layer", 1)
 	terrain3d_node.set("collision_mask", 0)
 
-	var tile_n := RangeTerrain.TILE_N
-	var tiles := _dem_dim / tile_n
 	if _tile_images.is_empty():
 		var full_img := Image.create_from_data(_dem_dim.x, _dem_dim.y, false, Image.FORMAT_RF, tatry_dem_heights.to_byte_array())
 		for i in range(tiles.x * tiles.y):
@@ -442,12 +445,15 @@ func _build_velicka_terrain3d() -> void:
 	# Not import_images(): it uploads all regions again after every tile
 	var control_maps: Array[Image] = []
 	var blank_control: Image = null
-	for i in range(_tile_images.size()):
+	var cut := tile_n / region_n
+	for i in range(_tile_images.size() * cut * cut):
+		var at := Vector2i(i % (tiles.x * cut), i / (tiles.x * cut)) # region, row by row
+		var img := _tile_images[at.y / cut * tiles.x + at.x / cut]
 		var region: Resource = ClassDB.instantiate("Terrain3DRegion")
-		region.set("region_size", tile_n)
+		region.set("region_size", region_n)
 		region.set("vertex_spacing", vertex_spacing)
-		region.set("location", Vector2i(i % tiles.x, i / tiles.x) - tiles / 2)
-		region.set("height_map", _tile_images[i])
+		region.set("location", at + first_region)
+		region.set("height_map", img if cut == 1 else img.get_region(Rect2i(at % cut * region_n, Vector2i(region_n, region_n))))
 		terrain3d_data.call("add_region", region, false)
 		# Our shader paints real maps without these two; at full size they would take 470 MB of video memory on the largest map
 		var control: Image = region.get("control_map")
@@ -470,8 +476,8 @@ func _build_velicka_terrain3d() -> void:
 	var test_z := -649.0
 	var h_dem := get_terrain_height(test_x, test_z)
 	var test_px := Vector2i(((Vector2(test_x, test_z) + half_world) / vertex_spacing).floor())
-	var test_region: Resource = terrain3d_data.call("get_region", test_px / tile_n - tiles / 2)
-	var h_t3d := (test_region.get("height_map") as Image).get_pixelv(test_px % tile_n).r
+	var test_region: Resource = terrain3d_data.call("get_region", test_px / region_n + first_region)
+	var h_t3d := (test_region.get("height_map") as Image).get_pixelv(test_px % region_n).r
 	print("REAL_T3D map=%s regions=%d spacing=%.2f h_dem=%.1f h_t3d=%.1f delta=%.2f" % [map_mode, terrain3d_region_count, vertex_spacing, h_dem, h_t3d, h_t3d - h_dem])
 
 	var prefixes: Array[String] = ["rock", "forest", "meadow", "cobble", "snow", "dirt", "asphalt"]

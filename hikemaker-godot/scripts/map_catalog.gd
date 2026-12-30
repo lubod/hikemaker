@@ -14,6 +14,14 @@ const MAPS := [
 		]
 	},
 	{
+		"id": "nizke_tatry", "name": "Nízke Tatry", "about": "Skutočný terén 1:1, 77 × 26 km, celý hrebeň od Donovál po Telgárt",
+		"starts": [
+			["chopok", "Chopok"], ["kamenna_chata", "Kamenná chata pod Chopkom"], ["jasna", "Jasná"], ["demanovska_dolina", "Demänovská Dolina"], ["chata_kosodrevina", "Kosodrevina (juh Chopku)"],
+			["stefanikova_chata", "Chata M. R. Štefánika"], ["donovaly", "Donovaly"], ["durkova", "Útulňa Ďurková"], ["certovica", "Čertovica"],
+			["liptovska_teplicka", "Liptovská Teplička"], ["andrejcova", "Útulňa Andrejcová"], ["telgart", "Telgárt"]
+		]
+	},
+	{
 		"id": "velicka", "name": "Velická dolina", "about": "Podrobný terén 3,5 m, 7 × 7 km pod Gerlachom",
 		"starts": [["sliezsky_dom", "Sliezsky dom"], ["polianka", "Tatranská Polianka"], ["polsky_hreben", "Poľský hrebeň"]]
 	},

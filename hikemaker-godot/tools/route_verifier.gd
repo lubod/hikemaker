@@ -902,10 +902,27 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 	report["signposts"] = sp_audit
 	print("ROUTE_SIGNPOSTS count=%d ok=%s issues=%s" % [int(sp_audit["count"]), str(sp_audit["ok"]), str(sp_audit["issues"])])
 
-	var overall: bool = trails_ok and ferratas_ok and falls_ok and landmarks_ok and bool(sp_audit["ok"])
+	# F. Lifts: the cabins stay above the ground and no tower stands in a trail
+	var lifts_ok := true
+	var lift_count := 0
+	for lift in (main_node.lifts.lifts if main_node.lifts != null else []):
+		var path: PackedVector3Array = lift["path"]
+		var low := INF
+		for i in range(8, path.size() - 8): # they come down to the platforms at both ends
+			low = minf(low, path[i].y - terrain.get_terrain_height(path[i].x, path[i].z))
+		var blocked := 0
+		for i in range(1, lift["points"].size() - 1):
+			blocked += int(trails.real_trails.is_near(lift["points"][i], 1.6))
+		var ok_lift: bool = low > LiftSystem.KINDS[lift["kind"]]["hang"] + 1.0 and blocked == 0
+		lifts_ok = lifts_ok and ok_lift
+		lift_count += 1
+		print("ROUTE_LIFT ok=%s rope_above_ground=%.1fm towers_in_trails=%d name=\"%s\"" % [str(ok_lift), low, blocked, lift["name"]])
+	lifts_ok = lifts_ok and lift_count == (data.get("lifts", []) as Array).size()
+
+	var overall: bool = trails_ok and ferratas_ok and falls_ok and landmarks_ok and bool(sp_audit["ok"]) and lifts_ok
 	report["overall_ok"] = overall
-	print("=== ROUTE_VERIFIER DONE map=%s overall_ok=%s km=%.1f (trails=%s ferratas=%s waterfalls=%s landmarks=%s signposts=%s) ===" % [
-		terrain.map_mode, str(overall), total_m / 1000.0, str(trails_ok), str(ferratas_ok), str(falls_ok), str(landmarks_ok), str(sp_audit["ok"])
+	print("=== ROUTE_VERIFIER DONE map=%s overall_ok=%s km=%.1f (trails=%s ferratas=%s waterfalls=%s landmarks=%s signposts=%s lifts=%s) ===" % [
+		terrain.map_mode, str(overall), total_m / 1000.0, str(trails_ok), str(ferratas_ok), str(falls_ok), str(landmarks_ok), str(sp_audit["ok"]), str(lifts_ok)
 	])
 	_write_report(report, report_path)
 	return overall
