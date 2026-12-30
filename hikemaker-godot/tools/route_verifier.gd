@@ -913,21 +913,25 @@ func _run_real_map(main_node: Node, report_path: String) -> bool:
 func _walk_real_trail(main_node: Node, trails: TrailSystem, tr: Dictionary, seen: Dictionary) -> Dictionary:
 	var legs: Array = []
 	var leg: Array[Vector2] = []
+	var leg_from_shared := false
 	var limit: Vector2 = main_node.terrain.play_limit - Vector2(5.0, 5.0)
 	for p_var in tr.get("points", []):
 		var p := Vector2(float(p_var[0]), float(p_var[1]))
 		var cell := Vector2i((p / 4.0).round())
-		var skip := absf(p.x) > limit.x or absf(p.y) > limit.y or seen.has(cell) or _near_ferrata(p)
+		var skip := absf(p.x) > limit.x or absf(p.y) > limit.y or _near_ferrata(p)
+		var shared := not skip and seen.has(cell)
 		seen[cell] = true
 		if not skip:
 			leg.append(p)
-		if skip or leg.size() >= 120:
-			if leg.size() >= 3:
+		if skip or shared or leg.size() >= 120:
+			# Between two shared points the way was walked with the other route
+			if leg.size() >= (3 if shared and leg_from_shared else 2):
 				legs.append(leg)
 			leg = [] as Array[Vector2]
+			leg_from_shared = shared
 			if not skip:
 				leg.append(p)
-	if leg.size() >= 3:
+	if leg.size() >= 2:
 		legs.append(leg)
 
 	var walked := 0.0
