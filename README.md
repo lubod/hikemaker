@@ -94,6 +94,8 @@ godot --headless --path hikemaker-godot --audio-driver Dummy -- --verify-routes 
 godot --path hikemaker-godot -- --verify-shots /tmp/hikemaker_verify --quality high
 ```
 
+Exits with `0` only when all 24 tests pass, otherwise `1` (see the `VERIFY_SUMMARY` line).
+
 On headless Linux systems with a GPU (`/dev/dri/renderD128`), run via `weston` to use hardware Vulkan (RADV) instead of `llvmpipe`:
 
 ```bash

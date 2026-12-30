@@ -3,6 +3,7 @@ extends Node3D
 const SAVE_PATH := "user://hikemaker_save.json"
 const HIKER_SAVE_PATH := "user://hikemaker_hiker_progress.json"
 const HIKER_ONLY_MODE := true
+const VERIFY_TEST_COUNT := 24 # Update when adding or removing a VERIFY_ test in _step_verify()
 const MicroFaunaScript := preload("res://scripts/micro_fauna_system.gd")
 const FerrataSystemScript := preload("res://scripts/ferrata_system.gd")
 
@@ -46,6 +47,8 @@ var verify_dir := ""
 var verify_routes_path := ""
 var verify_velicka_dir := ""
 var verify_frame := 0
+var _verify_run_count := 0
+var _verify_ok_count := 0
 var _cli_map := "wilderness"
 var _cli_spawn := ""
 var _cli_quality := ""
@@ -1488,6 +1491,13 @@ func _step_verify_velicka() -> void:
 		print("REAL_VERIFY_DONE")
 		get_tree().quit(0)
 
+# Counts a test and returns its result as text for the log line. A test that a script error cuts short is never counted.
+func _verify_result(ok: bool) -> String:
+	_verify_run_count += 1
+	if ok:
+		_verify_ok_count += 1
+	return str(ok)
+
 func _step_verify() -> void:
 	verify_frame += 1
 	if verify_frame == 4:
@@ -1522,7 +1532,7 @@ func _step_verify() -> void:
 			if cam_ctrl.last_hit_kind != "":
 				tree_hit = cam_ctrl.last_hit_kind
 		var t_dist := Vector2(cam_ctrl.player_pos.x - tx, cam_ctrl.player_pos.z - tz).length()
-		print("VERIFY_WALK_TREE dist=%.2f min_req=%.2f hit=%s state=%s ok=%s" % [t_dist, tr + 0.38, tree_hit, cam_ctrl.loco_state, str(t_dist >= tr + 0.38 and tree_hit == "tree" and cam_ctrl.loco_state == "walk")])
+		print("VERIFY_WALK_TREE dist=%.2f min_req=%.2f hit=%s state=%s ok=%s" % [t_dist, tr + 0.38, tree_hit, cam_ctrl.loco_state, _verify_result(t_dist >= tr + 0.38 and tree_hit == "tree" and cam_ctrl.loco_state == "walk")])
 
 		# 2) Jump takeoff, airborne footing, and landing
 		_place_fp_at(36.0, 92.0, Vector2(20.0, 74.0))
@@ -1536,7 +1546,7 @@ func _step_verify() -> void:
 			if not cam_ctrl.on_ground and cam_ctrl.footing_label == "Airborne":
 				saw_air = true
 		var j_gain := j_peak - j_base_y
-		print("VERIFY_JUMP gain=%.2f saw_air=%s landed=%s ok=%s" % [j_gain, str(saw_air), str(cam_ctrl.on_ground), str(j_gain >= 1.30 and saw_air and cam_ctrl.on_ground)])
+		print("VERIFY_JUMP gain=%.2f saw_air=%s landed=%s ok=%s" % [j_gain, str(saw_air), str(cam_ctrl.on_ground), _verify_result(j_gain >= 1.30 and saw_air and cam_ctrl.on_ground)])
 
 		# 3) Automatic boulder climb & mantle (walking into rock, NO F key)
 		var r_obs := nature.find_sample_obstacle("rock", 1.05, terrain)
@@ -1555,7 +1565,7 @@ func _step_verify() -> void:
 		var r_feet := cam_ctrl.player_pos.y - 1.85
 		print("VERIFY_AUTO_CLIMB_ROCK latched=%s top=%.2f feet=%.2f end=%s stam=%.1f ok=%s" % [
 			str(rock_latched), rtop, r_feet, cam_ctrl.loco_state, cam_ctrl.stamina,
-			str(rock_latched and cam_ctrl.loco_state == "walk" and r_feet >= rtop - 0.15 and cam_ctrl.stamina == 100.0)
+			_verify_result(rock_latched and cam_ctrl.loco_state == "walk" and r_feet >= rtop - 0.15 and cam_ctrl.stamina == 100.0)
 		])
 
 		# 4) Automatic cliff climb (walking into Ironwall Buttress, NO F key, NO stamina drain)
@@ -1572,7 +1582,7 @@ func _step_verify() -> void:
 		var c_gain := (cam_ctrl.player_pos.y - 1.85) - c_start_y
 		print("VERIFY_AUTO_CLIMB_CLIFF latched=%s state=%s gain=%.2f stam=%.1f stam_vis=%s ok=%s" % [
 			str(cliff_latched), cam_ctrl.loco_state, c_gain, cam_ctrl.stamina, str(hud.is_stamina_visible()),
-			str(cliff_latched and cam_ctrl.loco_state == "climb" and c_gain >= 5.0 and cam_ctrl.stamina == 100.0 and not hud.is_stamina_visible())
+			_verify_result(cliff_latched and cam_ctrl.loco_state == "climb" and c_gain >= 5.0 and cam_ctrl.stamina == 100.0 and not hud.is_stamina_visible())
 		])
 
 		# 5) Wall-jump off cliff cleanly detaches & launches away from rock
@@ -1587,7 +1597,7 @@ func _step_verify() -> void:
 		var push_away := (post_wj - pre_wj).dot(c_n)
 		print("VERIFY_CLIMB_WALL_JUMP state=%s vy=%.2f push=%.2f ok=%s" % [
 			wj_state, wj_vel, push_away,
-			str(wj_state == "walk" and not cam_ctrl.on_ground and wj_vel > 4.0 and push_away > 0.6)
+			_verify_result(wj_state == "walk" and not cam_ctrl.on_ground and wj_vel > 4.0 and push_away > 0.6)
 		])
 
 		# 6) Fluid Automatic Swim: smooth entry, glide inertia, surface look-down, pitch auto-dive/surface, shore exit
@@ -1636,7 +1646,7 @@ func _step_verify() -> void:
 				break
 		print("VERIFY_AUTO_SWIM swim=%s entry_dy=%.2f glide=%.2f flicker=%d dive=%s surf=%s exit=%s ok=%s" % [
 			str(entered_swim), max_entry_jump, glide_dist, surface_flicker, str(auto_dived), str(auto_surf), cam_ctrl.loco_state,
-			str(entered_swim and glide_dist > 0.15 and surface_flicker == 0 and auto_dived and auto_surf and cam_ctrl.loco_state == "walk")
+			_verify_result(entered_swim and glide_dist > 0.15 and surface_flicker == 0 and auto_dived and auto_surf and cam_ctrl.loco_state == "walk")
 		])
 
 		# 7) Bridge + Dirt trail check
@@ -1656,7 +1666,7 @@ func _step_verify() -> void:
 			if cam_ctrl.last_hit_kind != "":
 				trail_clean = false
 		print("VERIFY_BRIDGE_TRAIL ok=%s end_dist=%.2f footing=%s clean=%s" % [
-			str(b_chk["ok"] and end_dist < 1.6 and trail_clean and cam_ctrl.footing_label == "Dirt Trail"),
+			_verify_result(b_chk["ok"] and end_dist < 1.6 and trail_clean and cam_ctrl.footing_label == "Dirt Trail"),
 			end_dist, cam_ctrl.footing_label, str(trail_clean)
 		])
 
@@ -1671,13 +1681,13 @@ func _step_verify() -> void:
 		)
 		print("VERIFY_AQUATIC_FLORA kelp=%d weeds=%d lilies=%d flowers=%d stones=%d poked=%d ok=%s" % [
 			nature.aquatic_kelp_count, nature.aquatic_weed_count, nature.aquatic_lily_count,
-			nature.aquatic_flower_count, nature.aquatic_stone_count, nature.aquatic_poked_above_count, str(flora_ok)
+			nature.aquatic_flower_count, nature.aquatic_stone_count, nature.aquatic_poked_above_count, _verify_result(flora_ok)
 		])
 		var f_sum := wildlife.get_fish_summary()
 		var fish_ok := int(f_sum["total"]) >= 160 and int(f_sum["submerged_ok"]) == int(f_sum["total"]) and int(f_sum["dry_errors"]) == 0
 		print("VERIFY_FISH total=%d trout=%d salmon=%d minnow=%d submerged=%d dry_err=%d ok=%s" % [
 			int(f_sum["total"]), int(f_sum["trout"]), int(f_sum["salmon"]), int(f_sum["minnow"]),
-			int(f_sum["submerged_ok"]), int(f_sum["dry_errors"]), str(fish_ok)
+			int(f_sum["submerged_ok"]), int(f_sum["dry_errors"]), _verify_result(fish_ok)
 		])
 
 		# 9) Follow-Drone Camera Mode & Hiker Avatar Verification
@@ -1701,7 +1711,7 @@ func _step_verify() -> void:
 		var d_off_ok: bool = cam_ctrl.view_mode == "first-person" and not cam_ctrl.is_avatar_visible() and hud.crosshair.visible
 		print("VERIFY_DRONE_MODE on=%s zmin=%.1f zmax=%.1f cdist=%.2f geom=%s off=%s ok=%s" % [
 			str(d_on_ok), d_min, d_max, c_dist, str(d_geom_ok), str(d_off_ok),
-			str(d_on_ok and is_equal_approx(d_min, 2.4) and is_equal_approx(d_max, 18.0) and d_geom_ok and d_off_ok)
+			_verify_result(d_on_ok and is_equal_approx(d_min, 2.4) and is_equal_approx(d_max, 18.0) and d_geom_ok and d_off_ok)
 		])
 
 		# 10) Micro-Wildlife Verification (daytime insects, critters, zero water errors, dusk fireflies)
@@ -1730,7 +1740,7 @@ func _step_verify() -> void:
 		print("VERIFY_MICRO_FAUNA b=%d d=%d l=%d s=%d r=%d f=%d w_err=%d day_vis=%s night_ff=%s ok=%s" % [
 			int(mf_day["butterflies"]), int(mf_day["dragonflies"]), int(mf_day["lizards"]),
 			int(mf_day["squirrels"]), int(mf_day["rabbits"]), int(mf_day["fireflies"]),
-			int(mf_day["water_errors"]), str(mf_day["butterflies_vis"]), str(mf_night["fireflies_vis"]), str(mf_ok)
+			int(mf_day["water_errors"]), str(mf_day["butterflies_vis"]), str(mf_night["fireflies_vis"]), _verify_result(mf_ok)
 		])
 
 		# 11) Solid Rock & Cliff Collision During Climbing (Terrain Slope + Protruding OBB Cliff + Boulder)
@@ -1782,7 +1792,7 @@ func _step_verify() -> void:
 				break
 		print("VERIFY_CLIMB_SOLID_ROCKS max_pen=%.3f obb_latched=%s gain=%.2f ok=%s" % [
 			climb_max_pen, str(obb_latched), obb_gain,
-			str(climb_max_pen <= 0.03 and obb_latched and obb_gain >= 1.2)
+			_verify_result(climb_max_pen <= 0.03 and obb_latched and obb_gain >= 1.2)
 		])
 
 		# 12) Detailed PlayerAvatar Multi-Joint Rig, Frog Breaststroke & Realistic Climb Verification
@@ -1830,7 +1840,7 @@ func _step_verify() -> void:
 			climb_pose_ok = maxf(le.rotation.x, re.rotation.x) > 0.75 and minf(lk.rotation.x, rk.rotation.x) < -0.90 and ll.rotation.y > 0.15 and rl.rotation.y < -0.15 and hp.rotation.x > 0.25
 		print("VERIFY_AVATAR_LOCO rig=%s frog_sym=%s frog_kick=%s climb=%s ok=%s" % [
 			str(rig_ok), str(frog_sym_ok), str(frog_kick_ok), str(climb_pose_ok),
-			str(rig_ok and frog_sym_ok and frog_kick_ok and climb_pose_ok)
+			_verify_result(rig_ok and frog_sym_ok and frog_kick_ok and climb_pose_ok)
 		])
 
 		# 13) Next-Gen GLB Model, Analytical 2-Bone IK, Slope Foot-IK, Water Ripples & SSR Verification
@@ -1863,7 +1873,7 @@ func _step_verify() -> void:
 		var ssr_ok := atmosphere.env.ssr_enabled
 		print("VERIFY_NEXTGEN_PHYSICS glb=%s slope_ik=%s climb_ik=%d water_rip=%s ssr=%s ok=%s" % [
 			str(glb_ok), str(slope_ik_ok), climb_ik_holds, str(water_rip_ok), str(ssr_ok),
-			str(glb_ok and slope_ik_ok and climb_ik_holds == 4 and water_rip_ok and ssr_ok)
+			_verify_result(glb_ok and slope_ik_ok and climb_ik_holds == 4 and water_rip_ok and ssr_ok)
 		])
 
 		# 14) Multi-Scenario 3D Climb Alignment Verification (Cliff Wall + Boulder + Steep Terrain Slope)
@@ -1948,7 +1958,7 @@ func _step_verify() -> void:
 
 		print("VERIFY_CLIMB_ALIGNMENT wall_d=%.2f wall_ik=%d bld_d=%.2f bld_ik=%d slp_d=%.2f slp_lean=%.2f ok=%s" % [
 			wall_d, wall_ik, bld_d, bld_ik, slp_d, slp_lean,
-			str(wall_ok and bld_ok and slp_ok)
+			_verify_result(wall_ok and bld_ok and slp_ok)
 		])
 		if not (wall_ok and bld_ok and slp_ok):
 			print("DEBUG_CLIMB_ALIGN wall_state=%s wall_surf=%s bld_tmpl=%d cliff_tmpl=%d" % [
@@ -2014,7 +2024,7 @@ func _step_verify() -> void:
 			and rjump_gain >= 1.55
 		)
 		print("VERIFY_RUNNING walk_d=%.2f run_d=%.2f fov=%.1f lean=%.2f knee=%.2f toggle=%s rjump=%.2f ok=%s" % [
-			walk_d, run_d, run_fov, run_lean, min_run_knee, str(run_toggle_ok), rjump_gain, str(run_ok)
+			walk_d, run_d, run_fov, run_lean, min_run_knee, str(run_toggle_ok), rjump_gain, _verify_result(run_ok)
 		])
 
 		# 16) Maximal Realism & Super Details Verification
@@ -2036,7 +2046,7 @@ func _step_verify() -> void:
 		var audio_ok := audio.river_player != null
 		var realism_ok := pbr_ok and atmo_ok and tb_overlaps == 0 and vis_glb_ok and hiker_tex_ok and fp_hands_ok and audio_ok
 		print("VERIFY_REALISM_UPGRADE pbr=%s atmo=%s overlaps=%d vis_glb=%s hiker_tex=%s fp_hands=%s audio=%s ok=%s" % [
-			str(pbr_ok), str(atmo_ok), tb_overlaps, str(vis_glb_ok), str(hiker_tex_ok), str(fp_hands_ok), str(audio_ok), str(realism_ok)
+			str(pbr_ok), str(atmo_ok), tb_overlaps, str(vis_glb_ok), str(hiker_tex_ok), str(fp_hands_ok), str(audio_ok), _verify_result(realism_ok)
 		])
 
 		# 17) Expanded 900m Country & 3 Explorable Caves Verification
@@ -2098,7 +2108,7 @@ func _step_verify() -> void:
 		print("VERIFY_EXPANDED_WORLD_CAVES world=%d landmarks=%d caves=%d cave_walk=%s roof_clr=%.1f tunnel=%s outer_water=%s overlaps=%d ok=%s" % [
 			int(TerrainMath.WORLD_SIZE), terrain.landmarks.size(), caves.caves.size(),
 			str(cave_walk_ok), max_roof_clr, str(tun_ok), str(outer_water_ok),
-			nature.count_tree_boulder_overlaps(), str(exp_ok)
+			nature.count_tree_boulder_overlaps(), _verify_result(exp_ok)
 		])
 
 		# 18) Photorealism Pipeline Pack A Verification
@@ -2117,7 +2127,7 @@ func _step_verify() -> void:
 			caves.voxel_gi_count, caves.reflection_probe_count,
 			str(atmosphere.cam_attr != null and atmosphere.cam_attr.auto_exposure_enabled),
 			str(terrain.macro_normal_texture != null),
-			nature.count_tree_boulder_overlaps(), str(pack_a_ok)
+			nature.count_tree_boulder_overlaps(), _verify_result(pack_a_ok)
 		])
 
 		# 19) Photorealism Pipeline Pack B Verification
@@ -2135,7 +2145,7 @@ func _step_verify() -> void:
 			str(hiker_real_ok), str(wildlife.fish_using_glb),
 			wildlife.glb_species_count, wildlife.glb_agent_count,
 			nature.micro_scatter_models, nature.micro_scatter_count,
-			nature.count_tree_boulder_overlaps(), str(pack_b_ok)
+			nature.count_tree_boulder_overlaps(), _verify_result(pack_b_ok)
 		])
 
 		# 20) Photorealism Pipeline Pack C: Terrain3D GPU Clipmap + Vysoke Tatry DEM Verification
@@ -2153,7 +2163,7 @@ func _step_verify() -> void:
 			str(terrain.using_terrain3d), terrain.terrain3d_region_count,
 			str(terrain.dem_loaded), terrain.dem_real_max_m,
 			terrain.terrain3d_hole_count, terrain.terrain3d_asset_count,
-			terrain.chunk_meshes.size(), nature.count_tree_boulder_overlaps(), str(t3d_ok)
+			terrain.chunk_meshes.size(), nature.count_tree_boulder_overlaps(), _verify_result(t3d_ok)
 		])
 	elif verify_frame == 5:
 		# Build full pre-built Hiker World right AFTER Tests #1-#20 complete on pristine world
@@ -2180,7 +2190,7 @@ func _step_verify() -> void:
 		)
 		print("VERIFY_HIKER_WORLD hiker_only=%s hud_clean=%s trail_m=%d signposts=%d bridges=%d vis=%d ok=%s" % [
 			str(HIKER_ONLY_MODE), str(hud_clean), int(hk_tstats["trail_meters"]),
-			trails.signpost_count, bridges_cnt, visitors.visitors.size(), str(hiker_world_ok)
+			trails.signpost_count, bridges_cnt, visitors.visitors.size(), _verify_result(hiker_world_ok)
 		])
 
 		# 23) Interactive Mountain Via Ferrata & Wooden Boardwalk Verification
@@ -2214,7 +2224,7 @@ func _step_verify() -> void:
 		var ferrata_ok := (f_cnt >= 4 and f_rungs >= 140 and bw_cnt >= 7 and bw_m >= 180.0 and f_clipped and f_gain >= 5.0 and f_ik == 4 and bw_walk_ok)
 		print("VERIFY_FERRATA_CLIMB ferratas=%d rungs=%d bws=%d bw_m=%.1f clipped=%s gain=%.2f ik=%d bw_walk=%s bw_surf=%s bw_dy=%.2f ok=%s" % [
 			f_cnt, f_rungs, bw_cnt, bw_m, str(f_clipped), f_gain, f_ik, str(bw_walk_ok),
-			cam_ctrl.current_surface, bw_feet - bw_th, str(ferrata_ok)
+			cam_ctrl.current_surface, bw_feet - bw_th, _verify_result(ferrata_ok)
 		])
 
 		# 24) Interactive Slovak Topographic Tourist Map & Minimap Verification
@@ -2246,7 +2256,7 @@ func _step_verify() -> void:
 			int(msum.get("boardwalk_count", 0)), str(msum.get("minimap_visible", false)),
 			str(m_opened and m_closed), str(m_wp.get("active", false)),
 			int(m_wp.get("distance", 0)), String(m_wp.get("bearing_cardinal", "")),
-			str(map_ok)
+			_verify_result(map_ok)
 		])
 		if hud.hiking_map != null:
 			hud.hiking_map.clear_waypoint()
@@ -2565,6 +2575,8 @@ func _step_verify() -> void:
 			hud.hiking_map.set_waypoint(Vector2(26.0, -16.0), "Ferrata Vodopádová (B/C)", "ferrata")
 	elif verify_frame >= 118 and verify_frame <= 122:
 		if verify_frame == 122:
+			var all_ok := _verify_ok_count == VERIFY_TEST_COUNT and _verify_run_count == VERIFY_TEST_COUNT
+			print("VERIFY_SUMMARY passed=%d run=%d expected=%d ok=%s" % [_verify_ok_count, _verify_run_count, VERIFY_TEST_COUNT, str(all_ok)])
+			get_tree().quit(0 if all_ok else 1)
 			get_viewport().get_texture().get_image().save_png(verify_dir.path_join("shot_tourist_map.png"))
 			hud.set_map_open(false)
-			get_tree().quit(0)
