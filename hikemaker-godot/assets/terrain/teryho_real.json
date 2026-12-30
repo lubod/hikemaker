@@ -2940,7 +2940,7 @@
     },
     {
       "id": "kst_1208357_0_0",
-      "name": "KST Trasa 1208357",
+      "name": "Nižné Hágy – Rázc. pod Poľským hrebeňom",
       "color": "green",
       "surface": "dirt",
       "points": [
@@ -3832,7 +3832,7 @@
     },
     {
       "id": "kst_1229638_0_0",
-      "name": "KST Trasa 1229638",
+      "name": "Téryho chata – Zbojnícka chata",
       "color": "yellow",
       "surface": "dirt",
       "points": [
@@ -5020,7 +5020,7 @@
     },
     {
       "id": "kst_1229639_0_0",
-      "name": "KST Trasa 1229639",
+      "name": "Tatranská Lomnica – Lysá Poľana",
       "color": "blue",
       "surface": "dirt",
       "points": [
@@ -7220,7 +7220,7 @@
     },
     {
       "id": "kst_1229640_0_0",
-      "name": "KST Trasa 1229640",
+      "name": "Starý Smokovec, stanica TEŽ – Velická Poľana",
       "color": "yellow",
       "surface": "dirt",
       "points": [
@@ -8416,7 +8416,7 @@
     },
     {
       "id": "kst_1692909_0_0",
-      "name": "KST Trasa 1692909",
+      "name": "Tatranská Lomnica – Skalnaté pleso",
       "color": "green",
       "surface": "dirt",
       "points": [
@@ -8680,7 +8680,7 @@
     },
     {
       "id": "kst_1692912_0_0",
-      "name": "KST Trasa 1692912",
+      "name": "Štart – Skalnaté pleso",
       "color": "blue",
       "surface": "dirt",
       "points": [
@@ -8852,7 +8852,7 @@
     },
     {
       "id": "kst_1692927_0_0",
-      "name": "KST Trasa 1692927",
+      "name": "Starý Smokovec – Tatranská Javorina",
       "color": "green",
       "surface": "dirt",
       "points": [
@@ -11968,7 +11968,7 @@
     },
     {
       "id": "kst_1692936_0_0",
-      "name": "KST Trasa 1692936",
+      "name": "Starý Smokovec – Slavkovský štít",
       "color": "blue",
       "surface": "dirt",
       "points": [
@@ -13304,7 +13304,7 @@
     },
     {
       "id": "kst_1692937_0_0",
-      "name": "KST Trasa 1692937",
+      "name": "Tatranské zruby – Rázcestie nad Zrubami",
       "color": "blue",
       "surface": "dirt",
       "points": [
@@ -13648,7 +13648,7 @@
     },
     {
       "id": "kst_1695698_0_0",
-      "name": "KST Trasa 1695698",
+      "name": "Tatranská Lesná – Vodopády Studeného potoka",
       "color": "yellow",
       "surface": "dirt",
       "points": [
@@ -14052,7 +14052,7 @@
     },
     {
       "id": "kst_3200639_0_0",
-      "name": "KST Trasa 3200639",
+      "name": "Veľká Lomnická veža – Lomnické sedlo",
       "color": "green",
       "surface": "dirt",
       "points": [
@@ -14184,7 +14184,7 @@
     },
     {
       "id": "kst_4011770_0_0",
-      "name": "KST Trasa 4011770",
+      "name": "Velický most – Rázcestie pod Suchým vrchom",
       "color": "yellow",
       "surface": "dirt",
       "points": [
@@ -14692,7 +14692,7 @@
     },
     {
       "id": "kst_5442267_0_0",
-      "name": "KST Trasa 5442267",
+      "name": "Odbočka k Dlhému vodopádu",
       "color": "yellow",
       "surface": "dirt",
       "points": [
@@ -15224,7 +15224,7 @@
     },
     {
       "id": "kst_14599517_1_0",
-      "name": "KST Trasa 14599517",
+      "name": "Hrebienok – Rázcestie pod Slavkovským štítom",
       "color": "green",
       "surface": "dirt",
       "points": [
@@ -15476,7 +15476,7 @@
     },
     {
       "id": "kst_15469655_0_0",
-      "name": "Via Slovakia (Červený Kláštor - Štrbské pleso)",
+      "name": "Via Slovakia (Červený Kláštor – Štrbské pleso)",
       "color": "red",
       "surface": "dirt",
       "points": [

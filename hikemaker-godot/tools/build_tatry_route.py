@@ -1412,6 +1412,22 @@ def parse_kst_color(tags: dict[str, str]) -> str:
     return "green"
 
 
+# Hiking relations with no usable name or description in OSM, named after the places at their ends
+ROUTE_NAMES = {
+    3200639: "Veľká Lomnická veža – Lomnické sedlo",
+    3974783: "Poľský hrebeň – Východná Vysoká",
+    5442267: "Odbočka k Dlhému vodopádu",
+    14599517: "Hrebienok – Rázcestie pod Slavkovským štítom",
+}
+COLOR_NAMES = {"red": "Červená značka", "blue": "Modrá značka", "green": "Zelená značka", "yellow": "Žltá značka"}
+
+
+def route_display_name(rid: int, tags: dict[str, str], color: str) -> str:
+    """Route name shown to the player. Most KST relations carry only a 'start - end' description."""
+    name = ROUTE_NAMES.get(rid) or tags.get("name") or tags.get("description") or COLOR_NAMES[color]
+    return name.replace(" - ", " – ")
+
+
 def simplify_poly(pts: list[tuple[float, float]], min_dist: float = 4.0) -> list[tuple[float, float]]:
     if len(pts) <= 6:
         return pts
@@ -1472,8 +1488,8 @@ def extract_features(route_id: str, cfg: dict[str, Any], osm: dict[str, Any], as
         if tags.get("route") != "hiking":
             continue
         rid = rel["id"]
-        name = tags.get("name", f"KST Trasa {rid}")
         color = parse_kst_color(tags)
+        name = route_display_name(rid, tags, color)
         member_ways = [ways[m["ref"]].get("nodes", []) for m in rel.get("members", []) if m.get("type") == "way" and m.get("ref") in ways and len(ways[m["ref"]].get("nodes", [])) >= 2]
         if not member_ways:
             continue
