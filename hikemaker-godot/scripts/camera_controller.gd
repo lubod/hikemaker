@@ -64,7 +64,7 @@ var climb_surface_point := Vector3.ZERO
 var climb_surface_normal_3d := Vector3(0.0, 0.0, 1.0)
 var climb_has_surface := false
 var _climb_visual_feet := Vector3.ZERO
-var _climb_air_frames := 0
+var _climb_air_m := 0.0 # climbed since the rock was last in reach
 var climb_is_ferrata := false
 var ferrata_id := ""
 var ferrata_s := 0.0
@@ -330,7 +330,7 @@ func _try_clip_ferrata(push_dir_2d: Vector2, max_dist: float = 2.35) -> bool:
 	on_ground = false
 	vel_y = 0.0
 	air_push_vel = Vector2.ZERO
-	_climb_air_frames = 0
+	_climb_air_m = 0.0
 	var fn: Vector3 = sp["normal"]
 	climb_surface_point = sp["pos"]
 	climb_surface_normal_3d = fn
@@ -409,7 +409,7 @@ func reset_player_spawn() -> void:
 	current_cave_id = ""
 	current_cave_name = ""
 	cave_darkness = 0.0
-	_climb_air_frames = 0
+	_climb_air_m = 0.0
 	climb_is_ferrata = false
 	ferrata_id = ""
 	ferrata_s = 0.0
@@ -898,7 +898,7 @@ func reset_motion_state() -> void:
 	current_cave_id = ""
 	current_cave_name = ""
 	cave_darkness = 0.0
-	_climb_air_frames = 0
+	_climb_air_m = 0.0
 	climb_is_ferrata = false
 	ferrata_id = ""
 	ferrata_s = 0.0
@@ -1180,7 +1180,7 @@ func _align_climb_to_3d_surface(dt: float, immediate: bool = false, pre_probe: D
 		climb_surface_point = climb_surface_point.lerp(hp, blend)
 		climb_surface_normal_3d = climb_surface_normal_3d.lerp(hn, blend).normalized()
 	climb_has_surface = true
-	_climb_air_frames = 0
+	_climb_air_m = 0.0
 
 	if not climb_is_obs:
 		var n2_raw := Vector2(climb_surface_normal_3d.x, climb_surface_normal_3d.z)
@@ -1241,7 +1241,7 @@ func _try_auto_climb(push_dir_2d: Vector2, min_dot: float = 0.55) -> bool:
 			snapped = (buildings_ref.resolve_player_movement(snapped, player_pos.y - 1.85, PLAYER_RADIUS))["pos"]
 		player_pos.x = clampf(snapped.x, -_play_limit().x, _play_limit().x)
 		player_pos.z = clampf(snapped.y, -_play_limit().y, _play_limit().y)
-	_climb_air_frames = 0
+	_climb_air_m = 0.0
 	climb_has_surface = false
 	_climb_visual_feet = Vector3(player_pos.x, player_pos.y - 1.85, player_pos.z)
 	_align_climb_to_3d_surface(0.05, true)
@@ -1766,7 +1766,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 
 	var sp_align := _align_climb_to_3d_surface(dt, false, sp_pre_cache)
 	if not bool(sp_align.get("ok", false)):
-		_climb_air_frames += 1
+		_climb_air_m += maxf(climb_spd, 0.6) * dt
 		if climb_up > 0.1 and climb_is_obs and bool(climb_obs_col.get("climbable", true)):
 			var cur_fy := player_pos.y - 1.85
 			var air_top := _probe_mantle_top_3d(Vector3(player_pos.x, cur_fy, player_pos.z), climb_normal)
@@ -1774,10 +1774,10 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 				var tp: Vector3 = air_top["pos"]
 				if cur_fy >= climb_top_y - 0.88 and tp.y >= cur_fy - 0.15:
 					return _finish_obs_mantle(Vector2(tp.x, tp.z), tp.y, moved)
-			elif cur_fy >= climb_top_y - 0.88 and _climb_air_frames >= 2:
+			elif cur_fy >= climb_top_y - 0.88 and _climb_air_m >= 0.25:
 				return _finish_obs_mantle(Vector2(player_pos.x - climb_normal.x * 0.90, player_pos.z - climb_normal.y * 0.90), climb_top_y, moved)
-		var max_air := 2 if (not climb_is_obs or absf(climb_side) > 0.1) else 4
-		if _climb_air_frames >= max_air:
+		var max_air := 0.25 if (not climb_is_obs or absf(climb_side) > 0.1) else 0.5
+		if _climb_air_m >= max_air:
 			loco_state = "walk"
 			climb_has_surface = false
 			climb_cooldown = 0.35
