@@ -1622,6 +1622,18 @@ func place_alpine_chata(x: float, z: float, yaw: float, title: String, elev_m: i
 		rf.rotation.x = side * rf_ang
 		root.add_child(rf)
 
+	# Boarded gables under the two slabs
+	var pitch := tan(rf_ang)
+	var peak := rf_h * 0.45 + pitch * (d * 0.26 + 0.35) - 0.23 / cos(rf_ang)
+	var gable := MeshInstance3D.new()
+	var gm := PrismMesh.new()
+	gm.size = Vector3(2.0 * peak / pitch, peak, w + 0.1)
+	gable.mesh = gm
+	gable.material_override = wood_mat
+	gable.position = Vector3(0.0, 0.9 + h + peak * 0.5, 0.0)
+	gable.rotation.y = PI * 0.5
+	root.add_child(gable)
+
 	# Windows with iconic Tatras red shutters
 	var cols := maxi(2, int(w / 3.4))
 	for side_z in [-(d * 0.5 + 0.08), d * 0.5 + 0.08]:
