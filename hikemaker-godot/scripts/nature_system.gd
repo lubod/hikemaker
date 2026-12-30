@@ -1511,6 +1511,7 @@ func _setup_real_nature(terrain: TerrainSystem, meshes: Dictionary, has_scans: b
 	meshes["rock_far"] = [_make_highpoly_boulder_mesh(1.4, 8, 5), _far_mat(_load_tex("rock_albedo.png"), 90.0, 420.0)]
 	meshes["tree_card"] = [_make_impostor_card_mesh(), _far_mat(_make_spruce_impostor_texture(), 320.0, RealNature.FOREST_VIEW)]
 	(meshes["tree_card"][1] as ShaderMaterial).set_shader_parameter("card", true)
+	(meshes["tree_card"][1] as ShaderMaterial).set_shader_parameter("tint", Vector3(1.15, 0.85, 1.20))
 	for name in ["bush_far", "rock_far"]:
 		(meshes[name][1] as ShaderMaterial).set_shader_parameter("thin_out", true)
 	(meshes["rock_far"][1] as ShaderMaterial).set_shader_parameter("tint", Vector3(0.9, 0.9, 0.9))

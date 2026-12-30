@@ -650,24 +650,26 @@ void fragment() {
 		base_col *= mix(0.64, 1.04, cur_orm.r) * mix(0.70, 1.0, v_ao);
 		base_col += vec3(0.92, 0.97, 1.0) * snow_glint;
 
+		float canopy = 0.0;
 		if (real_tatry_mode) {
 			// Beyond the range of the trees the ground takes their colour
 			float mottle = 0.72 + 0.56 * noise2(wp.xz * 0.09);
 			float trees = cover.r * smoothstep(2300.0, 3000.0, cam_dist);
 			float bushes = cover.g * smoothstep(300.0, 420.0, cam_dist) * 0.9;
-			base_col = mix(base_col, vec3(0.034, 0.058, 0.026) * mottle, trees * (1.0 - u_snow_cover * 0.45));
-			vec3 bush_col = vec3(0.050, 0.082, 0.030) * mottle;
+			base_col = mix(base_col, vec3(0.012, 0.030, 0.010) * mottle, trees * (1.0 - u_snow_cover * 0.45));
+			vec3 bush_col = vec3(0.024, 0.047, 0.014) * mottle;
 			// From above single bushes can be told apart, almost black with light gaps
 			float from_above = bushes * smoothstep(0.25, 0.65, (cam_pos.y - wp.y) / max(cam_dist, 1.0)) * (1.0 - smoothstep(900.0, 2200.0, cam_dist));
 			if (from_above > 0.01) {
 				float gap = smoothstep(0.42, 0.72, noise2(wp.xz * 0.36) * 0.75 + noise2(wp.xz * 0.11 + 5.0) * 0.25);
-				bush_col = mix(bush_col, mix(vec3(0.011, 0.021, 0.009), vec3(0.060, 0.098, 0.036), gap), from_above);
+				bush_col = mix(bush_col, mix(vec3(0.014, 0.032, 0.009), vec3(0.046, 0.078, 0.026), gap), from_above);
 			}
 			base_col = mix(base_col, bush_col, bushes * (1.0 - u_snow_cover * 0.55));
+			canopy = max(trees, bushes);
 		}
 		ALBEDO = base_col;
 		float orm_rough = clamp(cur_orm.g, 0.25, 0.98);
 		ROUGHNESS = clamp(mix(mix(orm_rough, 0.14, total_wet), 0.06, puddle_mask) - snow_mask * 0.12, 0.05, 0.98);
-		SPECULAR = mix(0.28, 0.84, max(max(total_wet, puddle_mask), snow_mask * 0.45));
+		SPECULAR = mix(0.28, 0.84, max(max(total_wet, puddle_mask), snow_mask * 0.45)) * (1.0 - 0.7 * canopy);
 	}
 }

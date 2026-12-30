@@ -58,6 +58,8 @@ void vertex() {
 }
 
 void fragment() {
+	// The normals point outwards on both sides; Godot turns them round on the back
+	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	vec4 tex = texture(albedo_tex, UV);
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
