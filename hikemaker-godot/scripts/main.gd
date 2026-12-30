@@ -1287,7 +1287,8 @@ func _recompute_park() -> void:
 
 	eco_score += minf(14.0, float(t_stats["trail_meters"]) / 35.0)
 	eco_score -= minf(28.0, float(t_stats["road_meters"]) / 22.0)
-	vegas_score += minf(35.0, float(t_stats["road_meters"]) / 16.0)
+	if _cli_map == "wilderness": # the asphalt trails of a real map bring no neon smog
+		vegas_score += minf(35.0, float(t_stats["road_meters"]) / 16.0)
 	eco_score += (float(eco_res["average_integrity"]) - 75.0) * 0.25
 
 	var nat_h := clampi(int(round(eco_score)), 0, 100)

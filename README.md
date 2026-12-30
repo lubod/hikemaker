@@ -135,6 +135,8 @@ Exits with `0` only when everything passes; the JSON report lists the coordinate
 godot --path hikemaker-godot -- --map tatry --verify-real /tmp/hikemaker_pictures
 ```
 
+It also checks that the air is clear enough to see 40 km far.
+
 ### Built-in 24-test suite & screenshot capture
 
 ```bash

@@ -139,10 +139,6 @@ func _ready() -> void:
 	cam_attr.auto_exposure_speed = 6.0
 	cam_attr.auto_exposure_min_sensitivity = 76.0
 	cam_attr.auto_exposure_max_sensitivity = 148.0
-	cam_attr.dof_blur_far_enabled = true
-	cam_attr.dof_blur_far_distance = 520.0
-	cam_attr.dof_blur_far_transition = 300.0
-	cam_attr.dof_blur_amount = 0.012
 	world_env.camera_attributes = cam_attr
 	add_child(world_env)
 
@@ -287,12 +283,9 @@ func configure_for_map(map_mode: String, gorges: bool, waterfall_pos: Vector3 = 
 	in_gorges = gorges
 	if not real_tatry_mode:
 		return
-	env.sdfgi_energy = 0.95 # whole slopes lie in the shade of the mountains; with less they turn black
+	env.sdfgi_energy = 1.2 # whole slopes lie in the shade of the mountains; with less they turn black
 	if in_gorges:
-		env.sdfgi_energy = 2.4 # little of the sky is seen from the bottom of a gorge
-	if cam_attr != null:
-		cam_attr.dof_blur_far_distance = 1800.0
-		cam_attr.dof_blur_far_transition = 700.0
+		env.sdfgi_energy = 4.0 # little of the sky is seen from the bottom of a gorge
 	if mist_volumes.size() >= 4:
 		mist_volumes[0].position = waterfall_pos + Vector3(0.0, 4.0, 0.0)
 		mist_volumes[0].size = Vector3(26.0, 14.0, 26.0)
@@ -372,8 +365,6 @@ func set_quality_preset(preset: String, vp: Viewport = null) -> String:
 		env.volumetric_fog_enabled = true
 		env.volumetric_fog_length = 340.0
 		env.volumetric_fog_detail_spread = 1.6
-		cam_attr.dof_blur_far_enabled = true
-		cam_attr.dof_blur_far_distance = 520.0
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sun.directional_shadow_max_distance = 260.0
 		sun.directional_shadow_blend_splits = true
@@ -401,7 +392,6 @@ func set_quality_preset(preset: String, vp: Viewport = null) -> String:
 		env.volumetric_fog_enabled = true
 		env.volumetric_fog_length = 160.0
 		env.volumetric_fog_detail_spread = 2.4
-		cam_attr.dof_blur_far_enabled = false
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = 150.0
 		sun.directional_shadow_blend_splits = false
@@ -426,7 +416,6 @@ func set_quality_preset(preset: String, vp: Viewport = null) -> String:
 		env.ssao_enabled = false
 		env.ssr_enabled = false
 		env.volumetric_fog_enabled = false
-		cam_attr.dof_blur_far_enabled = false
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = 120.0
 		sun.directional_shadow_blend_splits = false
@@ -457,8 +446,6 @@ func set_quality_preset(preset: String, vp: Viewport = null) -> String:
 		env.volumetric_fog_enabled = true
 		env.volumetric_fog_length = 260.0
 		env.volumetric_fog_detail_spread = 2.0
-		cam_attr.dof_blur_far_enabled = true
-		cam_attr.dof_blur_far_distance = 520.0
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sun.directional_shadow_max_distance = 220.0
 		sun.directional_shadow_blend_splits = true
@@ -638,14 +625,15 @@ func apply_lighting(vegas_index: float) -> void:
 	var night_fog := Color(0.06, 0.09, 0.16).lerp(Color(0.48, 0.12, 0.38), vegas_f * 0.85)
 	env.fog_light_color = night_fog.lerp(day_fog, daylight).lerp(Color(0.82, 0.90, 1.0), lightning_flash * 0.45)
 
-	var base_fog := 0.000042 if real_tatry_mode else 0.000075
-	var w_fog_density := base_fog + fog_amount * 0.0028 + snow_amount * 0.00050 + rain_amount * 0.00038
-	env.fog_density = (w_fog_density + vegas_f * 0.00040) * lerpf(1.0, 0.4, _above_haze)
+	# On a clear day the mountains 40 km away can be seen
+	var clear_air := 0.000012 if real_tatry_mode else 0.000075
+	var w_fog_density := fog_amount * 0.0028 + snow_amount * 0.00050 + rain_amount * 0.00038
+	env.fog_density = clear_air + (w_fog_density + vegas_f * 0.00040) * lerpf(1.0, 0.4, _above_haze)
 	env.fog_height_density = 0.0 if real_tatry_mode else lerpf(0.0, 0.036, clampf(fog_amount * 0.90 + rain_amount * 0.25, 0.0, 1.0))
 	env.fog_sky_affect = clampf(0.06 + fog_amount * 0.52 + haze_amount * 0.26, 0.06, 0.86)
 
 	env.volumetric_fog_albedo = env.fog_light_color.lerp(Color.WHITE, 0.35)
-	env.volumetric_fog_density = 0.00014 + golden * 0.00026 * (1.0 - storm_darkness * 0.7) + vegas_f * 0.0016 + fog_amount * 0.012 + rain_amount * 0.0014 + snow_amount * 0.0020
+	env.volumetric_fog_density = (0.00005 if real_tatry_mode else 0.00014) + golden * 0.00026 * (1.0 - storm_darkness * 0.7) + vegas_f * 0.0016 + fog_amount * 0.012 + rain_amount * 0.0014 + snow_amount * 0.0020
 
 	if mist_volumes.size() >= 3:
 		var wf_mat := mist_volumes[0].material as FogMaterial

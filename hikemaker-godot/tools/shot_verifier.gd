@@ -124,9 +124,23 @@ func step_real_map() -> void:
 		main.hud.hiking_map._maps_popup.visible = true
 	elif k == shots.size() + 2 and step == SHOT_FRAMES - 1:
 		_save_real_shot("%02d_choice.png" % (k + 1))
-		var all_ok := _ok_count == shots.size() + 3
+		var all_ok := _far_view_ok() and _ok_count == shots.size() + 3
 		print("REAL_VERIFY_DONE saved=%d expected=%d ok=%s" % [_ok_count, shots.size() + 3, str(all_ok)])
 		main.get_tree().quit(0 if all_ok else 1)
+
+# On a clear day more than half of the light of a mountain 40 km away arrives, and there is land to be seen that far
+func _far_view_ok() -> bool:
+	var light := exp(-main.atmosphere.env.fog_density * 40000.0)
+	var reach := INF
+	if main.terrain.real_map_data["meta"].has("horizon"):
+		var land := AABB()
+		for mi in main.terrain.get_children():
+			if mi is MeshInstance3D and mi.material_override == main.terrain.horizon_material:
+				land = land.merge(mi.mesh.get_aabb())
+		reach = minf(land.end.x - main.terrain.half_world.x, land.end.z - main.terrain.half_world.y)
+	var ok := light > 0.5 and reach > 40000.0 and main.cam_ctrl.camera.far > 9000.0
+	print("REAL_FAR_VIEW light_from_40km=%.2f land_around_m=%.0f ok=%s" % [light, reach, str(ok)])
+	return ok
 
 func _go_to_real_shot(id: Variant, look_id: Variant, offset: Vector2, pitch: float) -> void:
 	var at: Vector2 = id if id is Vector2 else Vector2.INF
