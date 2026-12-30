@@ -134,6 +134,8 @@ WAYLAND_DISPLAY=wayland-gpu XDG_RUNTIME_DIR=/tmp/xdg_runtime \
 kill $WESTON_PID
 ```
 
+On Wayland, Godot 4.8 sometimes does not exit after the run has finished, because its own `Wayland Events` thread never stops. If that happens, the printed `VERIFY_SUMMARY` line is still valid and the process can be killed.
+
 ## Repository Structure
 
 ```text
