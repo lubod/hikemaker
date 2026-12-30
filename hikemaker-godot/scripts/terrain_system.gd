@@ -559,6 +559,7 @@ func _build_velicka_water_and_waterfall() -> void:
 		lp.enable_shadows = false
 		lp.intensity = 0.90
 		lp.update_mode = ReflectionProbe.UPDATE_ONCE
+		lp.ambient_mode = ReflectionProbe.AMBIENT_DISABLED # the shore does not keep the light of the hour when it was taken
 		add_child(lp)
 		lake_probes.append(lp)
 		_place_probe(lp, i)
