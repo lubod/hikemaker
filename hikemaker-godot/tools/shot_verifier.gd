@@ -102,6 +102,13 @@ func _result(ok: bool) -> String:
 		_ok_count += 1
 	return str(ok)
 
+# The left hip has to be on the left (-X) side of the avatar; a badly posed rig walks backwards
+func _hiker_faces_forward(av: PlayerAvatar) -> bool:
+	var to_char := av.char_space_node.global_transform.affine_inverse() * av.skeleton.global_transform
+	var left := to_char * av.skeleton.get_bone_global_pose(int(av._bones["l_upleg"])).origin
+	var right := to_char * av.skeleton.get_bone_global_pose(int(av._bones["r_upleg"])).origin
+	return left.x < right.x - 0.05
+
 func step_suite() -> void:
 	frame += 1
 	if frame == 4:
@@ -644,7 +651,7 @@ func step_suite() -> void:
 		)
 		var atmo_ok := main.atmosphere.env.sdfgi_enabled and main.atmosphere.mist_volumes.size() >= 3
 		var tb_overlaps := main.nature.count_tree_boulder_overlaps()
-		var vis_glb_ok := main.visitors.using_glb
+		var vis_glb_ok := main.visitors.using_glb and main.visitors.visitors.all(func(v): return v["anim_player"] != null)
 		var hiker_tex_ok := av != null and bool(av.get("using_alpine_tex"))
 		var fp_hands_ok := main.cam_ctrl.fp_hands_rig != null
 		var audio_ok := main.audio.river_player != null
@@ -735,7 +742,9 @@ func step_suite() -> void:
 		])
 
 		# 19) Photorealism Pipeline Pack B Verification
-		var hiker_real_ok := av != null and bool(av.get("using_realistic_hiker")) and bool(av.get("using_glb")) and bool(av.get("using_alpine_tex"))
+		# Without the non-commercial realistic model the CC0 fallback hiker has to work the same way
+		var realistic_expected := ResourceLoader.exists(PlayerAvatar.HIKER_REALISTIC_GLB_PATH)
+		var hiker_real_ok := av != null and bool(av.get("using_realistic_hiker")) == realistic_expected and bool(av.get("using_glb")) and bool(av.get("using_alpine_tex")) and _hiker_faces_forward(av)
 		var pack_b_ok := (
 			hiker_real_ok
 			and main.wildlife.fish_using_glb

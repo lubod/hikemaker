@@ -1,7 +1,13 @@
 class_name VisitorSystem
 extends Node3D
 
-const VISITOR_GLB_PATH := "res://assets/models/visitor_human.glb"
+const CHARACTER_DIR := "res://assets/models/characters/"
+const KIND_MODELS := {
+	"hiker": ["visitor_hiker_m", "visitor_hiker_f"],
+	"climber": ["visitor_climber"],
+	"runner": ["visitor_casual"],
+	"tourist": ["visitor_casual", "visitor_hiker_f"]
+}
 
 var visitors: Array[Dictionary] = []
 var litter_nodes: Array[MeshInstance3D] = []
@@ -9,7 +15,7 @@ var terrain_ref: TerrainSystem
 var buildings_ref: BuildingSystem = null
 var day0_peek := false
 var using_glb := false
-var _visitor_scene: PackedScene = null
+var _visitor_scenes := {}
 var _graph_rev := -1
 var _node_map := {}
 var _dirt_adj := {}
@@ -17,8 +23,11 @@ var _dirt_adj := {}
 func setup(terrain: TerrainSystem, buildings: BuildingSystem = null) -> void:
 	terrain_ref = terrain
 	buildings_ref = buildings
-	if _visitor_scene == null and ResourceLoader.exists(VISITOR_GLB_PATH):
-		_visitor_scene = load(VISITOR_GLB_PATH) as PackedScene
+	for kind in KIND_MODELS:
+		for model in KIND_MODELS[kind]:
+			var path: String = CHARACTER_DIR + model + ".glb"
+			if not _visitor_scenes.has(model) and ResourceLoader.exists(path):
+				_visitor_scenes[model] = load(path) as PackedScene
 
 func _v_mat(col: Color, rough: float = 0.80) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -53,79 +62,75 @@ func _create_visitor_node(kind: String) -> Dictionary:
 	var headlamp_light: OmniLight3D = null
 	var headlamp_mat: StandardMaterial3D = null
 
-	if _visitor_scene != null:
-		var inst := _visitor_scene.instantiate()
-		if inst != null:
-			using_glb = true
-			var model_piv := Node3D.new()
-			model_piv.scale = Vector3(1.142, 1.142, 1.142)
-			model_piv.add_child(inst)
-			root.add_child(model_piv)
-			_tint_visitor_glb(inst, col)
-			var anim_p := _find_anim_player(inst)
-			if anim_p != null:
-				var anim_list := anim_p.get_animation_list()
-				if not anim_list.is_empty():
-					var aname := String(anim_list[0])
-					var anim := anim_p.get_animation(aname)
-					if anim != null:
-						anim.loop_mode = Animation.LOOP_LINEAR
-						anim_p.play(aname)
-						anim_p.seek(randf_range(0.0, maxf(0.1, anim.length)), true)
+	var models: Array = KIND_MODELS[kind].filter(func(m): return _visitor_scenes.get(m) != null)
+	if not models.is_empty():
+		var inst := (_visitor_scenes[models[randi() % models.size()]] as PackedScene).instantiate() as Node3D
+		using_glb = true
+		inst.scale = Vector3.ONE * randf_range(0.95, 1.03)
+		root.add_child(inst)
+		_dress_visitor(inst, col)
+		var anim_p := _find_anim_player(inst)
+		if anim_p != null:
+			var aname := "Run" if kind == "runner" else "Walk"
+			var anim := anim_p.get_animation(aname)
+			anim.loop_mode = Animation.LOOP_LINEAR
+			anim_p.play(aname)
+			anim_p.seek(randf_range(0.0, anim.length), true)
 
-			if kind == "hiker":
-				var pack_cols := [Color(0.24, 0.32, 0.20), Color(0.38, 0.25, 0.16), Color(0.24, 0.26, 0.30)]
-				var pm := BoxMesh.new()
-				pm.size = Vector3(0.26, 0.38, 0.15)
-				_v_part(root, pm, _v_mat(pack_cols[randi() % pack_cols.size()], 0.86), Vector3(0.0, 0.98, -0.14))
-				var rm := CylinderMesh.new()
-				rm.top_radius = 0.052
-				rm.bottom_radius = 0.052
-				rm.height = 0.28
-				_v_part(root, rm, _v_mat(Color(0.56, 0.44, 0.26), 0.88), Vector3(0.0, 1.18, -0.14), Vector3(0.0, 0.0, PI * 0.5))
-			elif kind == "climber":
-				var sm := SphereMesh.new()
-				sm.radius = 0.11
-				sm.height = 0.15
-				_v_part(root, sm, _v_mat(Color(0.96, 0.78, 0.10), 0.45), Vector3(0.0, 1.48, 0.0))
-				var cb := CylinderMesh.new()
-				cb.top_radius = 0.042
-				cb.bottom_radius = 0.038
-				cb.height = 0.10
-				_v_part(root, cb, yoke_mat, Vector3(0.14, 0.84, -0.08))
-			elif kind == "tourist":
-				var hat_m := CylinderMesh.new()
-				hat_m.top_radius = 0.20
-				hat_m.bottom_radius = 0.20
-				hat_m.height = 0.018
-				_v_part(root, hat_m, _v_mat(Color(0.84, 0.72, 0.48), 0.88), Vector3(0.0, 1.50, 0.0))
-			elif kind == "runner":
-				headlamp_mat = StandardMaterial3D.new()
-				headlamp_mat.albedo_color = Color(0.24, 0.24, 0.26)
-				headlamp_mat.emission_enabled = true
-				headlamp_mat.emission = Color(1.0, 0.94, 0.54)
-				headlamp_mat.emission_energy_multiplier = 0.0
-				var lm := SphereMesh.new()
-				lm.radius = 0.022
-				lm.height = 0.036
-				_v_part(root, lm, headlamp_mat, Vector3(0.0, 1.46, 0.115))
-				headlamp_light = OmniLight3D.new()
-				headlamp_light.light_color = Color(1.0, 0.95, 0.65)
-				headlamp_light.omni_range = 10.0
-				headlamp_light.light_energy = 0.0
-				headlamp_light.position = Vector3(0.0, 1.46, 0.32)
-				root.add_child(headlamp_light)
+		# Extra gear follows the bones; positions are in metres from the bone (Y up, Z forward)
+		if kind == "climber":
+			var hips := _bone_mount(inst, "Hips")
+			var cb := CylinderMesh.new()
+			cb.top_radius = 0.042
+			cb.bottom_radius = 0.038
+			cb.height = 0.10
+			_v_part(hips, cb, yoke_mat, Vector3(0.10, 0.04, -0.14))
+		elif kind == "tourist":
+			var head := _bone_mount(inst, "Head")
+			var straw := _v_mat(Color(0.84, 0.72, 0.48), 0.88)
+			var brim := CylinderMesh.new()
+			brim.top_radius = 0.20
+			brim.bottom_radius = 0.21
+			brim.height = 0.014
+			_v_part(head, brim, straw, Vector3(0.0, 0.185, 0.0))
+			var crown := CylinderMesh.new()
+			crown.top_radius = 0.105
+			crown.bottom_radius = 0.130
+			crown.height = 0.10
+			_v_part(head, crown, straw, Vector3(0.0, 0.235, 0.0))
+		elif kind == "runner":
+			var head := _bone_mount(inst, "Head")
+			headlamp_mat = StandardMaterial3D.new()
+			headlamp_mat.albedo_color = Color(0.24, 0.24, 0.26)
+			headlamp_mat.emission_enabled = true
+			headlamp_mat.emission = Color(1.0, 0.94, 0.54)
+			headlamp_mat.emission_energy_multiplier = 0.0
+			var band := CylinderMesh.new()
+			band.top_radius = 0.126
+			band.bottom_radius = 0.128
+			band.height = 0.022
+			_v_part(head, band, strap_mat, Vector3(0.0, 0.185, 0.0))
+			var lm := SphereMesh.new()
+			lm.radius = 0.022
+			lm.height = 0.036
+			_v_part(head, lm, headlamp_mat, Vector3(0.0, 0.185, 0.135))
+			headlamp_light = OmniLight3D.new()
+			headlamp_light.light_color = Color(1.0, 0.95, 0.65)
+			headlamp_light.omni_range = 10.0
+			headlamp_light.light_energy = 0.0
+			headlamp_light.position = Vector3(0.0, 0.185, 0.32)
+			head.add_child(headlamp_light)
 
-			return {
-				"root": root,
-				"l_leg": null,
-				"r_leg": null,
-				"l_arm": null,
-				"r_arm": null,
-				"anim_player": anim_p,
-				"lamp_mat": headlamp_mat,
-				"lamp_light": headlamp_light
-			}
+		return {
+			"root": root,
+			"l_leg": null,
+			"r_leg": null,
+			"l_arm": null,
+			"r_arm": null,
+			"anim_player": anim_p,
+			"lamp_mat": headlamp_mat,
+			"lamp_light": headlamp_light
+		}
 
 	var jacket := _v_mat(col, 0.72)
 	var skin := _v_mat(Color(0.92, 0.75, 0.62), 0.64)
@@ -272,43 +277,31 @@ func _find_anim_player(node: Node) -> AnimationPlayer:
 			return found
 	return null
 
-func _tint_visitor_glb(node: Node, col: Color) -> void:
-	var vis_shader := load("res://shaders/visitor_alpine.gdshader") as Shader
-	var pants_list := [Vector3(0.28, 0.31, 0.36), Vector3(0.40, 0.35, 0.28), Vector3(0.28, 0.34, 0.27), Vector3(0.44, 0.39, 0.31), Vector3(0.34, 0.30, 0.26)]
-	var hair_list := [Vector3(0.24, 0.16, 0.11), Vector3(0.38, 0.25, 0.15), Vector3(0.16, 0.13, 0.11), Vector3(0.50, 0.36, 0.20), Vector3(0.44, 0.22, 0.13)]
-	var skin_list := [Vector3(0.76, 0.58, 0.46), Vector3(0.70, 0.52, 0.40), Vector3(0.82, 0.64, 0.52), Vector3(0.73, 0.55, 0.43)]
-	var pants_col: Vector3 = pants_list[randi() % pants_list.size()]
-	var hair_col: Vector3 = hair_list[randi() % hair_list.size()]
-	var skin_col: Vector3 = skin_list[randi() % skin_list.size()]
-	var sh_mat: ShaderMaterial = null
-	if vis_shader != null:
-		sh_mat = ShaderMaterial.new()
-		sh_mat.shader = vis_shader
-		sh_mat.set_shader_parameter("u_jacket_col", Vector3(col.r, col.g, col.b))
-		sh_mat.set_shader_parameter("u_pants_col", pants_col)
-		sh_mat.set_shader_parameter("u_hair_col", hair_col)
-		sh_mat.set_shader_parameter("u_skin_col", skin_col)
-	_apply_visitor_mat_recursive(node, col, sh_mat)
+# Node that follows a bone and measures in metres (the character skeletons are scaled 100x)
+func _bone_mount(inst: Node, bone: String) -> Node3D:
+	var skeleton := inst.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var attach := BoneAttachment3D.new()
+	skeleton.add_child(attach)
+	attach.bone_name = bone
+	var mount := Node3D.new()
+	mount.scale = Vector3.ONE * 0.01
+	attach.add_child(mount)
+	return mount
 
-func _apply_visitor_mat_recursive(node: Node, col: Color, sh_mat: ShaderMaterial) -> void:
-	if node is MeshInstance3D:
+# Random skin, hair and clothes. The surfaces are named by role, see tools/fetch_character_models.py
+func _dress_visitor(inst: Node, jacket: Color) -> void:
+	var pants: Array[Color] = [Color(0.28, 0.31, 0.36), Color(0.40, 0.35, 0.28), Color(0.28, 0.34, 0.27), Color(0.44, 0.39, 0.31), Color(0.34, 0.30, 0.26)]
+	var hair: Array[Color] = [Color(0.24, 0.16, 0.11), Color(0.38, 0.25, 0.15), Color(0.16, 0.13, 0.11), Color(0.50, 0.36, 0.20), Color(0.44, 0.22, 0.13)]
+	var skin: Array[Color] = [Color(0.76, 0.58, 0.46), Color(0.70, 0.52, 0.40), Color(0.82, 0.64, 0.52), Color(0.73, 0.55, 0.43)]
+	var colors := {"Top": jacket, "Pants": pants.pick_random(), "Hair": hair.pick_random(), "Skin": skin.pick_random()}
+	for node in inst.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if mi.mesh != null:
-			for si in range(mi.mesh.get_surface_count()):
-				if sh_mat != null:
-					mi.set_surface_override_material(si, sh_mat)
-				else:
-					var src := mi.get_surface_override_material(si)
-					if src == null:
-						src = mi.mesh.surface_get_material(si)
-					if src is StandardMaterial3D:
-						var dup := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-						dup.albedo_color = Color.WHITE.lerp(col, 0.14)
-						dup.roughness = 0.84
-						mi.set_surface_override_material(si, dup)
-	for c in node.get_children():
-		_apply_visitor_mat_recursive(c, col, sh_mat)
+		for si in range(mi.mesh.get_surface_count()):
+			var src := mi.mesh.surface_get_material(si) as StandardMaterial3D
+			if src != null and colors.has(src.resource_name):
+				var dup := src.duplicate() as StandardMaterial3D
+				dup.albedo_color = colors[src.resource_name]
+				mi.set_surface_override_material(si, dup)
 
 func sync_population(nodes: Array, edges: Array, buildings: Array, vegas_index: int, trail_stats: Dictionary) -> Dictionary:
 	var dirt_edges := edges.filter(func(e): return e["surface"] == "dirt")
@@ -497,7 +490,7 @@ func update_visitors(dt: float, elapsed: float, nodes: Array, edges: Array, grap
 					(v["l_arm"] as Node3D).rotation.x = -stride * 0.8
 					(v["r_arm"] as Node3D).rotation.x = stride * 0.8
 				if v.get("anim_player") != null:
-					(v["anim_player"] as AnimationPlayer).speed_scale = 1.00
+					(v["anim_player"] as AnimationPlayer).speed_scale = 1.70
 			continue
 
 		if nodes.is_empty() or dirt_adj.is_empty():
@@ -554,7 +547,7 @@ func update_visitors(dt: float, elapsed: float, nodes: Array, edges: Array, grap
 			(v["l_arm"] as Node3D).rotation.x = -s_ang * 0.85
 			(v["r_arm"] as Node3D).rotation.x = s_ang * 0.85
 		if v.get("anim_player") != null:
-			(v["anim_player"] as AnimationPlayer).speed_scale = 1.65 if kind == "runner" else 1.05
+			(v["anim_player"] as AnimationPlayer).speed_scale = 1.65 if kind == "runner" else 1.70
 
 		if v["lamp_mat"] != null:
 			(v["lamp_mat"] as StandardMaterial3D).emission_energy_multiplier = 3.5 if is_night else 0.0

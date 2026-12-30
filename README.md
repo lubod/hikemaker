@@ -143,7 +143,7 @@ hikemaker-godot/
 ├── project.godot          # Godot 4.8 project configuration (Forward+)
 ├── scenes/main.tscn       # Entry scene
 ├── scripts/               # Core gameplay, terrain, nature, caves, ferratas, UI, audio
-├── shaders/               # 16 custom GDShaders (terrain, water, sky, foliage, caves, NPCs)
+├── shaders/               # 16 custom GDShaders (terrain, water, sky, foliage, caves)
 ├── assets/
 │   ├── models/            # Nature, wildlife, hiker & visitor 3D models + ATTRIBUTION.md
 │   ├── terrain/           # Vysoké Tatry DEM, Terrain3D cache & ATTRIBUTION.md
@@ -161,5 +161,6 @@ Third-party assets are documented in:
 - `hikemaker-godot/assets/models/wildlife/ATTRIBUTION.md` — wildlife & avatar models:
   - `stag.glb`, `deer.glb`, `wolf.glb`, `fish_pbr.glb`: **CC0**
   - `fox.glb`: **CC-BY 4.0** (attribution required)
-  - `hiker_realistic.glb`: Ready Player Me avatar (**CC BY-NC-SA 4.0**, non-commercial — replace before commercial distribution)
-  - `eagle.glb`, `hiker_character.glb`, `visitor_human.glb`: see `ATTRIBUTION.md` for provenance notes
+  - `hiker_realistic.glb`: Ready Player Me avatar (**CC BY-NC-SA 4.0**, non-commercial — delete it before commercial distribution, the game then uses the CC0 `characters/hiker_fallback.glb`)
+  - `eagle.glb`: see `ATTRIBUTION.md` for provenance notes
+- `hikemaker-godot/assets/models/characters/ATTRIBUTION.md` — visitors & fallback hiker by Quaternius (**CC0 1.0**), built by `tools/fetch_character_models.py`

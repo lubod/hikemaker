@@ -2,7 +2,7 @@ class_name PlayerAvatar
 extends Node3D
 
 const HIKER_REALISTIC_GLB_PATH := "res://assets/models/hiker_realistic.glb"
-const HIKER_GLB_PATH := "res://assets/models/hiker_character.glb"
+const HIKER_GLB_PATH := "res://assets/models/characters/hiker_fallback.glb"
 
 # Compatibility tracker pivots (also used to verify pose targets & drive Skeleton3D)
 var body_pivot: Node3D
@@ -341,11 +341,6 @@ func _find_bone(names: Array[String]) -> int:
 		var idx := skeleton.find_bone(nm)
 		if idx >= 0:
 			return idx
-	for bi in range(skeleton.get_bone_count()):
-		var bname := skeleton.get_bone_name(bi).to_lower()
-		for nm in names:
-			if bname.ends_with(nm.to_lower().replace("mixamorig_", "")):
-				return bi
 	return -1
 
 func _node_rel_xf(target: Node, ancestor: Node) -> Transform3D:
@@ -389,29 +384,30 @@ func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D, is_realistic: bool = false
 	_stop_all_animations(scene_inst)
 	skeleton.reset_bone_poses()
 
+	# Ready Player Me (Mixamo) bone names, then the Quaternius ones
 	_bones = {
-		"hips": _find_bone(["mixamorig_Hips", "Hips"]),
-		"spine": _find_bone(["mixamorig_Spine", "Spine"]),
-		"spine1": _find_bone(["mixamorig_Spine1", "Spine1"]),
-		"spine2": _find_bone(["mixamorig_Spine2", "Spine2"]),
-		"neck": _find_bone(["mixamorig_Neck", "Neck"]),
-		"head": _find_bone(["mixamorig_Head", "Head"]),
-		"l_sh": _find_bone(["mixamorig_LeftShoulder", "LeftShoulder"]),
-		"l_arm": _find_bone(["mixamorig_LeftArm", "LeftArm"]),
-		"l_fore": _find_bone(["mixamorig_LeftForeArm", "LeftForeArm"]),
-		"l_hand": _find_bone(["mixamorig_LeftHand", "LeftHand"]),
-		"r_sh": _find_bone(["mixamorig_RightShoulder", "RightShoulder"]),
-		"r_arm": _find_bone(["mixamorig_RightArm", "RightArm"]),
-		"r_fore": _find_bone(["mixamorig_RightForeArm", "RightForeArm"]),
-		"r_hand": _find_bone(["mixamorig_RightHand", "RightHand"]),
-		"l_upleg": _find_bone(["mixamorig_LeftUpLeg", "LeftUpLeg"]),
-		"l_leg": _find_bone(["mixamorig_LeftLeg", "LeftLeg"]),
-		"l_foot": _find_bone(["mixamorig_LeftFoot", "LeftFoot"]),
-		"l_toe": _find_bone(["mixamorig_LeftToeBase", "LeftToeBase"]),
-		"r_upleg": _find_bone(["mixamorig_RightUpLeg", "RightUpLeg"]),
-		"r_leg": _find_bone(["mixamorig_RightLeg", "RightLeg"]),
-		"r_foot": _find_bone(["mixamorig_RightFoot", "RightFoot"]),
-		"r_toe": _find_bone(["mixamorig_RightToeBase", "RightToeBase"])
+		"hips": _find_bone(["Hips"]),
+		"spine": _find_bone(["Spine", "Abdomen"]),
+		"spine1": _find_bone(["Spine1", "Torso"]),
+		"spine2": _find_bone(["Spine2", "Chest"]),
+		"neck": _find_bone(["Neck"]),
+		"head": _find_bone(["Head"]),
+		"l_sh": _find_bone(["LeftShoulder", "Shoulder.L"]),
+		"l_arm": _find_bone(["LeftArm", "UpperArm.L"]),
+		"l_fore": _find_bone(["LeftForeArm", "LowerArm.L"]),
+		"l_hand": _find_bone(["LeftHand", "Hand.L"]),
+		"l_upleg": _find_bone(["LeftUpLeg", "UpperLeg.L"]),
+		"l_leg": _find_bone(["LeftLeg", "LowerLeg.L"]),
+		"l_foot": _find_bone(["LeftFoot", "Foot.L"]),
+		"l_toe": _find_bone(["LeftToeBase"]),
+		"r_sh": _find_bone(["RightShoulder", "Shoulder.R"]),
+		"r_arm": _find_bone(["RightArm", "UpperArm.R"]),
+		"r_fore": _find_bone(["RightForeArm", "LowerArm.R"]),
+		"r_hand": _find_bone(["RightHand", "Hand.R"]),
+		"r_upleg": _find_bone(["RightUpLeg", "UpperLeg.R"]),
+		"r_leg": _find_bone(["RightLeg", "LowerLeg.R"]),
+		"r_foot": _find_bone(["RightFoot", "Foot.R"]),
+		"r_toe": _find_bone(["RightToeBase"])
 	}
 
 	var req_bones := ["hips", "l_arm", "r_arm", "l_fore", "r_fore", "l_hand", "r_hand", "l_upleg", "r_upleg", "l_leg", "r_leg", "l_foot", "r_foot"]
@@ -432,7 +428,7 @@ func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D, is_realistic: bool = false
 	var raw_h := clampf(bmax.y - bmin.y, 0.5, 4.0)
 	if bmin.y > 1e8:
 		bmin = Vector3(0.0, 0.0, 0.0)
-		raw_h = 1.664 if not is_realistic else 1.8536
+		raw_h = 1.8536
 	var sc := 1.78 / raw_h
 
 	var model_from_skel_raw := _node_rel_xf(skeleton, model_root)
@@ -490,13 +486,6 @@ func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D, is_realistic: bool = false
 	# Clone mesh materials for dynamic wetness & crisp shadows
 	using_realistic_hiker = is_realistic
 	var tex_cache := {}
-	if not is_realistic:
-		var diff_path := "res://assets/models/hiker_alpine_diffuse.png"
-		var norm_path := "res://assets/models/hiker_alpine_normal.png"
-		var rough_path := "res://assets/models/hiker_alpine_rough.png"
-		tex_cache["diff"] = load(diff_path) if ResourceLoader.exists(diff_path) else null
-		tex_cache["norm"] = load(norm_path) if ResourceLoader.exists(norm_path) else null
-		tex_cache["rough"] = load(rough_path) if ResourceLoader.exists(rough_path) else null
 	var weave_path := "res://assets/textures/forest_normal.png"
 	tex_cache["weave"] = load(weave_path) if ResourceLoader.exists(weave_path) else null
 	_clone_character_materials(scene_inst, is_realistic, tex_cache)
@@ -506,9 +495,6 @@ func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D, is_realistic: bool = false
 	using_glb = true
 
 func _clone_character_materials(node: Node, is_realistic: bool = false, tex_cache: Dictionary = {}) -> void:
-	var alpine_diff: Texture2D = tex_cache.get("diff")
-	var alpine_norm: Texture2D = tex_cache.get("norm")
-	var alpine_rough: Texture2D = tex_cache.get("rough")
 	var weave_norm: Texture2D = tex_cache.get("weave")
 
 	if node is MeshInstance3D:
@@ -572,22 +558,20 @@ func _clone_character_materials(node: Node, is_realistic: bool = false, tex_cach
 							dup.rim_enabled = true
 							dup.rim = 0.10
 							dup.rim_tint = 0.55
-					elif dup.albedo_texture != null and dup.albedo_texture.get_width() >= 256 and alpine_diff != null:
-						dup.albedo_texture = alpine_diff
-						if alpine_norm != null:
-							dup.normal_enabled = true
-							dup.normal_texture = alpine_norm
-							dup.normal_scale = 0.85
-						if alpine_rough != null:
-							dup.roughness_texture = alpine_rough
-							base_rough = 0.92
+					else:
+						# Fallback hiker: surfaces are named by role, dressed like the realistic one
+						match mat_name:
+							"Top":
+								dup.albedo_color = Color(0.66, 0.27, 0.14)
+								using_alpine_tex = true
+							"Pants":
+								dup.albedo_color = Color(0.24, 0.28, 0.34)
+							"Hair":
+								dup.albedo_color = Color(0.24, 0.16, 0.11)
+							"Skin":
+								dup.albedo_color = Color(0.76, 0.58, 0.46)
 						dup.rim_enabled = true
 						dup.rim = 0.10
-						dup.rim_tint = 0.40
-						using_alpine_tex = true
-					else:
-						dup.rim_enabled = true
-						dup.rim = 0.16
 						dup.rim_tint = 0.45
 					dup.roughness = base_rough
 					mi.set_surface_override_material(si, dup)
@@ -874,7 +858,8 @@ func _set_bone_from_global_char(b_idx: int, desired_g: Basis, g_poses: Dictionar
 	if b_idx < 0:
 		return
 	var p_idx := skeleton.get_bone_parent(b_idx)
-	var p_g: Basis = g_poses.get(p_idx, Basis.IDENTITY)
+	# Parents that are not posed (the Quaternius "Root" above the hips) stay at rest
+	var p_g: Basis = g_poses.get(p_idx, _rest_global_char.get(p_idx, Basis.IDENTITY))
 	var local_b := (p_g.inverse() * desired_g).orthonormalized()
 	skeleton.set_bone_pose_rotation(b_idx, local_b.get_rotation_quaternion())
 	g_poses[b_idx] = desired_g

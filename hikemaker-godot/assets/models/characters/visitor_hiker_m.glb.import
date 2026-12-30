@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ca0vgodghkkhj"
-path="res://.godot/imported/hiker_character.glb-2645172d969bea32292acfc4612de535.scn"
+uid="uid://ckwpq0jt8xjtf"
+path="res://.godot/imported/visitor_hiker_m.glb-e10d3c5ee6f680fa418cac4e91855441.scn"
 
 [deps]
 
-source_file="res://assets/models/hiker_character.glb"
-dest_files=["res://.godot/imported/hiker_character.glb-2645172d969bea32292acfc4612de535.scn"]
+source_file="res://assets/models/characters/visitor_hiker_m.glb"
+dest_files=["res://.godot/imported/visitor_hiker_m.glb-e10d3c5ee6f680fa418cac4e91855441.scn"]
 
 [params]
 
@@ -17,6 +17,7 @@ nodes/root_type=""
 nodes/root_name=""
 nodes/root_script=null
 mesh_library/use_node_names_as_mesh_names=false
+mesh_library/create_categories_from_hierarchy=false
 array_mesh/deduplicate_surfaces=true
 nodes/apply_root_scale=true
 nodes/root_scale=1.0
