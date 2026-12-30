@@ -4,4 +4,4 @@
 - **Vysoke Tatry Real Elevation DEM (`tatry_dem_2048.r32`):** Gerlachovsky stit / Velicka dolina (`49.164N, 20.134E`, real elevation `896m - 2608m` ASL), sourced from AWS Open Data Terrarium Tiles (Mapzen / Copernicus EU-DEM & SRTM).
 - **Velická dolina, Téryho chata & Combined High Tatras 1:1 Real Routes (`velicka_*`, `teryho_*`, `tatry_full_*`):**
   - High-resolution elevation: **ÚGKK SR DMR 5.0** (1 m LiDAR, CC BY 4.0) via INSPIRE WCS 2.0.1 (`inspirews.skgeodesy.sk`).
-  - Hiking routes (KST), service roads, tarns, waterfalls, peaks, guideposts: **OpenStreetMap contributors** (ODbL) via Overpass API.
+  - Hiking routes (KST), service roads, tarns, waterfalls, peaks, guideposts: © **OpenStreetMap contributors** via Overpass API. The `*_real.json` files are databases derived from OpenStreetMap and stay under the [**ODbL 1.0**](https://opendatacommons.org/licenses/odbl/1-0/), also when you change them.

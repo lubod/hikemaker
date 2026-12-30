@@ -251,9 +251,12 @@ def fetch_tatry_dem() -> dict:
         "",
         "- **Terrain3D v1.1.0-stable GDExtension (`addons/terrain_3d/`):** Tokisan Games (MIT License) — https://github.com/TokisanGames/Terrain3D",
         f"- **Vysoke Tatry Real Elevation DEM (`tatry_dem_2048.r32`):** Gerlachovsky stit / Velicka dolina (`{TATRY_LAT}N, {TATRY_LON}E`, real elevation `{real_min:.0f}m - {real_max:.0f}m` ASL), sourced from AWS Open Data Terrarium Tiles (Mapzen / Copernicus EU-DEM & SRTM).",
-        "",
     ]
-    (TERRAIN_DIR / "ATTRIBUTION.md").write_text("\n".join(attr_lines), encoding="utf-8")
+    # Keep the lines of the real maps (ÚGKK, OpenStreetMap), their licenses require them
+    attr_path = TERRAIN_DIR / "ATTRIBUTION.md"
+    if attr_path.exists():
+        attr_lines += attr_path.read_text(encoding="utf-8").splitlines()[len(attr_lines):]
+    attr_path.write_text("\n".join(attr_lines) + "\n", encoding="utf-8")
     print(f"[OK] Wrote {r32_path.relative_to(ROOT)} ({r32_path.stat().st_size // 1024} KB), max_relief={rel.max():.1f}m")
     return meta
 
