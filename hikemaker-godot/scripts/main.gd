@@ -59,6 +59,9 @@ var _screen_sync_accum := 0.0
 var _verify_run_start := Vector2(36.0, 92.0)
 var _verify_run_end := Vector2(18.0, 68.0)
 
+func _is_verify_run() -> bool:
+	return verify_dir != "" or verify_routes_path != "" or verify_velicka_dir != ""
+
 func _active_hiker_save_path() -> String:
 	return ("user://hikemaker_%s_progress.json" % _cli_map) if _cli_map != "wilderness" else HIKER_SAVE_PATH
 
@@ -1204,7 +1207,8 @@ func _check_discoveries() -> void:
 			hud.push_toast(t_title, lm["subtitle"], "discovery")
 			found = true
 	if found:
-		if HIKER_ONLY_MODE and verify_dir == "" and verify_routes_path == "":
+		# Verification runs teleport around the map, so they must never overwrite the player's progress
+		if HIKER_ONLY_MODE and not _is_verify_run():
 			_save_hiker_progress()
 		if hud.hiking_map != null:
 			hud.hiking_map.refresh_catalog()
