@@ -6,7 +6,7 @@ extends RefCounted
 #   --verify-real DIR    step_real_map(), landmark screenshots of a real map
 
 const MainScript := preload("res://scripts/main.gd")
-const TEST_COUNT := 24 # Update when adding or removing a VERIFY_ test in step_suite()
+const TEST_COUNT := 25 # Update when adding or removing a VERIFY_ test in step_suite()
 
 # Landmark, landmark to look at, offset from the first one in metres, pitch, with names. A place on a trail can stand
 # instead of a landmark, given in metres on the map.
@@ -190,6 +190,50 @@ func _save_real_shot(file: String) -> void:
 	print("REAL_SHOT saved=%s ok=%s" % [file, str(ok)])
 
 # Counts a test and returns its result as text for the log line. A test that a script error cuts short is never counted.
+# Walks and runs along the trail as fast as people do: a foot on the ground must not slide or sink into it
+func _check_steps(dir: Vector3) -> void:
+	var cam: CameraController = main.cam_ctrl
+	var av: PlayerAvatar = cam.avatar
+	var dt := 1.0 / 60.0
+	cam.quick_pace = false
+	var said: Array[String] = []
+	var all_ok := true
+	for running in [false, true]:
+		main._place_fp_at(_run_start.x, _run_start.y, _run_end, -0.04)
+		cam.set_view_mode("drone", true)
+		var slip := 0.0
+		var sunk := 0.0
+		var steps := 0
+		var last := [Vector3.INF, Vector3.INF]
+		var last_heel := [false, false]
+		var was_down := [true, true]
+		var from := Vector3.ZERO
+		for n in range(150):
+			cam.simulate_walk_step(dir, dt, running, false)
+			cam._sync_avatar(dt, true, running)
+			if n == 30:
+				from = cam.player_pos
+			for i in range(2):
+				var ankle: Vector3 = av.skeleton.global_transform * av.skeleton.get_bone_global_pose(int(av._bones["l_foot" if i == 0 else "r_foot"])).origin
+				var foot: Basis = av._foot_basis(av._foot_up[i], av._foot_yaw[i]) * Basis(Vector3.RIGHT, av._foot_pitch[i])
+				var on_heel: bool = av._foot_pitch[i] >= 0.0
+				var sole := ankle + foot * Vector3(0.0, -av._ankle_y, av.HEEL_BACK if on_heel else -av._ball)
+				if av._planted[i] and n > 30:
+					sunk = maxf(sunk, main.terrain.get_terrain_height(sole.x, sole.z) - sole.y)
+					if was_down[i] and last_heel[i] == on_heel:
+						slip = maxf(slip, sole.distance_to(last[i]))
+					elif not was_down[i]:
+						steps += 1
+				last[i] = sole
+				last_heel[i] = on_heel
+				was_down[i] = av._planted[i]
+		var kmh := Vector2(cam.player_pos.x - from.x, cam.player_pos.z - from.z).length() / (119.0 * dt) * 3.6
+		var ok := slip < 0.01 and sunk < 0.04 and steps >= (5 if running else 3) and kmh > (11.0 if running else 4.0) and kmh < (20.0 if running else 7.5)
+		all_ok = all_ok and ok
+		said.append("%s=%.1fkm/h steps=%d slip=%.1fmm sunk=%.1fmm" % ["run" if running else "walk", kmh, steps, slip * 1000.0, sunk * 1000.0])
+	cam.quick_pace = true
+	print("VERIFY_STEPS %s ok=%s" % [" ".join(said), _result(all_ok)])
+
 func _result(ok: bool) -> String:
 	_run_count += 1
 	if ok:
@@ -268,9 +312,22 @@ func step_suite() -> void:
 			elif rock_latched and main.cam_ctrl.loco_state == "walk":
 				break
 		var r_feet := main.cam_ctrl.player_pos.y - 1.85
-		print("VERIFY_AUTO_CLIMB_ROCK latched=%s top=%.2f feet=%.2f end=%s stam=%.1f ok=%s" % [
-			str(rock_latched), rtop, r_feet, main.cam_ctrl.loco_state, main.cam_ctrl.stamina,
-			_result(rock_latched and main.cam_ctrl.loco_state == "walk" and r_feet >= rtop - 0.15 and main.cam_ctrl.stamina == 100.0)
+		var r_state := main.cam_ctrl.loco_state
+		# The same with the short steps of a smooth picture and as fast as people climb
+		main._place_fp_at(rrx + rr + 1.4, rrz, Vector2(rrx, rrz))
+		main.cam_ctrl.quick_pace = false
+		var slow_latched := false
+		for _s in range(240):
+			main.cam_ctrl.simulate_walk_step(Vector3(-1.0, 0.0, 0.0), 1.0 / 60.0, false, false)
+			if main.cam_ctrl.loco_state == "climb":
+				slow_latched = true
+			elif slow_latched:
+				break
+		main.cam_ctrl.quick_pace = true
+		var slow_feet := main.cam_ctrl.player_pos.y - 1.85
+		print("VERIFY_AUTO_CLIMB_ROCK latched=%s top=%.2f feet=%.2f slow_feet=%.2f end=%s stam=%.1f ok=%s" % [
+			str(rock_latched), rtop, r_feet, slow_feet, r_state, main.cam_ctrl.stamina,
+			_result(rock_latched and r_state == "walk" and minf(r_feet, slow_feet) >= rtop - 0.15 and main.cam_ctrl.stamina == 100.0)
 		])
 
 		# 4) Automatic cliff climb (walking into Ironwall Buttress, NO F key, NO stamina drain)
@@ -524,13 +581,13 @@ func step_suite() -> void:
 		if rig_ok:
 			# Test frog breaststroke outsweep symmetry (u = 0.36)
 			for _i in range(12):
-				av.call("update_pose", 0.1, Vector3.ZERO, 0.0, "swim", false, 0.0, true, false, 0.0, 0.36 * TAU, 0.0, false, Vector2(0.0, 1.0), 0.0)
+				av.call("update_pose", 0.1, Vector3.ZERO, 0.0, "swim", false, 0.0, true, 0.36 * TAU, 0.0, false, Vector2(0.0, 1.0), 0.0)
 			var la: Node3D = av.get("l_arm_piv")
 			var ra: Node3D = av.get("r_arm_piv")
 			frog_sym_ok = absf(la.rotation.x - ra.rotation.x) < 0.06 and la.rotation.z < -0.60 and ra.rotation.z > 0.60
 			# Test frog kick tuck/splay (u = 0.52)
 			for _i in range(12):
-				av.call("update_pose", 0.1, Vector3.ZERO, 0.0, "swim", false, 0.0, true, false, 0.0, 0.52 * TAU, 0.0, false, Vector2(0.0, 1.0), 0.0)
+				av.call("update_pose", 0.1, Vector3.ZERO, 0.0, "swim", false, 0.0, true, 0.52 * TAU, 0.0, false, Vector2(0.0, 1.0), 0.0)
 			var ll: Node3D = av.get("l_leg_piv")
 			var rl: Node3D = av.get("r_leg_piv")
 			var lk: Node3D = av.get("l_knee_piv")
@@ -538,7 +595,7 @@ func step_suite() -> void:
 			frog_kick_ok = lk.rotation.x < -1.0 and rk.rotation.x < -1.0 and ll.rotation.z < -0.30 and rl.rotation.z > 0.30 and ll.rotation.y > 0.30 and rl.rotation.y < -0.30
 			# Test realistic climbing posture (flexed elbow, frog-turned high knee, upward gaze)
 			for _i in range(12):
-				av.call("update_pose", 0.1, Vector3.ZERO, 0.0, "climb", false, 0.0, true, false, 0.0, 0.0, 1.35, false, Vector2(0.0, 1.0), 0.0, Vector2(0.0, 1.0), PI * 0.5, 0.0)
+				av.call("update_pose", 0.1, Vector3.ZERO, 0.0, "climb", false, 0.0, true, 0.0, 1.35, false, Vector2(0.0, 1.0), 0.0, Vector2(0.0, 1.0), PI * 0.5, 0.0)
 			var le: Node3D = av.get("l_elbow_piv")
 			var re: Node3D = av.get("r_elbow_piv")
 			var hp: Node3D = av.get("head_piv")
@@ -698,7 +755,7 @@ func step_suite() -> void:
 			min_run_knee = minf(min_run_knee, minf(lk_run.rotation.x, rk_run.rotation.x))
 		var run_d := Vector2(main.cam_ctrl.player_pos.x, main.cam_ctrl.player_pos.z).distance_to(run_start)
 		var run_fov := main.cam_ctrl.camera.fov
-		var run_lean := bp_run.rotation.x
+		var run_lean: float = bp_run.rotation.x + (av.get("spine_piv") as Node3D).rotation.x # hips and back
 		var run_label_ok := main.cam_ctrl.is_running and main.cam_ctrl.run_blend > 0.60 and main.cam_ctrl.get_footing_label().begins_with("Running")
 
 		main._place_fp_at(_run_start.x, _run_start.y, _run_end, -0.04)
@@ -731,6 +788,8 @@ func step_suite() -> void:
 		print("VERIFY_RUNNING walk_d=%.2f run_d=%.2f fov=%.1f lean=%.2f knee=%.2f toggle=%s rjump=%.2f ok=%s" % [
 			walk_d, run_d, run_fov, run_lean, min_run_knee, str(run_toggle_ok), rjump_gain, _result(run_ok)
 		])
+
+		_check_steps(run_dir)
 
 		# 16) Maximal Realism & Super Details Verification
 		var t_rock_alb := load("res://assets/textures/rock_albedo.png") as Texture2D

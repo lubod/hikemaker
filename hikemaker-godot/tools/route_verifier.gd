@@ -2,6 +2,8 @@ class_name RouteVerifier
 extends RefCounted
 
 const DT := 0.05
+# With --real-pace the hiker walks as fast as people do and not with the quick pace, so everything takes more steps
+var _tempo := 6 if OS.get_cmdline_user_args().has("--real-pace") else 1
 const VALID_BEARINGS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 func run_all(main_node: Node, report_path: String) -> bool:
@@ -393,7 +395,7 @@ func _walk_path(main_node: Node, trails: TrailSystem, name: String, path: Array[
 	var path_m := 0.0
 	for i in range(1, path.size()):
 		path_m += path[i - 1].distance_to(path[i])
-	var max_steps := maxi(maxi(350, path.size() * 40), int(path_m * 5.0))
+	var max_steps := maxi(maxi(350, path.size() * 40), int(path_m * 5.0)) * _tempo
 	var dist_m := 0.0
 	var on_trail_steps := 0
 	var total_steps := 0
@@ -427,7 +429,7 @@ func _walk_path(main_node: Node, trails: TrailSystem, name: String, path: Array[
 			no_prog_steps = 0
 		else:
 			no_prog_steps += 1
-		if no_prog_steps > 45:
+		if no_prog_steps > 45 * _tempo:
 			stuck_at = "(%.1f,%.1f)" % [cam_ctrl.player_pos.x, cam_ctrl.player_pos.z]
 			break
 		if wp_dist < 0.1:
@@ -465,12 +467,12 @@ func _walk_path(main_node: Node, trails: TrailSystem, name: String, path: Array[
 			if p2.distance_to(last_hit_pos) > 2.5:
 				hits.append("%s@(%.1f,%.1f)" % [cam_ctrl.last_hit_kind, p2.x, p2.y])
 				last_hit_pos = p2
-			sidestep_steps = 8
+			sidestep_steps = 8 * _tempo
 			sidestep_sign = -sidestep_sign
-		if moved < 0.03:
+		if moved < 0.03 / _tempo:
 			stuck_steps += 1
 			if stuck_steps == 18:
-				sidestep_steps = 16
+				sidestep_steps = 16 * _tempo
 				sidestep_sign = -sidestep_sign
 			elif stuck_steps > 70:
 				stuck_at = "(%.1f,%.1f)" % [cam_ctrl.player_pos.x, cam_ctrl.player_pos.z]
@@ -509,7 +511,7 @@ func _walk_bridge(main_node: Node, name: String, start: Vector2, goal: Vector2) 
 	var hits: Array[String] = []
 	var max_dy := 0.0
 	var last_y := cam_ctrl.player_pos.y
-	for _s in range(180):
+	for _s in range(180 * _tempo):
 		var p2 := Vector2(cam_ctrl.player_pos.x, cam_ctrl.player_pos.z)
 		if p2.distance_to(goal) < 1.5:
 			break
@@ -556,7 +558,7 @@ func _walk_boardwalk(main_node: Node, bw: Dictionary) -> Dictionary:
 	var hits: Array[String] = []
 	var max_dy := 0.0
 	var last_y := cam_ctrl.player_pos.y
-	for _s in range(maxi(160, pts.size() * 60)):
+	for _s in range(maxi(160, pts.size() * 60) * _tempo):
 		var p2 := Vector2(cam_ctrl.player_pos.x, cam_ctrl.player_pos.z)
 		while pi < pts.size() - 1 and p2.distance_to(pts[pi]) < 1.3:
 			pi += 1
@@ -605,7 +607,7 @@ func _climb_ferrata(main_node: Node, fr: Dictionary) -> Dictionary:
 	var clean_exit := false
 	var style := String(fr.get("style", ""))
 	var is_traverse := style == "traverse"
-	var max_f_steps := maxi(350, int(ceil(total_len / (3.0 * DT))) + 140)
+	var max_f_steps := maxi(350, int(ceil(total_len / (3.0 * DT))) + 140) * _tempo
 	for _s in range(max_f_steps):
 		var p3 := cam_ctrl.player_pos - Vector3(0.0, 1.85, 0.0)
 		if p3.distance_to(p_end) < 2.8:
@@ -691,7 +693,7 @@ func _traverse_cave(main_node: Node, terrain: TerrainSystem, _caves: CaveSystem,
 		spine_2d.append(Vector2(pv.x, pv.z))
 
 	var si := 0
-	for _step in range(360):
+	for _step in range(360 * _tempo):
 		var p2 := Vector2(cam_ctrl.player_pos.x, cam_ctrl.player_pos.z)
 		while si < spine_2d.size() - 1 and p2.distance_to(spine_2d[si]) < 2.5:
 			si += 1
@@ -735,7 +737,7 @@ func _traverse_cave(main_node: Node, terrain: TerrainSystem, _caves: CaveSystem,
 		rev.reverse()
 		rev.append(outside - in_dir * 3.0)
 		var ri := 0
-		for _step in range(360):
+		for _step in range(360 * _tempo):
 			var p2 := Vector2(cam_ctrl.player_pos.x, cam_ctrl.player_pos.z)
 			while ri < rev.size() - 1 and p2.distance_to(rev[ri]) < 2.5:
 				ri += 1
@@ -1023,10 +1025,11 @@ func _walk_gorge(main_node: Node, tr: Dictionary) -> Dictionary:
 	var at := 1
 	var problems: Array[String] = res["problems"]
 	var climbing := false
+	var corner := 1.0 if _tempo == 1 else 0.6 # with short steps it would cut the bends of the footbridges into the railing
 	var best := INF
 	var idle := 0
 	var steps := 0
-	while at < path.size() and steps < 60000:
+	while at < path.size() and steps < 60000 * _tempo:
 		steps += 1
 		var here := Vector2(cam.player_pos.x, cam.player_pos.z)
 		if cam.loco_state == "climb" and cam.climb_is_ferrata:
@@ -1036,7 +1039,7 @@ func _walk_gorge(main_node: Node, tr: Dictionary) -> Dictionary:
 				res["ladders"] += 1
 			idle += 1
 			cam.simulate_walk_step(Vector3.ZERO, DT, false, false, 0.0, false, 0.0, 1.0, 0.0)
-			if idle < 400:
+			if idle < 400 * _tempo:
 				continue
 		elif climbing:
 			# On at the nearest point of the way above the ladder
@@ -1048,15 +1051,15 @@ func _walk_gorge(main_node: Node, tr: Dictionary) -> Dictionary:
 			at = near
 			best = INF
 			idle = 0
-		if here.distance_to(path[at]) < (1.0 if at < path.size() - 1 else 2.0):
+		if here.distance_to(path[at]) < (corner if at < path.size() - 1 else 2.0):
 			at += 1
 			best = INF
 			idle = 0
 			continue
 		var d := here.distance_to(path[at])
-		idle = 0 if d < best - 0.05 else idle + 1
+		idle = 0 if d < best - 0.05 / _tempo else idle + 1
 		best = minf(best, d)
-		if idle >= 60:
+		if idle >= 60 * _tempo:
 			problems.append("stuck at (%.1f,%.1f) on %s, target (%.1f,%.1f), %s" % [here.x, here.y, cam.get_footing_label(), path[at].x, path[at].y, cam.last_hit_kind])
 			while at < path.size() and path[at].distance_to(here) < LEG_RESUME_M:
 				at += 1

@@ -182,6 +182,10 @@ func _ready() -> void:
 	hud.rotate_requested.connect(_rotate_bld)
 	hud.blaze_toggle_requested.connect(_toggle_blaze)
 	hud.run_toggle_requested.connect(_toggle_run)
+	hud.pace_toggle_requested.connect(_toggle_pace)
+	# The tests cross the maps with the quick pace, the steps themselves are tested at the real one
+	cam_ctrl.quick_pace = not OS.get_cmdline_user_args().has("--real-pace") if _is_verify_run() else bool(MapCatalog.setting("hiker", "quick_pace", false))
+	hud.update_pace(cam_ctrl.quick_pace)
 	hud.drone_toggle_requested.connect(_toggle_drone_cam)
 	hud.flight_toggle_requested.connect(_toggle_flight)
 	hud.day0_toggle_requested.connect(_toggle_day0)
@@ -369,6 +373,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif ke.keycode == KEY_R and cam_ctrl.mode == "first-person":
 			_toggle_run()
 			get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_X and cam_ctrl.mode == "first-person":
+			_toggle_pace()
+			get_viewport().set_input_as_handled()
 		elif ke.keycode == KEY_R and cam_ctrl.mode == "architect":
 			_rotate_bld(-PI / 12.0 if ke.shift_pressed else PI / 12.0)
 		elif ke.keycode == KEY_X and cam_ctrl.mode == "architect":
@@ -521,6 +528,17 @@ func _toggle_run() -> void:
 		return
 	var on := cam_ctrl.toggle_run()
 	hud.update_run_toggle(on)
+
+# Between the speed of real people and the quick crossing of a large map
+func _toggle_pace() -> void:
+	cam_ctrl.quick_pace = not cam_ctrl.quick_pace
+	hud.update_pace(cam_ctrl.quick_pace)
+	if not _is_verify_run():
+		MapCatalog.save_setting("hiker", "quick_pace", cam_ctrl.quick_pace)
+	if cam_ctrl.quick_pace:
+		hud.push_toast("Rýchly presun", "Chôdza asi 30 km/h, beh asi 55 km/h • X vráti skutočné tempo", "discovery")
+	else:
+		hud.push_toast("Skutočné tempo", "Chôdza asi 6 km/h, beh asi 17 km/h • X zapne rýchly presun", "discovery")
 
 # The drone flies up, or comes back to the hiker, who has not moved
 func _toggle_flight() -> void:

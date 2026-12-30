@@ -90,7 +90,27 @@ var bubble_particles: GPUParticles3D
 var run_dust_particles: GPUParticles3D
 var _run_dust_mat: StandardMaterial3D
 
-var _run_blend := 0.0
+# Walking and running, always the left foot first
+const HEEL_BACK := 0.055 # from the ankle to the end of the heel
+const FOOT_X := [0.125, 0.075, 0.04] # ankle beside the middle of the body: standing, walking, running
+var gait := Gait.new() # the time of the steps, shared with the camera controller
+var _planted: Array[bool] = [true, true]
+var _foot_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] # the ground below the ankle of a standing foot
+var _foot_yaw: Array[float] = [0.0, 0.0]
+var _foot_up: Array[Vector3] = [Vector3.UP, Vector3.UP]
+var _foot_pitch: Array[float] = [0.0, 0.0]
+var _lift_from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] # the ankle where the foot left the ground, seen from the body
+var _lift_phase: Array[float] = [0.6, 0.6]
+var _lift_bend: Array[float] = [0.0, 0.0] # of the ankle
+var _ankle_y := 0.089
+var _ball := 0.146
+var _steps_at := Vector3.INF # where the body was in the last frame of walking or standing
+var _steps_t := 0.0
+var _leg_need: Array[float] = [0.0, 0.0] # how far the pelvis has to sink for this leg
+var _leg_slack: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] # what is left of the pose before a jump or a climb
+var _fore_down: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY] # forearms and hands hanging straight down
+var _hand_down: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
+
 var _idle_t := 0.0
 var _look_yaw := 0.0
 var _look_pitch := 0.0
@@ -460,8 +480,15 @@ func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D) -> void:
 	_rest_dir_char["l_leg"] = (l_leg_p - l_upleg_p).normalized()
 	_rest_dir_char["r_leg"] = (_rest_pos_char[int(_bones["r_leg"])] - _rest_pos_char[int(_bones["r_upleg"])]).normalized()
 
+	_rest_dir_char["l_shin"] = (l_foot_p - l_leg_p).normalized()
+	_rest_dir_char["r_shin"] = (_rest_pos_char[int(_bones["r_foot"])] - _rest_pos_char[int(_bones["r_leg"])]).normalized()
+
 	_q_tpose_L = Quaternion(l_arm_dir, Vector3(0.0, -1.0, 0.0))
 	_q_tpose_R = Quaternion(r_arm_dir, Vector3(0.0, -1.0, 0.0))
+	_ankle_y = l_foot_p.y
+	if toe_b >= 0:
+		_ball = l_foot_p.z - (_rest_pos_char[toe_b] as Vector3).z
+	_relax_hands()
 
 	# Clone mesh materials for dynamic wetness & crisp shadows
 	_clone_character_materials(scene_inst)
@@ -469,6 +496,44 @@ func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D) -> void:
 	# Attach Alpine Expedition Backpack & Climbing Chalk Bag via BoneAttachment3D
 	_attach_alpine_gear()
 	using_glb = true
+
+# The model stands with bent elbows and spread fingers. Here is what its forearms and hands look like hanging down,
+# the thumbs forward, and the fingers are closed a little for good.
+func _relax_hands() -> void:
+	var names := ["Left", "Right"]
+	for i in range(2):
+		var side: String = names[i]
+		var hand := skeleton.find_bone(side + "Hand")
+		var fore := skeleton.find_bone(side + "ForeArm")
+		var index := skeleton.find_bone(side + "HandIndex1")
+		var pinky := skeleton.find_bone(side + "HandPinky1")
+		var middle := skeleton.find_bone(side + "HandMiddle1")
+		if mini(mini(index, pinky), middle) < 0:
+			_fore_down[i] = Basis(_q_tpose_L if i == 0 else _q_tpose_R) * _rest_global_char[fore]
+			_hand_down[i] = Basis(_q_tpose_L if i == 0 else _q_tpose_R) * _rest_global_char[hand]
+			continue
+		var fingers: Vector3 = (_rest_pos_char[middle] - _rest_pos_char[hand]).normalized()
+		var thumb_side: Vector3 = (_rest_pos_char[index] - _rest_pos_char[pinky]).normalized()
+		var along: Vector3 = (_rest_pos_char[hand] - _rest_pos_char[fore]).normalized()
+		_fore_down[i] = _hanging(along, thumb_side) * _rest_global_char[fore]
+		_hand_down[i] = _hanging(fingers, thumb_side) * _rest_global_char[hand]
+		var palm := fingers.cross(thumb_side).normalized() * (1.0 if i == 0 else -1.0)
+		var curl_axis := fingers.cross(palm).normalized()
+		for finger in ["Index", "Middle", "Ring", "Pinky"]:
+			var g_poses := {hand: _rest_global_char[hand]}
+			var angle := 0.0
+			for joint in range(1, 4):
+				var bone := skeleton.find_bone("%sHand%s%d" % [side, finger, joint])
+				if bone < 0:
+					break
+				angle += 0.30 if finger != "Index" else 0.20
+				_set_bone_from_global_char(bone, Basis(curl_axis, angle) * _rest_global_char[bone], g_poses)
+
+# Turns a limb so that `along` points down and `front` forward
+func _hanging(along: Vector3, front: Vector3) -> Basis:
+	var y := -along
+	var z := -(front - along * front.dot(along)).normalized()
+	return Basis(y.cross(z), y, z).inverse()
 
 # The surfaces are named by role, see tools/build_hiker_model.py
 func _clone_character_materials(node: Node) -> void:
@@ -744,14 +809,14 @@ func _lerp_joint(node: Node3D, tgt: Vector3, blend: float) -> void:
 	node.rotation.y = lerpf(node.rotation.y, tgt.y, blend)
 	node.rotation.z = lerpf(node.rotation.z, tgt.z, blend)
 
-func _solve_two_bone_ik_char(root_pos: Vector3, target_pos: Vector3, pole_dir: Vector3, l1: float, l2: float) -> Dictionary:
+func _solve_two_bone_ik_char(root_pos: Vector3, target_pos: Vector3, pole_dir: Vector3, l1: float, l2: float, reserve: float = 0.015) -> Dictionary:
 	var to_t := target_pos - root_pos
 	var raw_d := to_t.length()
 	if raw_d < 0.001:
 		to_t = Vector3(0.0, -1.0, 0.0)
 		raw_d = 0.001
 	var min_d := absf(l1 - l2) + 0.025
-	var max_d := (l1 + l2) - 0.015
+	var max_d := (l1 + l2) - reserve
 	var d := clampf(raw_d, min_d, max_d)
 	var dir := to_t / raw_d
 	var p_perp := pole_dir - dir * pole_dir.dot(dir)
@@ -789,6 +854,11 @@ func _limb_basis_from_dir(rest_b: Basis, rest_dir_neutral: Vector3, tip_neutral:
 		var ang := a.normalized().signed_angle_to(b.normalized(), t_dir)
 		q_twist = Quaternion(t_dir, ang)
 	return Basis(q_twist * q_aim) * rest_b
+
+func _limb_basis_by_hinge(rest_b: Basis, rest_dir: Vector3, dir: Vector3, hinge: Vector3) -> Basis:
+	var rest_x := (Vector3.RIGHT - rest_dir * rest_dir.x).normalized()
+	var x := (hinge - dir * hinge.dot(dir)).normalized()
+	return Basis(x, dir, x.cross(dir)) * Basis(rest_x, rest_dir, rest_x.cross(rest_dir)).transposed() * rest_b
 
 func _probe_rock_hold(ideal_world: Vector3, wall_n3: Vector3, feet_pos: Vector3, fallback_plane_pt: Vector3 = Vector3.ZERO) -> Dictionary:
 	var hit_ok := false
@@ -959,6 +1029,9 @@ func _apply_tracker_to_skeleton(
 		var g_arm_down: Basis = Basis(tpose_q) * _rest_global_char[arm_b]
 		var g_fore_down: Basis = Basis(tpose_q) * _rest_global_char[fore_b]
 		var g_hand_down: Basis = Basis(tpose_q) * _rest_global_char[hand_b]
+		if ik_overrides.has("hanging_arms"):
+			g_fore_down = _fore_down[0 if is_l else 1]
+			g_hand_down = _hand_down[0 if is_l else 1]
 
 		if ik_overrides.has(side + "_arm"):
 			var ik: Dictionary = ik_overrides[side + "_arm"]
@@ -997,13 +1070,17 @@ func _apply_tracker_to_skeleton(
 			var rest_leg_dir: Vector3 = _rest_dir_char[side + "_leg"]
 			var g_up := _limb_basis_from_dir(_rest_global_char[up_b], rest_leg_dir, Vector3(0.0, 0.0, -1.0), udir, pole)
 			var g_low := Basis(Quaternion(udir, ldir)) * g_up
+			if ik.has("foot"):
+				# Turned by the axis of the knee, which stays steady however far the leg swings
+				g_up = _limb_basis_by_hinge(_rest_global_char[up_b], _rest_dir_char[side + "_leg"], udir, ik["hinge"])
+				g_low = _limb_basis_by_hinge(_rest_global_char[leg_b], _rest_dir_char[side + "_shin"], ldir, ik["hinge"])
 			_set_bone_from_global_char(up_b, g_up, g_poses)
 			_set_bone_from_global_char(leg_b, g_low, g_poses)
-			if ik.has("foot_normal_char"):
-				var fn_c: Vector3 = ik["foot_normal_char"]
-				var q_align := Quaternion(Vector3.UP, fn_c)
-				var g_foot: Basis = Basis(q_align) * (_rest_global_char[foot_b] as Basis)
-				_set_bone_from_global_char(foot_b, g_foot, g_poses)
+			if ik.has("foot"):
+				_set_bone_from_global_char(foot_b, (ik["foot"] as Basis) * _rest_global_char[foot_b], g_poses)
+				var toe := int(_bones[side + "_toe"])
+				if toe >= 0:
+					_set_bone_from_global_char(toe, (ik["toes"] as Basis) * _rest_global_char[toe], g_poses)
 			else:
 				var f_piv := l_ankle_piv if is_l else r_ankle_piv
 				_set_bone_from_global_char(foot_b, g_low * Basis.from_euler(f_piv.rotation), g_poses)
@@ -1163,50 +1240,180 @@ func _compute_climb_ik(dt: float, feet_pos: Vector3, climb_normal: Vector2, clim
 	out["r_leg"]["pole_dir"] = Vector3(0.62, 0.15, -0.76).normalized()
 	return out
 
-func _compute_slope_foot_ik(dt: float, feet_pos: Vector3, moving: bool, on_structure: bool = false, in_cave: bool = false) -> Dictionary:
-	slope_ik_active = false
-	if not using_glb or terrain_ref == null or skeleton == null or on_structure or in_cave:
-		_pelvis_y_offset = lerpf(_pelvis_y_offset, 0.0, minf(1.0, dt * 12.0))
-		return {}
-	var slope := terrain_ref.get_terrain_slope_deg(feet_pos.x, feet_pos.z)
-	if slope < 6.0 and moving:
-		_pelvis_y_offset = lerpf(_pelvis_y_offset, 0.0, minf(1.0, dt * 12.0))
-		return {}
+# The ground under a foot; decks, caves and boulders are taken as level
+func _ground_at(x: float, z: float, feet_y: float, level: bool) -> Vector3:
+	if level or terrain_ref == null:
+		return Vector3(x, feet_y, z)
+	return Vector3(x, clampf(terrain_ref.get_terrain_height(x, z), feet_y - 0.45, feet_y + 0.45), z)
 
-	var l_hip_c: Vector3 = _rest_pos_char[int(_bones["l_upleg"])]
-	var r_hip_c: Vector3 = _rest_pos_char[int(_bones["r_upleg"])]
-	var l_foot_c: Vector3 = _rest_pos_char[int(_bones["l_foot"])]
-	var r_foot_c: Vector3 = _rest_pos_char[int(_bones["r_foot"])]
-	var l_foot_rest_w := _char_to_world(Vector3(l_foot_c.x, l_foot_c.y, l_foot_c.z))
-	var r_foot_rest_w := _char_to_world(Vector3(r_foot_c.x, r_foot_c.y, r_foot_c.z))
-	var l_gh := terrain_ref.get_terrain_height(l_foot_rest_w.x, l_foot_rest_w.z)
-	var r_gh := terrain_ref.get_terrain_height(r_foot_rest_w.x, r_foot_rest_w.z)
-	var l_dy := clampf(l_gh - feet_pos.y, -0.26, 0.22)
-	var r_dy := clampf(r_gh - feet_pos.y, -0.26, 0.22)
-	var target_pelvis := clampf(minf(0.0, minf(l_dy, r_dy)), -0.22, 0.0)
-	_pelvis_y_offset = lerpf(_pelvis_y_offset, target_pelvis, minf(1.0, dt * 14.0))
-	if body_rig_piv != null:
-		body_rig_piv.position = body_pivot.position + Vector3(0.0, _pelvis_y_offset, 0.0)
-		body_rig_piv.rotation = body_pivot.rotation
-		if char_space_node != null:
-			char_space_node.force_update_transform()
+# The ankle of a foot on the ground: with the toes up it stands on the heel, with the heel up on the ball
+func _ankle_over(at: Vector3, up: Vector3, yaw: float, pitch: float) -> Vector3:
+	var on := Vector3(0.0, 0.0, HEEL_BACK if pitch >= 0.0 else -_ball)
+	return at + _foot_basis(up, yaw) * (on + Basis(Vector3.RIGHT, pitch) * (Vector3(0.0, _ankle_y, 0.0) - on))
 
-	if moving or (slope < 6.0 and absf(l_dy - r_dy) < 0.03):
-		return {}
+func _foot_basis(up: Vector3, yaw: float) -> Basis:
+	return Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
 
-	slope_ik_active = true
-	var out := {}
-	var l_target_w := Vector3(l_foot_rest_w.x, feet_pos.y + l_dy + l_foot_c.y, l_foot_rest_w.z)
-	var r_target_w := Vector3(r_foot_rest_w.x, feet_pos.y + r_dy + r_foot_c.y, r_foot_rest_w.z)
-	out["l_leg"] = _solve_two_bone_ik_char(l_hip_c, _world_to_char(l_target_w), Vector3(-0.08, 0.0, -1.0).normalized(), _thigh_len, _shin_len)
-	out["l_leg"]["pole_dir"] = Vector3(-0.08, 0.0, -1.0).normalized()
-	var ln_w := terrain_ref.get_terrain_normal(l_foot_rest_w.x, l_foot_rest_w.z)
-	out["l_leg"]["foot_normal_char"] = (char_space_node.global_basis.inverse() * ln_w).normalized()
-	out["r_leg"] = _solve_two_bone_ik_char(r_hip_c, _world_to_char(r_target_w), Vector3(0.08, 0.0, -1.0).normalized(), _thigh_len, _shin_len)
-	out["r_leg"]["pole_dir"] = Vector3(0.08, 0.0, -1.0).normalized()
-	var rn_w := terrain_ref.get_terrain_normal(r_foot_rest_w.x, r_foot_rest_w.z)
-	out["r_leg"]["foot_normal_char"] = (char_space_node.global_basis.inverse() * rn_w).normalized()
+# Legs of a standing, walking or running hiker. The foot that stands stays where it came down, the other one swings
+# to the place of the next step; the pelvis sinks as far as the legs need. Sets body_pivot and returns the legs.
+func _step(dt: float, feet_pos: Vector3, level: bool, lean: Vector3, immediate: bool) -> Dictionary:
+	var yaw := rotation.y
+	var turn := Basis(Vector3.UP, yaw)
+	var on_deck := level or terrain_ref == null or absf(terrain_ref.get_terrain_height(feet_pos.x, feet_pos.z) - feet_pos.y) > 0.4
+	var run := gait.run
+	var v := gait.speed
+	var side_x := lerpf(FOOT_X[0], lerpf(FOOT_X[1], FOOT_X[2], run), gait.weight)
+	var from_before := _steps_at == Vector3.INF
+	var fresh := immediate or from_before or _steps_at.distance_to(feet_pos) > 2.5
+	_steps_at = feet_pos
+	_steps_t = 0.0 if fresh else _steps_t + dt
+
+	# How far in front of the body the foot comes down
+	var reach := minf(lerpf(0.38, 0.36, run) * gait.stance * gait.length, 0.30 * v)
+	var heel_strike := lerpf(0.34, 0.10, run) * clampf(reach / 0.30, 0.0, 1.0)
+	var toe_off := lerpf(clampf(0.55 + 0.30 * v, 0.6, 1.05), 1.05, run)
+	var home := true
+	var ankles: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var holds: Array[float] = [0.0, 0.0] # how much the pelvis already sinks towards the place where the foot comes down
+	var lands: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var swings: Array[float] = [-1.0, -1.0]
+	for i in range(2):
+		var sgn := -1.0 if i == 0 else 1.0
+		var toe_out := -sgn * 0.07
+		var next := feet_pos + turn * Vector3(sgn * side_x, 0.0, -reach)
+		if fresh:
+			_planted[i] = true
+			var below := feet_pos + turn * Vector3(sgn * side_x, 0.0, 0.0)
+			_put_down(i, below, yaw + toe_out, feet_pos.y, on_deck)
+		var p := fposmod(gait.phase + 0.5 * i, 1.0)
+		var behind := (turn.inverse() * (_foot_at[i] - feet_pos)).z
+		if gait.stepping:
+			if _planted[i] and p < 0.97 and (p >= gait.stance or behind > 0.72 or (behind > 0.15 and _leg_need[i] > 0.07 + 0.1 * gait.steep)):
+				_planted[i] = false
+				var ankle := _ankle_over(_foot_at[i], _foot_up[i], _foot_yaw[i], _foot_pitch[i])
+				_lift_from[i] = turn.inverse() * (ankle - feet_pos)
+				_lift_phase[i] = minf(p, 0.96)
+				_lift_bend[i] = (l_ankle_piv if i == 0 else r_ankle_piv).rotation.x
+			elif not _planted[i] and p < _lift_phase[i] - 0.02:
+				_planted[i] = true # it came down between two frames
+				_put_down(i, next + turn * Vector3(0.0, 0.0, minf(p * gait.length, 0.5)), yaw + toe_out, feet_pos.y, on_deck)
+				behind = (turn.inverse() * (_foot_at[i] - feet_pos)).z
+		elif not _planted[i]:
+			_planted[i] = true
+			_put_down(i, feet_pos + turn * Vector3(sgn * side_x, 0.0, 0.0), yaw + toe_out, feet_pos.y, on_deck)
+
+		if _planted[i]:
+			var s := clampf(p / gait.stance, 0.0, 1.0) if gait.stepping else 0.4
+			var heel_up := clampf((s - lerpf(0.52, 0.40, run)) / lerpf(0.48, 0.60, run), 0.0, 1.0)
+			_foot_pitch[i] = heel_strike * (1.0 - smoothstep(0.0, 0.16, s)) - toe_off * pow(heel_up, 1.7) * clampf(behind / 0.30, 0.0, 1.0)
+			ankles[i] = _ankle_over(_foot_at[i], _foot_up[i], _foot_yaw[i], _foot_pitch[i])
+			home = home and absf(behind) < 0.09 and absf(angle_difference(_foot_yaw[i], yaw)) < 0.5
+		else:
+			home = false
+			var u := clampf((p - _lift_phase[i]) / maxf(0.03, 1.0 - _lift_phase[i]), 0.0, 1.0)
+			swings[i] = u
+			_put_down(i, next, yaw + toe_out, feet_pos.y, on_deck)
+			var a := _lift_from[i]
+			var b := turn.inverse() * (_ankle_over(_foot_at[i], _foot_up[i], _foot_yaw[i], heel_strike) - feet_pos)
+			# Seen from the body a foot on the ground runs back; the swing begins and ends with that speed
+			var back := (1.0 - _lift_phase[i]) * maxf(gait.length * minf(1.0, v / 0.6), 0.01)
+			back *= minf(1.0, 1.5 / back)
+			var u2 := u * u
+			var u3 := u2 * u
+			var z := (2.0 * u3 - 3.0 * u2 + 1.0) * a.z + (u3 - 2.0 * u2 + u) * back * 0.7 + (3.0 * u2 - 2.0 * u3) * b.z + (u3 - u2) * back * 0.9
+			var blend := smoothstep(0.0, 1.0, u)
+			var lift := lerpf(0.045 + 0.02 * v, clampf(0.10 + 0.055 * v, 0.2, 0.42), run)
+			var y := lerpf(a.y, b.y, blend) + lift * sin(PI * pow(u, lerpf(0.75, 0.85, run)))
+			var q := feet_pos + turn * Vector3(lerpf(a.x, b.x, blend), y, z)
+			q.y = maxf(q.y, _ground_at(q.x, q.z, feet_pos.y, on_deck).y + _ankle_y + 0.03 * sin(PI * u))
+			ankles[i] = q
+			holds[i] = smoothstep(0.05, 1.0, u)
+			lands[i] = feet_pos + turn * b
+	gait.feet_home = home
+
+	# The body rises over the standing foot when walking, and sinks into it when running
+	var ph := gait.phase * TAU
+	var walk_a := 0.021 * pow(clampf(v / 1.4, 0.0, 1.4), 1.3) * (1.0 - run)
+	var run_a := 0.034 * run
+	var double := (gait.stance - 0.5) * 0.5
+	var y_body := -0.006 - 0.11 * minf(gait.steep, 0.8) - walk_a * (1.0 + cos(2.0 * ph - 2.0 * TAU * double)) - 0.050 * run - run_a * cos(2.0 * ph - TAU * gait.stance)
+	var sway := -lerpf(0.022, 0.012, run) * cos(ph - PI * gait.stance) * gait.weight
+	body_pivot.position = Vector3(sway, 0.94 + y_body * maxf(gait.weight, 0.15), 0.0)
+	body_pivot.rotation = lean
+
+	var need := 0.0
+	var hips := ["l_upleg", "r_upleg"]
+	var body := _body_xform(0.0)
+	var longest := _thigh_len + _shin_len - 0.004
+	for i in range(2):
+		var hip: Vector3 = body * (_rest_pos_char[int(_bones[hips[i]])] as Vector3)
+		var to := ankles[i] if swings[i] < 0.0 else lands[i]
+		var flat := Vector2(hip.x - to.x, hip.z - to.z).length()
+		var this_need := maxf(0.0, hip.y - to.y - sqrt(maxf(0.04, longest * longest - flat * flat)))
+		if swings[i] >= 0.0: # what the leg needed on the ground fades, what it will need comes
+			this_need = maxf(this_need * holds[i], _leg_need[i] * exp(-dt * 9.0))
+		_leg_need[i] = this_need
+		need = maxf(need, this_need)
+	# Down almost at once, a foot on the ground must stay in reach; up slowly
+	var sink := -minf(need, 0.40)
+	_pelvis_y_offset = lerpf(_pelvis_y_offset, sink, 1.0 if fresh else 1.0 - exp(-dt * (90.0 if sink < _pelvis_y_offset else 14.0)))
+
+	# Into the space of the character, where the bones are posed
+	body = _body_xform(_pelvis_y_offset)
+	var inv := body.affine_inverse()
+	var out := {"hanging_arms": true}
+	for i in range(2):
+		var side := "l" if i == 0 else "r"
+		var hip_c: Vector3 = _rest_pos_char[int(_bones[side + "_upleg"])]
+		var target := inv * ankles[i]
+		if from_before and not immediate:
+			_leg_slack[i] = _live_bone_char_pos(int(_bones[side + "_foot"])) - target
+		target += _leg_slack[i]
+		_leg_slack[i] *= exp(-dt * 14.0)
+		var knee_out := -0.10 if i == 0 else 0.10
+		var pole := (inv.basis * (Basis(Vector3.UP, yaw if swings[i] >= 0.0 else _foot_yaw[i]) * Vector3(knee_out, 0.0, -1.0))).normalized()
+		var leg := _solve_two_bone_ik_char(hip_c, target, pole, _thigh_len, _shin_len, 0.003)
+		leg["pole_dir"] = pole
+		leg["hinge"] = (target - hip_c).cross(pole).normalized()
+		var thigh_a := atan2(-leg["upper_dir"].z, -leg["upper_dir"].y)
+		var knee_a := (leg["upper_dir"] as Vector3).angle_to(leg["lower_dir"])
+		var shin_w: Vector3 = turn.inverse() * body.basis * (leg["lower_dir"] as Vector3)
+		var shin_a := atan2(-shin_w.z, -shin_w.y)
+		if swings[i] >= 0.0:
+			var u := swings[i]
+			# Behind the body the foot hangs from the shin, before it comes down the toes go up
+			var bend := lerpf(_lift_bend[i], lerpf(0.02, -0.12, run), smoothstep(0.0, 0.5, u))
+			var pitch := lerpf(shin_a + bend, heel_strike, smoothstep(0.55, 0.95, u))
+			var tip := ankles[i] + turn * Vector3(0.0, 0.0, -_ball)
+			var clear: float = ankles[i].y - _ground_at(tip.x, tip.z, feet_pos.y, on_deck).y
+			pitch = maxf(pitch, _least_pitch(clear))
+			_foot_pitch[i] = lerpf(_foot_pitch[i], pitch, 1.0 if fresh else 1.0 - exp(-dt * 40.0))
+		var up := Vector3.UP if swings[i] >= 0.0 and swings[i] < 0.6 else _foot_up[i]
+		var flat_b := inv.basis * _foot_basis(up, _foot_yaw[i])
+		leg["foot"] = flat_b * Basis(Vector3.RIGHT, _foot_pitch[i])
+		# The toes stay on the ground while the heel goes up
+		var toes_pitch := maxf(_foot_pitch[i], minf(0.0, _foot_pitch[i] + 0.65)) if _planted[i] else _foot_pitch[i] + 0.65 * clampf(-_foot_pitch[i], 0.0, 1.0) * maxf(0.0, 1.0 - swings[i] * 4.0)
+		leg["toes"] = flat_b * Basis(Vector3.RIGHT, toes_pitch)
+		out[side + "_leg"] = leg
+		(l_leg_piv if i == 0 else r_leg_piv).rotation = Vector3(thigh_a, 0.0, 0.0)
+		(l_knee_piv if i == 0 else r_knee_piv).rotation = Vector3(-knee_a, 0.0, 0.0)
+		(l_ankle_piv if i == 0 else r_ankle_piv).rotation = Vector3(_foot_pitch[i] - shin_a, 0.0, 0.0)
+	slope_ik_active = using_glb and terrain_ref != null and not on_deck and _foot_up[0].y < 0.9945
 	return out
+
+# How far the toes must be up so that the tip of the shoe does not go into the ground this far below the ankle
+func _least_pitch(clear: float) -> float:
+	var tip := _ball + 0.06
+	return atan2(_ankle_y, tip) + asin(clampf((0.012 - clear) / sqrt(_ankle_y * _ankle_y + tip * tip), -1.0, 0.8))
+
+func _put_down(i: int, at: Vector3, yaw: float, feet_y: float, level: bool) -> void:
+	_foot_at[i] = _ground_at(at.x, at.z, feet_y, level)
+	_foot_yaw[i] = yaw
+	_foot_up[i] = Vector3.UP if level or terrain_ref == null else terrain_ref.get_terrain_normal(at.x, at.z).lerp(Vector3.UP, 0.05).normalized()
+
+func _body_xform(sink: float) -> Transform3D:
+	var me := Transform3D(Basis(Vector3.UP, rotation.y), position)
+	return me * Transform3D(Basis.from_euler(body_pivot.rotation), body_pivot.position + Vector3(0.0, sink, 0.0)) * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.94, 0.0))
 
 func update_pose(
 	dt: float,
@@ -1216,8 +1423,6 @@ func update_pose(
 	on_ground: bool,
 	vel_y: float,
 	moving: bool,
-	sprinting: bool,
-	walk_bob: float,
 	swim_phase: float,
 	climb_phase: float,
 	is_underwater: bool,
@@ -1252,6 +1457,8 @@ func update_pose(
 		if bubble_particles.emitting:
 			bubble_particles.global_position = feet_pos + Vector3(0.0, 0.35, 0.0)
 
+	if loco_state != "walk" or not on_ground or mantle_timer > 0.0:
+		_steps_at = Vector3.INF
 	if loco_state != "climb":
 		_was_climbing = false
 		_ferrata_has_smooth = false
@@ -1261,7 +1468,6 @@ func update_pose(
 
 	# --- FROG-STYLE BREASTSTROKE SWIMMING ---
 	if loco_state == "swim":
-		_run_blend = lerpf(_run_blend, 0.0, smooth)
 		slope_ik_active = false
 		_pelvis_y_offset = lerpf(_pelvis_y_offset, 0.0, smooth)
 		rotation.y = lerp_angle(rotation.y, facing_yaw, minf(1.0, dt * 8.5))
@@ -1352,7 +1558,6 @@ func update_pose(
 
 	# --- REALISTIC ROCK / CLIFF CLIMBING (3-POINTS-OF-CONTACT IK) ---
 	if loco_state == "climb":
-		_run_blend = lerpf(_run_blend, 0.0, smooth)
 		slope_ik_active = false
 		_pelvis_y_offset = lerpf(_pelvis_y_offset, 0.0, smooth)
 		var wall_yaw := atan2(climb_normal.x, climb_normal.y)
@@ -1418,7 +1623,6 @@ func update_pose(
 	rotation.x = 0.0
 
 	if mantle_timer > 0.0 and on_ground:
-		_run_blend = lerpf(_run_blend, 0.0, snap)
 		slope_ik_active = false
 		_pelvis_y_offset = lerpf(_pelvis_y_offset, 0.0, snap)
 		var m_t := clampf(mantle_timer / 0.42, 0.0, 1.0)
@@ -1444,7 +1648,6 @@ func update_pose(
 		return
 
 	if not on_ground:
-		_run_blend = lerpf(_run_blend, 0.0, smooth)
 		slope_ik_active = false
 		_pelvis_y_offset = lerpf(_pelvis_y_offset, 0.0, smooth)
 		var rising := vel_y > 0.0
@@ -1469,9 +1672,11 @@ func update_pose(
 		_apply_tracker_to_skeleton(loco_state, false, moving, feet_pos, climb_normal, climb_phase, climb_input, {})
 		return
 
+	var run := gait.run
+	var w := gait.weight
 	var tgt_look_y := 0.0
 	var tgt_look_p := 0.0
-	if loco_state == "walk" and on_ground and not sprinting and look_target_world.is_finite():
+	if run < 0.5 and look_target_world.is_finite():
 		var to_t := global_basis.inverse() * (look_target_world - (feet_pos + Vector3(0.0, 1.55, 0.0)))
 		if to_t.z < -0.25 and to_t.length() < 36.0:
 			var d_loc := to_t.normalized()
@@ -1480,77 +1685,37 @@ func update_pose(
 	_look_yaw = lerpf(_look_yaw, tgt_look_y, minf(1.0, dt * 4.5))
 	_look_pitch = lerpf(_look_pitch, tgt_look_p, minf(1.0, dt * 4.5))
 
-	if moving:
-		_run_blend = lerpf(_run_blend, 1.0 if sprinting else 0.0, minf(1.0, dt * 8.5))
-		var rb := _run_blend
-		var uphill := clampf(slope_grade_rad / 0.40, 0.0, 1.0)
-		var downhill := clampf(-slope_grade_rad / 0.40, 0.0, 1.0)
-		var walk_y := 0.94 - absf(sin(walk_bob)) * 0.038 + absf(cos(walk_bob)) * 0.012
-		var run_y := 0.90 + pow(absf(sin(walk_bob)), 0.72) * 0.095
-		var bob_y := lerpf(walk_y, run_y, rb) - downhill * 0.035
-		var stride_amp := lerpf(0.42, 0.92, rb) * (1.0 - downhill * 0.10)
-		var arm_amp := lerpf(0.36, 0.98, rb) + uphill * 0.14
-		var target_lean := lerpf(-0.05, -0.24, rb) - uphill * 0.12 + downhill * lerpf(0.09, 0.03, rb)
+	# The pelvis turns with the leg in front and drops on the side of the swinging one, the shoulders turn against it
+	var ph := gait.phase * TAU
+	var swing := cos(ph) # 1 when the left foot comes down in front
+	var pace := clampf(gait.speed / 1.4, 0.0, 1.3)
+	var fast := clampf((gait.speed - 4.0) / 10.0, 0.0, 1.0)
+	var uphill := clampf(slope_grade_rad / 0.40, 0.0, 1.0) * w
+	var downhill := clampf(-slope_grade_rad / 0.40, 0.0, 1.0) * w
+	var hip_turn := -swing * lerpf(0.075 * pace, 0.13, run) * w
+	var hip_drop := -cos(ph - TAU * 0.14) * lerpf(0.05 * pace, 0.075, run) * w
+	var shoulder_turn := swing * lerpf(0.07 * pace, 0.17, run) * w
+	var tilt := (-lerpf(0.035, 0.10 + 0.08 * fast, run) - uphill * 0.12 + downhill * 0.04) * w
+	var bank := clampf(turn_bank * lerpf(0.5, 1.2, run), -0.2, 0.2) * w
+	var legs := _step(dt, feet_pos, on_structure or in_cave, Vector3(tilt, hip_turn, hip_drop + bank), immediate) if using_glb else {}
 
-		body_pivot.position = body_pivot.position.lerp(Vector3(0.0, bob_y, 0.0), minf(1.0, dt * 16.0))
-		body_pivot.rotation.x = lerpf(body_pivot.rotation.x, target_lean, smooth)
-		body_pivot.rotation.y = lerpf(body_pivot.rotation.y, sin(walk_bob) * lerpf(0.06, 0.11, rb), smooth)
-		body_pivot.rotation.z = lerpf(body_pivot.rotation.z, sin(walk_bob) * lerpf(0.025, 0.045, rb) + clampf(turn_bank * lerpf(1.0, 1.45, rb), -0.24, 0.24), smooth)
+	# The first moments after a jump or a climb the upper body comes over gently
+	var settle := 1.0 if immediate else 1.0 - exp(-dt * lerpf(9.0, 70.0, clampf(_steps_t / 0.4, 0.0, 1.0)))
+	var breath := sin(_idle_t * 1.8)
+	var spine_x := (-lerpf(0.02, 0.07 + 0.05 * fast, run) - uphill * 0.06) * w + breath * 0.012 * (1.0 - run)
+	_lerp_joint(spine_piv, Vector3(spine_x, shoulder_turn - hip_turn, -hip_drop * 0.8), settle)
+	var head_turn := lerpf(sin(_idle_t * 0.45) * 0.08, 0.0, w) + _look_yaw * (1.0 - run)
+	_lerp_joint(head_piv, Vector3(-(tilt + spine_x) * 0.85 + _look_pitch * (1.0 - run), head_turn - shoulder_turn, 0.0), settle)
 
-		_lerp_joint(spine_piv, Vector3(-0.06 * rb - uphill * 0.05, -sin(walk_bob) * lerpf(0.09, 0.22, rb), 0.0), smooth)
-		_lerp_joint(head_piv, Vector3(-target_lean * lerpf(0.75, 0.86, rb) + _look_pitch * (1.0 - rb), sin(walk_bob) * 0.04 + _look_yaw * (1.0 - rb), 0.0), smooth)
-
-		var l_hip := sin(walk_bob) * stride_amp + 0.08 * rb
-		var r_hip := -sin(walk_bob) * stride_amp + 0.08 * rb
-		var l_swing := maxf(0.0, cos(walk_bob))
-		var r_swing := maxf(0.0, -cos(walk_bob))
-		var l_stance := maxf(0.0, -cos(walk_bob))
-		var r_stance := maxf(0.0, cos(walk_bob))
-		var knee_swing_amp := lerpf(0.58, 1.62, rb) + uphill * 0.24
-		var knee_stance_dip := lerpf(0.04, 0.28, rb) + downhill * 0.12
-
-		_lerp_joint(l_leg_piv, Vector3(l_hip, 0.0, -0.02), smooth)
-		_lerp_joint(r_leg_piv, Vector3(r_hip, 0.0, 0.02), smooth)
-		_lerp_joint(l_knee_piv, Vector3(-0.08 - l_swing * knee_swing_amp - l_stance * knee_stance_dip, 0.0, 0.0), smooth)
-		_lerp_joint(r_knee_piv, Vector3(-0.08 - r_swing * knee_swing_amp - r_stance * knee_stance_dip, 0.0, 0.0), smooth)
-		_lerp_joint(l_ankle_piv, Vector3(cos(walk_bob) * lerpf(0.22, 0.36, rb) - maxf(0.0, -sin(walk_bob)) * (0.24 * rb), 0.0, 0.0), smooth)
-		_lerp_joint(r_ankle_piv, Vector3(-cos(walk_bob) * lerpf(0.22, 0.36, rb) - maxf(0.0, sin(walk_bob)) * (0.24 * rb), 0.0, 0.0), smooth)
-
-		var l_elb := lerpf(0.18, 1.48, rb) + maxf(0.0, -sin(walk_bob)) * lerpf(0.20, 0.24, rb)
-		var r_elb := lerpf(0.18, 1.48, rb) + maxf(0.0, sin(walk_bob)) * lerpf(0.20, 0.24, rb)
-		var arm_flare := lerpf(0.09, 0.14, rb)
-		_lerp_joint(l_arm_piv, Vector3(-sin(walk_bob) * arm_amp, -0.16 * rb * sin(walk_bob), -arm_flare), smooth)
-		_lerp_joint(r_arm_piv, Vector3(sin(walk_bob) * arm_amp, 0.16 * rb * sin(walk_bob), arm_flare), smooth)
-		_lerp_joint(l_elbow_piv, Vector3(l_elb, 0.0, 0.0), smooth)
-		_lerp_joint(r_elbow_piv, Vector3(r_elb, 0.0, 0.0), smooth)
-		_lerp_joint(l_hand_piv, Vector3.ZERO, smooth)
-		_lerp_joint(r_hand_piv, Vector3.ZERO, smooth)
-	else:
-		_run_blend = lerpf(_run_blend, 0.0, smooth)
-		var br := sin(_idle_t * 1.8)
-		body_pivot.position = body_pivot.position.lerp(Vector3(0.0, 0.94 + br * 0.006, 0.0), smooth)
-		body_pivot.rotation.x = lerpf(body_pivot.rotation.x, 0.0, smooth)
-		body_pivot.rotation.y = lerpf(body_pivot.rotation.y, 0.0, smooth)
-		body_pivot.rotation.z = lerpf(body_pivot.rotation.z, 0.0, smooth)
-		_lerp_joint(spine_piv, Vector3(br * 0.015, 0.0, 0.0), smooth)
-		_lerp_joint(head_piv, Vector3(-br * 0.015 + _look_pitch, sin(_idle_t * 0.45) * 0.08 + _look_yaw, 0.0), smooth)
-		_lerp_joint(l_arm_piv, Vector3(0.04, 0.0, -0.09), smooth)
-		_lerp_joint(r_arm_piv, Vector3(0.04, 0.0, 0.09), smooth)
-		_lerp_joint(l_elbow_piv, Vector3(0.24, 0.0, 0.0), smooth)
-		_lerp_joint(r_elbow_piv, Vector3(0.24, 0.0, 0.0), smooth)
-		_lerp_joint(l_hand_piv, Vector3.ZERO, smooth)
-		_lerp_joint(r_hand_piv, Vector3.ZERO, smooth)
-		_lerp_joint(l_leg_piv, Vector3(0.02, 0.04, -0.02), smooth)
-		_lerp_joint(r_leg_piv, Vector3(-0.02, -0.04, 0.02), smooth)
-		_lerp_joint(l_knee_piv, Vector3(-0.05, 0.0, 0.0), smooth)
-		_lerp_joint(r_knee_piv, Vector3(-0.05, 0.0, 0.0), smooth)
-		_lerp_joint(l_ankle_piv, Vector3.ZERO, smooth)
-		_lerp_joint(r_ankle_piv, Vector3.ZERO, smooth)
-
-	if body_rig_piv != null:
-		body_rig_piv.position = body_pivot.position + Vector3(0.0, _pelvis_y_offset, 0.0)
-		body_rig_piv.rotation = body_pivot.rotation
-		if char_space_node != null:
-			char_space_node.force_update_transform()
-	var foot_ik := _compute_slope_foot_ik(dt, feet_pos, moving, on_structure, in_cave)
-	_apply_tracker_to_skeleton(loco_state, on_ground, moving, feet_pos, climb_normal, climb_phase, climb_input, foot_ik)
+	# Each arm goes with the leg of the other side; a runner bends the elbows
+	var arm_a := lerpf(0.12 + 0.20 * pace, 0.62 + 0.18 * fast, run) * w
+	var arm_mid := lerpf(lerpf(0.03, -0.05, w), -0.22, run)
+	var ahead := cos(ph - TAU * 0.03)
+	for i in range(2):
+		var sgn := -1.0 if i == 0 else 1.0
+		var forward := ahead * sgn # the left arm is in front when the right foot comes down
+		var elbow := lerpf(0.16 + w * (0.10 + 0.14 * pace * (0.5 + 0.5 * forward)), 1.52 + 0.20 * forward, run)
+		_lerp_joint(l_arm_piv if i == 0 else r_arm_piv, Vector3(arm_mid + arm_a * forward, sgn * 0.20 * run, sgn * lerpf(0.10, 0.13, run)), settle)
+		_lerp_joint(l_elbow_piv if i == 0 else r_elbow_piv, Vector3(elbow, sgn * lerpf(0.05, 0.10, run), 0.0), settle)
+		_lerp_joint(l_hand_piv if i == 0 else r_hand_piv, Vector3.ZERO, settle)
+	_apply_tracker_to_skeleton(loco_state, on_ground, moving, feet_pos, climb_normal, climb_phase, climb_input, legs)

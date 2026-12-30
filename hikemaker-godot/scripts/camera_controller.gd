@@ -28,8 +28,19 @@ var yaw := 0.14
 var pitch := 0.04
 var vel_y := 0.0
 var on_ground := true
-var walk_bob := 0.0
-var step_accum := 0.0
+# m/s on firm ground: as people do it, and with the quick pace, which crosses a large map in a reasonable time
+const WALK: Array[float] = [1.5, 8.0]
+const RUN: Array[float] = [4.2, 14.2]
+const SWIM: Array[float] = [1.0, 3.8]
+const SWIM_FAST: Array[float] = [1.5, 5.6]
+const CLIMB: Array[float] = [0.6, 2.8]
+const CLIMB_FAST: Array[float] = [0.9, 4.1]
+const CLIMB_RHYTHM: Array[float] = [2.6, 4.8] # radians per second
+const CLIMB_RHYTHM_FAST: Array[float] = [3.6, 6.8]
+const LADDER: Array[float] = [0.7, 3.0]
+const LADDER_FAST: Array[float] = [1.0, 4.4]
+var quick_pace := false
+var gait := Gait.new()
 var current_surface := "forest"
 var footing_label := "Meadow"
 var blocked_msg := ""
@@ -147,6 +158,7 @@ func _ready() -> void:
 	camera.add_child(cave_fill_light)
 
 	avatar = PlayerAvatarScript.new()
+	avatar.set("gait", gait)
 	avatar.visible = false
 	add_child(avatar)
 	_build_fp_hands_rig()
@@ -316,6 +328,7 @@ func _try_clip_ferrata(push_dir_2d: Vector2, max_dist: float = 2.35) -> bool:
 	if not bool(sp.get("ok", false)):
 		return false
 	loco_state = "climb"
+	gait.reset()
 	climb_is_ferrata = true
 	climb_is_obs = false
 	climb_obs_col = {}
@@ -466,6 +479,7 @@ func _sync_avatar(dt: float, moving: bool, sprinting: bool, immediate: bool = fa
 	_update_fp_hands(dt, moving)
 	if not avatar.visible and not immediate:
 		avatar.position = _avatar_feet_pos()
+		gait.feet_home = true
 		return
 	var vis_wall_n := climb_normal
 	if loco_state == "climb" and climb_has_surface:
@@ -487,8 +501,6 @@ func _sync_avatar(dt: float, moving: bool, sprinting: bool, immediate: bool = fa
 		on_ground,
 		vel_y,
 		moving,
-		sprinting,
-		walk_bob,
 		swim_phase,
 		climb_phase,
 		is_underwater,
@@ -658,6 +670,8 @@ func _update_flight(dt: float) -> void:
 	# Whoever sent the drone up in the middle of a jump still lands
 	if loco_state == "walk" and not on_ground:
 		simulate_walk_step(Vector3.ZERO, dt, false, false)
+	elif loco_state == "walk":
+		gait.advance(dt, 0.0) # and in the middle of a step brings the foot down
 	_update_run_fov(dt, false)
 	_sync_avatar(dt, false, false)
 
@@ -847,6 +861,9 @@ func get_heading_cardinal() -> String:
 	var dirs := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 	return dirs[int(round(deg / 45.0)) % 8]
 
+func _pace(by: Array[float]) -> float:
+	return by[1 if quick_pace else 0]
+
 func toggle_run() -> bool:
 	run_toggle = not run_toggle
 	return run_toggle
@@ -857,7 +874,7 @@ func set_run_toggle(on: bool) -> void:
 func _update_run_fov(dt: float, running_now: bool) -> void:
 	run_blend = lerpf(run_blend, 1.0 if running_now else 0.0, minf(1.0, dt * (7.5 if running_now else 9.0)))
 	if camera != null:
-		var new_boost := run_blend * 8.0
+		var new_boost := run_blend * (8.0 if quick_pace else 4.0)
 		camera.fov += (new_boost - _fov_boost)
 		_fov_boost = new_boost
 
@@ -867,8 +884,7 @@ func reset_motion_state() -> void:
 	blocked_msg = ""
 	blocked_timer = 0.0
 	last_hit_kind = ""
-	walk_bob = 0.0
-	step_accum = 0.0
+	gait.reset()
 	loco_state = "walk"
 	stamina = 100.0
 	is_underwater = false
@@ -972,6 +988,9 @@ func _can_step_onto(px: float, pz: float, next_x: float, next_z: float, on_trail
 		return {"ok": true, "reason": ""}
 
 	var d := maxf(0.05, Vector2(next_x - px, next_z - pz).length())
+	if d < 0.2: # a short step is judged by the slope that follows
+		h_next = maxf(h_next, terrain_ref.get_terrain_height(px + (next_x - px) / d * 0.2, pz + (next_z - pz) / d * 0.2))
+		d = 0.2
 	var grade := rad_to_deg(atan2(h_next - h_cur, d))
 	var slope := terrain_ref.get_terrain_slope_deg(next_x, next_z)
 	var max_grade := 50.0 if on_trail else 35.0
@@ -1223,6 +1242,7 @@ func _try_auto_climb(push_dir_2d: Vector2, min_dot: float = 0.55) -> bool:
 
 	_clear_climb_state()
 	loco_state = "climb"
+	gait.reset()
 	is_underwater = false
 	on_ground = false
 	vel_y = 0.0
@@ -1284,7 +1304,7 @@ func _simulate_swim_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pre
 		jump_triggered.emit("takeoff")
 		return 0.0
 
-	var max_spd := 5.6 if sprinting else 3.8
+	var max_spd := _pace(SWIM_FAST if sprinting else SWIM)
 	var u_swim := fposmod(swim_phase, TAU) / TAU
 	var pull_surge := exp(-pow((u_swim - 0.35) / 0.11, 2.0)) * 0.10
 	var kick_surge := exp(-pow((u_swim - 0.68) / 0.12, 2.0)) * 0.24
@@ -1516,7 +1536,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 		if absf(drive) < 0.05 and absf(climb_side) > 0.05:
 			drive = climb_side * 0.85
 
-		var f_spd := 4.4 if sprinting else 3.0
+		var f_spd := _pace(LADDER_FAST if sprinting else LADDER)
 		var old_s := ferrata_s
 		ferrata_s += drive * f_spd * dt
 		var sp: Dictionary = ferrata_ref.sample_ferrata_at(ferrata_id, ferrata_s, climb_phase)
@@ -1584,7 +1604,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 		footing_label = ferrata_ref.climb_label(ferrata_id)
 		var f_moved := absf(ferrata_s - old_s)
 		if absf(drive) > 0.05 and f_moved > 0.002:
-			climb_phase += dt * (6.8 if sprinting else 4.8) * (1.0 if drive >= 0.0 else -1.0)
+			climb_phase += dt * _pace(CLIMB_RHYTHM_FAST if sprinting else CLIMB_RHYTHM) * (1.0 if drive >= 0.0 else -1.0)
 			climb_accum += f_moved
 			if climb_accum >= 0.50:
 				climb_accum = 0.0
@@ -1602,7 +1622,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 	_climb_wall_slope_rad = PI * 0.5 if climb_is_obs else deg_to_rad(clampf(terrain_ref.get_terrain_slope_deg(player_pos.x, player_pos.z), 34.0, 88.0))
 	var moving_climb := absf(climb_up) > 0.05 or absf(climb_side) > 0.05
 	var climb_rhythm := (0.85 + 0.20 * absf(sin(climb_phase))) if moving_climb else 1.0
-	var climb_spd := (4.1 if sprinting else 2.8) * (1.35 if near_crag else 1.0) * climb_rhythm
+	var climb_spd := _pace(CLIMB_FAST if sprinting else CLIMB) * (1.35 if near_crag else 1.0) * climb_rhythm
 	var tangent := Vector2(-climb_normal.y, climb_normal.x)
 	var moved := 0.0
 
@@ -1670,7 +1690,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 	else:
 		var sl := terrain_ref.get_terrain_slope_deg(player_pos.x, player_pos.z)
 		var horiz_per_vert := clampf(1.0 / maxf(0.45, tan(deg_to_rad(clampf(sl, 28.0, 76.0)))), 0.35, 1.35)
-		var step2 := (-climb_normal * (climb_up * climb_spd * horiz_per_vert) + tangent * (climb_side * 2.4)) * dt
+		var step2 := (-climb_normal * (climb_up * climb_spd * horiz_per_vert) + tangent * (climb_side * _pace(CLIMB) * 0.86)) * dt
 		var px0 := player_pos.x
 		var pz0 := player_pos.z
 		var cand2 := Vector2(clampf(px0 + step2.x, -_play_limit().x, _play_limit().x), clampf(pz0 + step2.y, -_play_limit().y, _play_limit().y))
@@ -1789,7 +1809,7 @@ func _simulate_climb_step(move_dir: Vector3, climb_up: float, climb_side: float,
 
 	if moving_climb and moved > 0.002:
 		var phase_dir := -1.0 if (climb_up < -0.15 and absf(climb_side) < 0.4) else 1.0
-		climb_phase += dt * (6.8 if sprinting else 4.8) * phase_dir
+		climb_phase += dt * _pace(CLIMB_RHYTHM_FAST if sprinting else CLIMB_RHYTHM) * phase_dir
 		climb_accum += moved
 		if climb_accum >= 0.65:
 			climb_accum = 0.0
@@ -1958,7 +1978,7 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 		var ahead_h := cave_floor_y if in_cave else terrain_ref.get_terrain_height(player_pos.x + m2.x * 0.7, player_pos.z + m2.y * 0.7)
 		var dir_grade := rad_to_deg(atan2(maxf(0.0, ahead_h - h_here), 0.7)) if not in_cave else 0.0
 		var grade_mult := lerpf(1.0, 0.44, clampf((dir_grade - 12.0) / 23.0, 0.0, 1.0)) if (not on_deck and not in_cave) else 1.0
-		var base_spd := 14.2 if eff_sprint else 8.0
+		var base_spd := _pace(RUN if eff_sprint else WALK)
 		var spd := base_spd * surf_mult * grade_mult
 		var desired_v := m2 * spd
 		var traction := 9.5 if (current_surface == "snow" or (current_surface == "rock" and wetness > 0.45)) else 18.0
@@ -2076,13 +2096,6 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 			player_pos.z = resolved.y
 
 		moved = Vector2(player_pos.x - px0, player_pos.z - pz0).length()
-		if on_ground and moved > 0.002:
-			walk_bob += dt * (15.5 if eff_sprint else 9.0)
-			step_accum += moved
-			var step_dist := 1.95 if eff_sprint else 2.3
-			if step_accum > step_dist:
-				step_accum = 0.0
-				footstep_triggered.emit(current_surface)
 	else:
 		walk_vel_xz = walk_vel_xz.lerp(Vector2.ZERO, minf(1.0, dt * 14.0))
 		_turn_bank = lerpf(_turn_bank, 0.0, minf(1.0, dt * 10.0))
@@ -2100,6 +2113,14 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 				player_pos.z = sp2.y
 				_set_blocked("Too Steep — Sliding!", "cliff")
 
+	if on_ground:
+		var grade := 0.0
+		if moved > 0.002 and not in_cave and absf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z) - (player_pos.y - 1.85)) < 0.4:
+			var on := walk_vel_xz.normalized() * 0.6
+			grade = (terrain_ref.get_terrain_height(player_pos.x + on.x, player_pos.z + on.y) - terrain_ref.get_terrain_height(player_pos.x - on.x, player_pos.z - on.y)) / 1.2
+		if gait.advance(dt, moved, grade) > 0:
+			footstep_triggered.emit(current_surface)
+
 	var post_nat := nature_ref.resolve_player_movement(Vector2(player_pos.x, player_pos.z), player_pos.y - 1.85, PLAYER_RADIUS) if (not in_cave and nature_ref != null) else {"support_y": -9999.0}
 	var deck_y := _get_combined_deck_y(player_pos.x, player_pos.z) if not in_cave else -9999.0
 	var gy := cave_floor_y if in_cave else maxf(maxf(terrain_ref.get_terrain_height(player_pos.x, player_pos.z), deck_y), float(post_nat.get("support_y", -9999.0)))
@@ -2114,7 +2135,7 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 		coyote_timer = maxf(0.0, coyote_timer - dt)
 
 	if jump_buffer > 0.0 and (on_ground or coyote_timer > 0.0):
-		var run_jumping := eff_sprint and walk_vel_xz.length() > 8.5
+		var run_jumping := eff_sprint and walk_vel_xz.length() > (8.5 if quick_pace else 2.5)
 		vel_y = 9.0 if run_jumping else 8.4
 		if run_jumping:
 			air_push_vel = walk_vel_xz.normalized() * 1.4
@@ -2174,9 +2195,10 @@ func simulate_walk_step(move_dir: Vector3, dt: float, sprinting: bool, jump_pres
 		var surf_y := terrain_ref.get_water_surface_y(player_pos.x, player_pos.z)
 		if (player_pos.y - 1.85) <= surf_y - 0.85 and vel_y <= 0.5:
 			loco_state = "swim"
+			gait.reset()
 			on_ground = false
 			if move_dir.length_squared() > 0.0001:
-				swim_vel_xz = Vector2(move_dir.x, move_dir.z).normalized() * (3.6 if eff_sprint else 2.5)
+				swim_vel_xz = Vector2(move_dir.x, move_dir.z).normalized() * _pace(SWIM_FAST if eff_sprint else SWIM) * 0.65
 			else:
 				swim_vel_xz = Vector2.ZERO
 			swim_vel_y = clampf(vel_y * 0.35, -2.2, 0.0)
@@ -2294,12 +2316,12 @@ func _update_first_person(dt: float, snow_cover: float = 0.0, wetness: float = 0
 				sin(climb_phase) * 0.042 if moved > 0.002 else 0.0,
 				climb_normal.y * out_push + c_tang.y * sway_amt
 			)
-		elif on_ground and moved > 0.002:
-			cam_off.y = sin(walk_bob) * lerpf(0.065, 0.095, run_blend) - land_dip
 		else:
 			cam_off.y = -land_dip
+			if on_ground: # the head goes up and down once in every step, lowest just after a foot has come down
+				cam_off.y -= cos((gait.phase - 0.06) * 2.0 * TAU) * lerpf(0.018, 0.034, gait.run) * gait.weight
 
-		var run_roll := cos(walk_bob) * 0.014 * run_blend if (on_ground and moved > 0.002) else 0.0
+		var run_roll := cos(gait.phase * TAU) * 0.008 * gait.run * gait.weight if on_ground else 0.0
 		camera.position = Vector3(player_pos.x, visual_eye_y, player_pos.z) + cam_off
 		camera.rotation = Vector3(pitch, yaw, run_roll)
 	return moved

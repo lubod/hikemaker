@@ -5,6 +5,7 @@
 #   MAP            tatry | nizke_tatry | slovensky_raj | velicka | teryho (default: all of them)
 #   --jobs N       at most N runs at once (default: half of the processor threads)
 #   --reserve GB   memory that stays free for other programs (default: a quarter of the RAM)
+#   --real-pace    walk as fast as people do and not with the quick pace; takes several times longer
 #   --out DIR      logs and reports (default: a new directory in /tmp)
 #
 # A run starts only when its memory is free above the reserve, and it is ended when it takes more than JOB_MAX_MB.
@@ -19,13 +20,14 @@ declare -A PARTS=([tatry]=16 [nizke_tatry]=16 [slovensky_raj]=12 [velicka]=4 [te
 total_mb() { awk '/^MemTotal/{print int($2 / 1024)}' /proc/meminfo; }
 free_mb() { awk '/^MemAvailable/{print int($2 / 1024)}' /proc/meminfo; }
 
-jobs_max=$(($(nproc) / 2)); reserve=$(($(total_mb) / 4)); out=""; maps=()
+jobs_max=$(($(nproc) / 2)); reserve=$(($(total_mb) / 4)); out=""; maps=(); pace=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --jobs) jobs_max="$2"; shift 2 ;;
     --reserve) reserve=$(($2 * 1024)); shift 2 ;;
+    --real-pace) pace=(--real-pace); shift ;;
     --out) out="$2"; shift 2 ;;
-    -h|--help) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) [ -n "${PARTS[$1]:-}" ] || { echo "ERROR: unknown map or option '$1'" >&2; exit 2; }; maps+=("$1"); shift ;;
   esac
 done
@@ -42,7 +44,7 @@ command -v choom >/dev/null && limit=(choom -n 1000 -- "${limit[@]}")
 
 run_part() { # map part parts
   "${limit[@]}" "$GODOT" --headless --path "$PROJECT" --audio-driver Dummy -- --map "$1" \
-    --verify-routes "$out/$1_$2.json" --verify-part "$2/$3" > "$out/$1_$2.log" 2>&1
+    --verify-routes "$out/$1_$2.json" --verify-part "$2/$3" "${pace[@]}" > "$out/$1_$2.log" 2>&1
   local code=$?
   grep -q "ROUTE_VERIFIER DONE.*overall_ok=true" "$out/$1_$2.log" && [ $code -eq 0 ] && return 0
   echo "FAILED $1 part $2/$3 (exit $code), see $out/$1_$2.log"

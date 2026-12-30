@@ -8,6 +8,7 @@ signal tool_selected(tool_id: String)
 signal rotate_requested()
 signal blaze_toggle_requested()
 signal run_toggle_requested()
+signal pace_toggle_requested()
 signal drone_toggle_requested()
 signal flight_toggle_requested()
 signal day0_toggle_requested()
@@ -66,6 +67,7 @@ var trail_badge_lbl: Label
 var hint_lbl: Label
 var pointer_lbl: Label
 var run_btn: Button
+var pace_btn: Button
 var drone_btn: Button
 var flight_btn: Button
 var flying := false
@@ -396,6 +398,13 @@ func _build_ui() -> void:
 	run_btn.pressed.connect(func(): run_toggle_requested.emit())
 	fp_hb.add_child(run_btn)
 
+	pace_btn = Button.new()
+	pace_btn.text = "Rýchlo (X)"
+	pace_btn.toggle_mode = true
+	_style_button(pace_btn)
+	pace_btn.pressed.connect(func(): pace_toggle_requested.emit())
+	fp_hb.add_child(pace_btn)
+
 	drone_btn = Button.new()
 	drone_btn.text = "Drone (F): OFF"
 	drone_btn.toggle_mode = true
@@ -576,7 +585,7 @@ func set_hiker_only_mode(enabled: bool) -> void:
 		title_lbl.add_theme_color_override("font_color", Color(0.94, 0.88, 0.74))
 		sights_lbl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.48))
 		guide_dialog.title = "Tatry Wilderness — Hiker Field Guide"
-		guide_dialog.dialog_text = "Hiking & Exploration Controls:\n• M opens full interactive Topographic Tourist Map (zoom, pan, attractions, click-to-navigate)\n• N toggles live Corner Minimap (click minimap to open full map)\n• L shows the names of summits, huts, tarns and other places you can see • I toggles the compass, altitude, speed and slope\n• WASD Move along marked trails • Arrows (← → ↑ ↓) Look / Rotate camera only\n• Follow wooden rázcestník signposts to lakes, waterfalls, caves, wooden boardwalks & via ferratas\n• Hold Shift or press R to Run • Space Jump\n• F toggles 3rd-person Follow Camera / First-Person view • Scroll zooms\n• T sends up a drone: WASD fly, Space / C up and down, Shift fast, Scroll sets the speed, Enter lands the hiker there, T returns\n• Walk into rivers/lakes to Swim (C dives, Space rises)\n• Walk into boulders, cliffs, or via ferrata rungs to Climb automatically (W/S up/down, A/D traverse, Space wall-jump)\n• Click scene for mouse-look (Esc releases) • V cycles Weather • G cycles Graphics quality"
+		guide_dialog.dialog_text = "Hiking & Exploration Controls:\n• M opens full interactive Topographic Tourist Map (zoom, pan, attractions, click-to-navigate)\n• N toggles live Corner Minimap (click minimap to open full map)\n• L shows the names of summits, huts, tarns and other places you can see • I toggles the compass, altitude, speed and slope\n• WASD Move along marked trails • Arrows (← → ↑ ↓) Look / Rotate camera only\n• Follow wooden rázcestník signposts to lakes, waterfalls, caves, wooden boardwalks & via ferratas\n• Hold Shift or press R to Run • X switches the quick pace for crossing the map • Space Jump\n• F toggles 3rd-person Follow Camera / First-Person view • Scroll zooms\n• T sends up a drone: WASD fly, Space / C up and down, Shift fast, Scroll sets the speed, Enter lands the hiker there, T returns\n• Walk into rivers/lakes to Swim (C dives, Space rises)\n• Walk into boulders, cliffs, or via ferrata rungs to Climb automatically (W/S up/down, A/D traverse, Space wall-jump)\n• Click scene for mouse-look (Esc releases) • V cycles Weather • G cycles Graphics quality"
 	else:
 		top_panel.add_theme_stylebox_override("panel", _glass_style())
 		fp_bar.add_theme_stylebox_override("panel", _glass_style())
@@ -712,6 +721,9 @@ func update_run_toggle(on: bool) -> void:
 	if run_btn != null:
 		run_btn.text = "Run (R): %s" % ("ON" if on else "OFF")
 		run_btn.set_pressed_no_signal(on)
+
+func update_pace(quick: bool) -> void:
+	pace_btn.set_pressed_no_signal(quick)
 
 func update_quality(label: String, fps: int = 0) -> void:
 	if quality_btn != null:

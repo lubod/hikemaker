@@ -70,7 +70,8 @@ Or open the Godot Project Manager → **Import** → select `hikemaker-godot/pro
 | `← →` / `Q E` | Look left/right |
 | `↑ ↓` / `PgUp` `PgDn` | Look up/down |
 | Mouse click / Right-drag | Toggle mouse-look (`Esc` releases cursor) or hold right button to look |
-| `Shift` / `R` | Sprint / Toggle run |
+| `Shift` / `R` | Run / Toggle run |
+| `X` | Toggle the quick pace. Without it the hiker moves as people do (walking about 6 km/h, running about 17 km/h, less uphill), with it several times faster |
 | `Space` | Jump / Wall-jump / Swim up |
 | `C` | Dive underwater / Drop from climb |
 | `F` | Toggle 1st-person / 3rd-person follow camera (Scroll zooms) |
@@ -123,6 +124,7 @@ The three largest maps have about 600, 1000 and 340 km of trails. `--verify-part
 ```bash
 hikemaker-godot/tools/check_routes.sh                       # all real maps
 hikemaker-godot/tools/check_routes.sh --jobs 4 nizke_tatry  # one map, at most 4 runs at once
+hikemaker-godot/tools/check_routes.sh --real-pace velicka   # as fast as people walk; everything else is walked with the quick pace
 ```
 
 One run takes up to 1.5 GB of memory. The script starts only as many as fit while a quarter of the RAM stays free (`--reserve GB`), and ends a run that takes more than 3 GB, so do not start the parts by hand all at once.
@@ -143,7 +145,7 @@ It also checks that the air is clear enough to see 40 km far, and the way of the
 godot --path hikemaker-godot -- --verify-shots /tmp/hikemaker_verify --quality high
 ```
 
-Exits with `0` only when all 24 tests pass, otherwise `1` (see the `VERIFY_SUMMARY` line).
+Exits with `0` only when all 25 tests pass, otherwise `1` (see the `VERIFY_SUMMARY` line).
 
 On headless Linux systems with a GPU (`/dev/dri/renderD128`), run via `weston` to use hardware Vulkan (RADV) instead of `llvmpipe`:
 
