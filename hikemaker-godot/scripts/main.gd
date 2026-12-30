@@ -49,7 +49,7 @@ var verify_velicka_dir := ""
 var verify_frame := 0
 var _verify_run_count := 0
 var _verify_ok_count := 0
-var _cli_map := "wilderness"
+var _cli_map := "tatry_full"
 var _cli_spawn := ""
 var _cli_quality := ""
 var _cli_fps_cap: int = 0
@@ -254,6 +254,8 @@ func _sync_window_to_screen() -> void:
 
 func _parse_cli_args() -> void:
 	var args := OS.get_cmdline_user_args()
+	if not args.has("--map") and (args.has("--verify-shots") or args.has("--verify-routes")):
+		_cli_map = "wilderness" # these two suites test the hand-made wilderness map
 	for i in range(args.size()):
 		if args[i] == "--perf-log":
 			_cli_perf_log = true

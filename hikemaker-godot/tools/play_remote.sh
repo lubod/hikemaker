@@ -12,7 +12,7 @@ WEBRTC_PORT=""
 BIND_ADDR=""
 USE_HTTPS=0
 MODE="websockets"
-MAP_MODE="wilderness"
+MAP_MODE="tatry_full"
 QUALITY="laptop"
 FPS=60
 BITRATE=12000
@@ -40,7 +40,7 @@ Options:
   --port PORT            HTTP(S)/WebSocket port (default: 8080, or 8088 with --hub)
   --webrtc-port PORT     WebRTC ICE-TCP mux port (default: 8081, or 8089 with --hub)
   --mode MODE            Initial transport: websockets | webrtc (default: websockets)
-  --map MAP              World map: tatry_full | velicka | teryho | wilderness (default: wilderness)
+  --map MAP              World map: tatry_full | velicka | teryho | wilderness (default: tatry_full)
   --quality QUALITY      Game preset: laptop | low | high | ultra (default: laptop)
   --fps N                Target FPS (default: 60)
   --bitrate KBPS         Initial CBR video bitrate in kbps (default: 12000)
