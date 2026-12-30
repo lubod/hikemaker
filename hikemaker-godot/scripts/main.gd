@@ -673,18 +673,18 @@ func _spawn_at_real_landmark(lm_id: String) -> void:
 		if String(lm["id"]) == lm_id:
 			var p: Vector3 = lm["pos"]
 			var lk: Vector2 = lm.get("look_at", Vector2(p.x, p.z - 120.0))
-			var sx := p.x
-			var sz := p.z
-			# Keep player cleanly outside hotel / chata walls
-			if lm_id in ["sliezsky_dom", "teryho_chata", "zbojnicka_chata", "zamkovskeho", "hrebienok", "rainerova_chata"]:
-				sx += 18.0
-				sz += 16.0
-			_place_fp_at(sx, sz, lk, 0.04)
+			var arrive := _landmark_arrival_pos(lm_id, p)
+			_place_fp_at(arrive.x, arrive.y, lk, 0.04)
 			return
 	if not terrain.landmarks.is_empty():
 		var lm0: Dictionary = terrain.landmarks[0]
 		var p0: Vector3 = lm0["pos"]
 		_place_fp_at(p0.x, p0.z, lm0.get("look_at", Vector2(p0.x, p0.z - 120.0)), 0.04)
+
+func _landmark_arrival_pos(lm_id: String, p: Vector3) -> Vector2:
+	# Keep player cleanly outside hotel / chata walls, and on the shore of a tarn
+	var off := Vector2(18.0, 16.0) if lm_id in ["sliezsky_dom", "teryho_chata", "zbojnicka_chata", "zamkovskeho", "hrebienok", "rainerova_chata"] else Vector2.ZERO
+	return _find_dry_pos(p.x + off.x, p.z + off.y)
 
 func _on_teleport_requested(pos: Vector2, label: String) -> void:
 	var tx := pos.x
@@ -692,9 +692,10 @@ func _on_teleport_requested(pos: Vector2, label: String) -> void:
 	if _cli_map != "wilderness":
 		for lm in terrain.landmarks:
 			var lp: Vector3 = lm["pos"]
-			if Vector2(lp.x, lp.z).distance_to(pos) < 8.0 and String(lm["id"]) in ["sliezsky_dom", "teryho_chata", "zbojnicka_chata", "zamkovskeho", "hrebienok", "rainerova_chata"]:
-				tx += 18.0
-				tz += 16.0
+			if Vector2(lp.x, lp.z).distance_to(pos) < 8.0:
+				var arrive := _landmark_arrival_pos(String(lm["id"]), lp)
+				tx = arrive.x
+				tz = arrive.y
 				break
 	_place_fp_at(tx, tz, Vector2(tx, tz - 150.0), 0.02)
 	hud.set_map_open(false)
@@ -1418,7 +1419,7 @@ func _place_fp_at(px: float, pz: float, look_target: Vector2, p_pitch: float = -
 func _find_dry_pos(sx: float, sz: float) -> Vector2:
 	if not terrain.is_water_at(sx, sz):
 		return Vector2(sx, sz)
-	for r in [8.0, 14.0, 22.0, 32.0, 44.0, 60.0]:
+	for r in [8.0, 14.0, 22.0, 32.0, 44.0, 60.0, 80.0, 110.0]:
 		for k in range(12):
 			var ang := TAU * float(k) / 12.0
 			var cx := sx + cos(ang) * float(r)
