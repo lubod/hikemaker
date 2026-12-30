@@ -2,6 +2,7 @@ class_name FerrataSystem
 extends Node3D
 
 const DECK_CELL := 32.0
+const RAIL_STEP_OVER := 0.6 # who comes down from a bank this high above the deck steps over the railing
 const RAIL_START := 1.0 # the railings of a real footbridge begin a step behind its end
 const DECK_LABELS := {"planks": "Drevená lávka", "steps": "Stúpačky", "suspension": "Visutá lávka", "road": "Most"}
 
@@ -1039,6 +1040,8 @@ static func _keep_behind_railing(bw: Dictionary, p: Vector2, feet_y: float, play
 	if feet_y >= deck_y - 0.35 and best <= half - 0.04:
 		var free := maxf(0.25, half - 0.28)
 		return p if best <= free else foot + away * free
+	if feet_y > deck_y + RAIL_STEP_OVER:
+		return p
 	return foot + away * outside
 
 func get_ferrata_summary() -> Dictionary:
