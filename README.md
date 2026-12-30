@@ -113,13 +113,14 @@ With `--map tatry`, `nizke_tatry`, `velicka` or `teryho` it walks every trail of
 godot --headless --path hikemaker-godot --audio-driver Dummy -- --map velicka --verify-routes /tmp/hikemaker_routes_velicka.json
 ```
 
-The two largest maps have about 600 and 1000 km of trails. `--verify-part K/N` walks every N-th part of them, so that several runs can share the work:
+The two largest maps have about 600 and 1000 km of trails. `--verify-part K/N` walks every N-th part of them, and `tools/check_routes.sh` shares the parts of all real maps among several runs:
 
 ```bash
-for k in $(seq 0 15); do
-  godot --headless --path hikemaker-godot --audio-driver Dummy -- --map tatry --verify-routes /tmp/hikemaker_routes_$k.json --verify-part $k/16 &
-done; wait
+hikemaker-godot/tools/check_routes.sh                       # all real maps
+hikemaker-godot/tools/check_routes.sh --jobs 4 nizke_tatry  # one map, at most 4 runs at once
 ```
+
+One run takes up to 1.5 GB of memory. The script starts only as many as fit while a quarter of the RAM stays free (`--reserve GB`), and ends a run that takes more than 3 GB, so do not start the parts by hand all at once.
 
 Exits with `0` only when everything passes; the JSON report lists the coordinates of each problem.
 

@@ -30,7 +30,10 @@ var elevation_offset_m := 0.0
 var vertex_spacing := 1.0
 var _splat_dim := Vector2i(SPLAT_SIZE, SPLAT_SIZE)
 var _dem_dim := Vector2i(DEM_SIZE, DEM_SIZE)
-var _tile_images: Array[Image] = [] # only until Terrain3D has them
+# The heights of a real map in square regions, row by row; Terrain3D uses the same memory
+var _region_n := RangeTerrain.TILE_N
+var _region_images: Array[Image] = [] # only until Terrain3D has them
+var _region_heights: Array[PackedByteArray] = []
 var real_map_data: Dictionary = {}
 var real_tarns: Array[Dictionary] = []
 var real_water_meshes: Array[MeshInstance3D] = []
@@ -165,23 +168,29 @@ func _init_real_tatry_terrain() -> void:
 	# Check all files before changing any state, so the wilderness fallback starts clean
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(_real_json_path(map_mode)))
 	var md: Dictionary = (parsed as Dictionary).get("meta", {}) if typeof(parsed) == TYPE_DICTIONARY else {}
-	var heights := PackedFloat32Array()
 	var dim := Vector2i(DEM_SIZE, DEM_SIZE)
+	_region_images.clear()
+	_region_heights.clear()
+	_region_n = RangeTerrain.TILE_N
 	if md.has("tiles"):
 		var tiles := Vector2i(int(md["tiles"][0]), int(md["tiles"][1]))
 		dim = tiles * RangeTerrain.TILE_N
-		_tile_images = RangeTerrain.load_tiles(_real_json_path(map_mode).get_base_dir(), tiles, float(md["height_base"]), float(md["height_step"]))
-		if not _tile_images.is_empty():
-			heights = RangeTerrain.join_tiles(_tile_images, tiles)
+		# Terrain3D lays regions on a grid that starts in the middle of the map; half-size ones fit an odd number of tiles too
+		if tiles % 2 != Vector2i.ZERO:
+			_region_n /= 2
+		_region_images = RangeTerrain.load_regions(_real_json_path(map_mode).get_base_dir(), tiles, _region_n, float(md["height_base"]), float(md["height_step"]))
 	else:
-		heights = FileAccess.get_file_as_bytes(_real_dem_path(map_mode)).to_float32_array()
-	if md.is_empty() or heights.size() != dim.x * dim.y:
+		var raw := FileAccess.get_file_as_bytes(_real_dem_path(map_mode))
+		if raw.size() == dim.x * dim.y * 4:
+			_region_images = RangeTerrain.cut(Image.create_from_data(dim.x, dim.y, false, Image.FORMAT_RF, raw), _region_n)
+	if md.is_empty() or _region_images.is_empty():
 		push_error("TerrainSystem: missing or invalid data for map '%s'; falling back to wilderness" % map_mode)
 		map_mode = "wilderness"
 		_ready()
 		return
 	real_map_data = parsed
-	tatry_dem_heights = heights
+	for img in _region_images:
+		_region_heights.append(img.get_data())
 	dem_loaded = true
 	_dem_dim = dim
 	vertex_spacing = float(md.get("vertex_spacing", 3.5))
@@ -239,7 +248,8 @@ func _init_real_tatry_terrain() -> void:
 	# One splat pixel per terrain vertex; real maps only have dirt (R) and asphalt (G)
 	_splat_dim = _dem_dim
 	splat_image = Image.create(_splat_dim.x, _splat_dim.y, false, Image.FORMAT_RG8)
-	splat_texture = ImageTexture.create_from_image(splat_image)
+	# Without a display the texture would only be another copy in the main memory
+	splat_texture = ImageTexture.create_from_image(splat_image if DisplayServer.get_name() != "headless" else Image.create(4, 4, false, Image.FORMAT_RG8))
 	_init_macro_normals()
 
 	_init_materials()
@@ -348,17 +358,16 @@ func _tiles_md5(tiles: Vector2i) -> String:
 func _macro_normal_row(pz: int, dim: Vector2i) -> PackedByteArray:
 	var out := PackedByteArray()
 	out.resize(dim.x * 3)
-	var w := _dem_dim.x
 	var run := vertex_spacing * 4.0 # between the vertices left and right of the pixel centre
-	var row := (pz * 4 + 2) * w + 2
-	var down := w * (2 if pz < dim.y - 1 else 1)
+	var iz := pz * 4 + 2
+	var down := 2 if pz < dim.y - 1 else 1
 	for px in range(dim.x):
-		var at := row + px * 4
-		var hc := tatry_dem_heights[at]
-		var hl := tatry_dem_heights[at - 2]
-		var hr := tatry_dem_heights[at + (2 if px < dim.x - 1 else 1)]
-		var hd := tatry_dem_heights[at - 2 * w]
-		var hu := tatry_dem_heights[at + down]
+		var ix := px * 4 + 2
+		var hc := _vertex_height(ix, iz)
+		var hl := _vertex_height(ix - 2, iz)
+		var hr := _vertex_height(ix + (2 if px < dim.x - 1 else 1), iz)
+		var hd := _vertex_height(ix, iz - 2)
+		var hu := _vertex_height(ix, iz + down)
 		var n := Vector3(hl - hr, run, hd - hu).normalized()
 		out[px * 3] = int(clampf(n.x * 0.5 + 0.5, 0.0, 1.0) * 255.0)
 		out[px * 3 + 1] = int(clampf(n.z * 0.5 + 0.5, 0.0, 1.0) * 255.0)
@@ -422,10 +431,7 @@ func _build_velicka_terrain3d() -> void:
 		terrain3d_node = null
 		return
 
-	# Regions lie on a grid that starts in the middle of the map; half-size ones fit an odd number of tiles too
-	var tile_n := RangeTerrain.TILE_N
-	var tiles := _dem_dim / tile_n
-	var region_n := tile_n if tiles % 2 == Vector2i.ZERO else tile_n / 2
+	var region_n := _region_n
 	var first_region := -_dem_dim / region_n / 2
 	terrain3d_node.call("change_region_size", region_n)
 	terrain3d_node.set("vertex_spacing", vertex_spacing)
@@ -438,22 +444,16 @@ func _build_velicka_terrain3d() -> void:
 	terrain3d_node.set("collision_layer", 1)
 	terrain3d_node.set("collision_mask", 0)
 
-	if _tile_images.is_empty():
-		var full_img := Image.create_from_data(_dem_dim.x, _dem_dim.y, false, Image.FORMAT_RF, tatry_dem_heights.to_byte_array())
-		for i in range(tiles.x * tiles.y):
-			_tile_images.append(full_img.get_region(Rect2i(Vector2i(i % tiles.x, i / tiles.x) * tile_n, Vector2i(tile_n, tile_n))))
 	# Not import_images(): it uploads all regions again after every tile
 	var control_maps: Array[Image] = []
 	var blank_control: Image = null
-	var cut := tile_n / region_n
-	for i in range(_tile_images.size() * cut * cut):
-		var at := Vector2i(i % (tiles.x * cut), i / (tiles.x * cut)) # region, row by row
-		var img := _tile_images[at.y / cut * tiles.x + at.x / cut]
+	var regions_x := _dem_dim.x / region_n
+	for i in range(_region_images.size()):
 		var region: Resource = ClassDB.instantiate("Terrain3DRegion")
 		region.set("region_size", region_n)
 		region.set("vertex_spacing", vertex_spacing)
-		region.set("location", at + first_region)
-		region.set("height_map", img if cut == 1 else img.get_region(Rect2i(at % cut * region_n, Vector2i(region_n, region_n))))
+		region.set("location", Vector2i(i % regions_x, i / regions_x) + first_region)
+		region.set("height_map", _region_images[i])
 		terrain3d_data.call("add_region", region, false)
 		# Our shader paints real maps without these two; at full size they would take 470 MB of video memory on the largest map
 		var control: Image = region.get("control_map")
@@ -463,7 +463,7 @@ func _build_velicka_terrain3d() -> void:
 			unused.clear_mipmaps()
 			unused.crop(1, 1)
 		control_maps.append(control)
-	_tile_images.clear()
+	_region_images.clear()
 	terrain3d_hole_count = 0
 	terrain3d_data.call("update_maps", 3, true, false)
 	terrain3d_data.call("calc_height_range", true)
@@ -1794,6 +1794,10 @@ func _sync_terrain3d_rect(min_wx: int, max_wx: int, min_wz: int, max_wz: int, us
 			var reg: Vector2i = reg_var
 			terrain3d_collision.call("update", reg, true)
 
+func _vertex_height(ix: int, iz: int) -> float:
+	var n := _region_n
+	return _region_heights[iz / n * (_dem_dim.x / n) + ix / n].decode_float((iz % n * n + ix % n) * 4)
+
 func get_terrain_height(x: float, z: float) -> float:
 	if is_real_tatry_map():
 		var w := _dem_dim.x
@@ -1803,11 +1807,25 @@ func get_terrain_height(x: float, z: float) -> float:
 		var z0 := mini(int(fz), _dem_dim.y - 2)
 		var tx := fx - x0
 		var tz := fz - z0
-		var at := z0 * w + x0
-		var h00 := tatry_dem_heights[at]
-		var h10 := tatry_dem_heights[at + 1]
-		var h01 := tatry_dem_heights[at + w]
-		var h11 := tatry_dem_heights[at + w + 1]
+		var n := _region_n
+		var rx := x0 % n
+		var rz := z0 % n
+		var h00: float
+		var h10: float
+		var h01: float
+		var h11: float
+		if rx < n - 1 and rz < n - 1:
+			var heights := _region_heights[z0 / n * (w / n) + x0 / n]
+			var at := (rz * n + rx) * 4
+			h00 = heights.decode_float(at)
+			h10 = heights.decode_float(at + 4)
+			h01 = heights.decode_float(at + n * 4)
+			h11 = heights.decode_float(at + n * 4 + 4)
+		else:
+			h00 = _vertex_height(x0, z0)
+			h10 = _vertex_height(x0 + 1, z0)
+			h01 = _vertex_height(x0, z0 + 1)
+			h11 = _vertex_height(x0 + 1, z0 + 1)
 		# The same two triangles as the nearest level of Terrain3D: the diagonal runs from (0, 0) to (1, 1)
 		if tx >= tz:
 			return h00 + (h10 - h00) * tx + (h11 - h10) * tz
@@ -1909,7 +1927,7 @@ func begin_batch_edit() -> void:
 func end_batch_edit() -> void:
 	_batch_editing = false
 	if _batch_splat_dirty and not day0_peek:
-		splat_texture.update(splat_image)
+		_upload_splat()
 	if _batch_h_dirty:
 		if using_terrain3d and terrain3d_data != null and not _batch_dirty_px.is_empty():
 			var touched_regions := {}
@@ -1934,6 +1952,10 @@ func end_batch_edit() -> void:
 	_batch_dirty_px.clear()
 	_batch_dirty_chunks.clear()
 
+func _upload_splat() -> void:
+	if splat_texture.get_size() == Vector2(splat_image.get_size()): # not without a display
+		splat_texture.update(splat_image)
+
 # Paints all trails of a real map at once: lines = [[PackedVector2Array points, bool asphalt], ...]
 func paint_real_trails(lines: Array) -> void:
 	var band_h := 128
@@ -1953,17 +1975,20 @@ func paint_real_trails(lines: Array) -> void:
 	var parts: Array = []
 	parts.resize(bands)
 	var task := WorkerThreadPool.add_group_task(func(k: int) -> void:
-		parts[k] = _paint_band(segs[k], k * band_h, mini(band_h, _splat_dim.y - k * band_h))
+		if not (segs[k] as PackedFloat32Array).is_empty():
+			parts[k] = _paint_band(segs[k], k * band_h, mini(band_h, _splat_dim.y - k * band_h))
 	, bands, -1, true, "Paint trails")
 	WorkerThreadPool.wait_for_group_task_completion(task)
-	var data := PackedByteArray()
-	for part in parts:
-		data.append_array(part)
-	splat_image = Image.create_from_data(_splat_dim.x, _splat_dim.y, false, Image.FORMAT_RG8, data)
+	# Band by band into the image that exists already, a second one would take 150 MB
+	for k in range(bands):
+		if parts[k] != null:
+			var rows: int = (parts[k] as PackedByteArray).size() / (_splat_dim.x * 2)
+			splat_image.blit_rect(Image.create_from_data(_splat_dim.x, rows, false, Image.FORMAT_RG8, parts[k]), Rect2i(0, 0, _splat_dim.x, rows), Vector2i(0, k * band_h))
+			parts[k] = null
 	if _batch_editing:
 		_batch_splat_dirty = true
 	else:
-		splat_texture.update(splat_image)
+		_upload_splat()
 
 func _paint_band(segs: PackedFloat32Array, y0: int, rows: int) -> PackedByteArray:
 	var w := _splat_dim.x

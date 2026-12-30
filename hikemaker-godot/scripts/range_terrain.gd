@@ -23,8 +23,8 @@ static func unpack(packed: PackedByteArray, width: int, count: int, base: float,
 			out[i] = base + v * step
 	return out
 
-# One height image per tile, row by row from the north-west; empty when any tile is missing or damaged
-static func load_tiles(dir: String, tiles: Vector2i, base: float, step: float) -> Array[Image]:
+# Height images of region_n vertices, row by row from the north-west; empty when any tile is missing or damaged
+static func load_regions(dir: String, tiles: Vector2i, region_n: int, base: float, step: float) -> Array[Image]:
 	var count := tiles.x * tiles.y
 	var found: Array = []
 	found.resize(count)
@@ -32,21 +32,27 @@ static func load_tiles(dir: String, tiles: Vector2i, base: float, step: float) -
 		var packed := FileAccess.get_file_as_bytes("%s/dem_%d_%d.bin" % [dir, i % tiles.x, i / tiles.x])
 		var vals := unpack(packed, TILE_N, TILE_N * TILE_N, base, step)
 		if not vals.is_empty():
-			found[i] = Image.create_from_data(TILE_N, TILE_N, false, Image.FORMAT_RF, vals.to_byte_array())
+			found[i] = cut(Image.create_from_data(TILE_N, TILE_N, false, Image.FORMAT_RF, vals.to_byte_array()), region_n)
 	, count, -1, true, "Decode terrain tiles")
 	WorkerThreadPool.wait_for_group_task_completion(task)
+	if found.has(null):
+		return [] as Array[Image]
 	var out: Array[Image] = []
-	for img_var in found:
-		if img_var == null:
-			return [] as Array[Image]
-		out.append(img_var)
+	var per_tile := TILE_N / region_n
+	for i in range(count * per_tile * per_tile):
+		var at := Vector2i(i % (tiles.x * per_tile), i / (tiles.x * per_tile))
+		out.append(found[at.y / per_tile * tiles.x + at.x / per_tile][at.y % per_tile * per_tile + at.x % per_tile])
 	return out
 
-static func join_tiles(images: Array[Image], tiles: Vector2i) -> PackedFloat32Array:
-	var full := Image.create(tiles.x * TILE_N, tiles.y * TILE_N, false, Image.FORMAT_RF)
-	for i in range(images.size()):
-		full.blit_rect(images[i], Rect2i(0, 0, TILE_N, TILE_N), Vector2i(i % tiles.x, i / tiles.x) * TILE_N)
-	return full.get_data().to_float32_array()
+# Square pieces of an image, row by row
+static func cut(img: Image, size: int) -> Array[Image]:
+	if img.get_width() == size and img.get_height() == size:
+		return [img] as Array[Image]
+	var out: Array[Image] = []
+	for z in range(0, img.get_height(), size):
+		for x in range(0, img.get_width(), size):
+			out.append(img.get_region(Rect2i(x, z, size, size)))
+	return out
 
 # Coarse rings of land around the map: `rings` come from the map's metadata, finest first
 static func build_horizon(dir: String, rings: Array, half: Vector2, spacing: float, base_asl: float, edge_height: Callable) -> Array[ArrayMesh]:
