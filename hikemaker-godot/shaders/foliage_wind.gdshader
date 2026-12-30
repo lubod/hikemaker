@@ -77,7 +77,9 @@ void fragment() {
 		vec3 from_cam = v_world_pos - CAMERA_POSITION_WORLD;
 		float t = clamp(dot(from_cam, axis) / max(dot(axis, axis), 0.01), 0.0, 1.0);
 		float gap = distance(from_cam, axis * t);
-		if (gap < mix(2.6, 1.0, t) * (0.75 + 0.25 * hash21(floor(FRAGCOORD.xy)))) {
+		// In the first person the camera is in the head of the hiker and only the nearest needles have to go
+		float wide = min(2.6, 0.4 + 0.6 * length(axis));
+		if (gap < mix(wide, 1.0, t) * (0.75 + 0.25 * hash21(floor(FRAGCOORD.xy)))) {
 			discard;
 		}
 	}

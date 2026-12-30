@@ -2244,6 +2244,14 @@ func _init_materials() -> void:
 func update_time(elapsed: float) -> void:
 	update_weather(elapsed, {"wind_time": elapsed, "wind_level": 1.0, "cloud_cover": 0.30, "wetness": 0.0, "snow_cover": 0.0})
 
+# Trunks between the camera and the hiker dissolve, so the camera behind the hiker is not blocked in a forest
+func set_camera_behind(behind: bool) -> void:
+	var mode := BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER if real != null and behind else BaseMaterial3D.DISTANCE_FADE_DISABLED
+	if spruce_bark_mat.distance_fade_mode != mode:
+		spruce_bark_mat.distance_fade_min_distance = 5.0
+		spruce_bark_mat.distance_fade_max_distance = 8.5
+		spruce_bark_mat.distance_fade_mode = mode
+
 func update_weather(elapsed: float, weather_state: Dictionary, player_feet_pos: Vector3 = Vector3(0.0, -999.0, 0.0)) -> void:
 	var wind_time := float(weather_state.get("wind_time", elapsed))
 	var wind_level := float(weather_state.get("wind_level", 1.0))

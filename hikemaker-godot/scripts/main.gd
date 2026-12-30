@@ -1,5 +1,6 @@
 extends Node3D
 
+const HUT_YARD := Vector2(18.0, 16.0) # where a hike from a hut begins, seen from the hut
 const SAVE_PATH := "user://hikemaker_save.json"
 const HIKER_SAVE_PATH := "user://hikemaker_hiker_progress.json"
 const HIKER_ONLY_MODE := true
@@ -625,9 +626,11 @@ func _build_real_tatry_world() -> void:
 			nature.clear_nature_in_radius(bx, bz, 24.0, "building")
 		elif bt == "chata":
 			buildings.place_alpine_chata(bx, bz, byaw, String(bld.get("name", "Chata")), int(bld.get("elev", 1800)), String(bld.get("style", "chata")))
-			nature.clear_nature_in_radius(bx, bz, 13.0, "building")
+			nature.clear_nature_in_radius(bx, bz, 15.0, "building")
+			nature.clear_nature_in_radius(bx + HUT_YARD.x, bz + HUT_YARD.y, 10.0, "building")
 		elif bt == "trailhead":
 			buildings.place_building("trailhead", bx, bz, byaw)
+
 
 	# Real iron chains (via ferrata)
 	for fr_var in data.get("ferratas", []):
@@ -671,10 +674,10 @@ func _landmark_arrival_pos(p: Vector3) -> Vector2:
 	for b_var in terrain.real_map_data.get("buildings", []):
 		var b: Dictionary = b_var
 		if String(b["type"]) != "trailhead" and Vector2(float(b["x"]) - p.x, float(b["z"]) - p.z).length() < 18.0:
-			return _find_dry_pos(float(b["x"]) + 18.0, float(b["z"]) + 16.0)
-	# The sign of a trailhead often stands among the trees, begin on the trail beside it
+			return trails.real_trails.closest_point(_find_dry_pos(float(b["x"]) + HUT_YARD.x, float(b["z"]) + HUT_YARD.y), 25.0)
+	# The sign of a trailhead or a saddle often stands among the trees, begin on the trail beside it
 	for lm in terrain.landmarks:
-		if lm["category"] == "start" and Vector2(lm["pos"].x - p.x, lm["pos"].z - p.z).length() < 1.0:
+		if lm["category"] in ["start", "pass"] and Vector2(lm["pos"].x - p.x, lm["pos"].z - p.z).length() < 1.0:
 			return trails.real_trails.closest_point(Vector2(p.x, p.z), 25.0)
 	return _find_dry_pos(p.x, p.z)
 
@@ -1316,6 +1319,7 @@ func _process(dt: float) -> void:
 	if trails.real_trails != null:
 		trails.real_trails.update(cam_ctrl.player_pos)
 		nature.real.update(cam_ctrl.player_pos)
+		nature.set_camera_behind(cam_ctrl.view_mode == "drone")
 		terrain.update_lake_probes(cam_ctrl.player_pos)
 	var u_swim := fposmod(cam_ctrl.swim_phase, TAU) / TAU
 	var kick_pulse := exp(-pow((u_swim - 0.65) / 0.14, 2.0))

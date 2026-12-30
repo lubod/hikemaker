@@ -162,6 +162,11 @@ func _add_plant(out: PackedFloat32Array, kind: int, x: float, z: float, center: 
 			col = Color(0.60, 0.61, 0.62).lerp(Color(0.80, 0.79, 0.77), r2)
 			b = _on_slope(n, yaw, 1.0) * Basis.from_scale(Vector3(sc, sc * (0.6 + 0.5 * r3), sc * (0.8 + 0.5 * r2)))
 			y -= 0.24 * sc
+			if sc > 1.0: # a large boulder reaches over the bends of the slope, no side of it may hang in the air
+				var gap_under := 0.0
+				for rim: Vector3 in [b.x, -b.x, b.z, -b.z]:
+					gap_under = maxf(gap_under, y + rim.y * 1.15 - _terrain.get_terrain_height(x + rim.x * 1.15, z + rim.z * 1.15))
+				y -= minf(gap_under, 0.7 * sc)
 		FERN:
 			col = Color(0.54, 0.90, 0.48)
 			b = _on_slope(n, yaw, 1.0).scaled(Vector3.ONE * sc)
