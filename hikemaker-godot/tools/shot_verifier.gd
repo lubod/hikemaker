@@ -742,9 +742,7 @@ func step_suite() -> void:
 		])
 
 		# 19) Photorealism Pipeline Pack B Verification
-		# Without the non-commercial realistic model the CC0 fallback hiker has to work the same way
-		var realistic_expected := ResourceLoader.exists(PlayerAvatar.HIKER_REALISTIC_GLB_PATH)
-		var hiker_real_ok := av != null and bool(av.get("using_realistic_hiker")) == realistic_expected and bool(av.get("using_glb")) and bool(av.get("using_alpine_tex")) and _hiker_faces_forward(av)
+		var hiker_real_ok := av != null and bool(av.get("using_glb")) and bool(av.get("using_alpine_tex")) and _hiker_faces_forward(av)
 		var pack_b_ok := (
 			hiker_real_ok
 			and main.wildlife.fish_using_glb

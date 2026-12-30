@@ -2,32 +2,32 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://fhqqlgw2fkxj"
-path="res://.godot/imported/hiker_realistic_Wolf3D-M-fullbody-N.jpg-333c75258ea9da639cdebd097314749c.ctex"
+uid="uid://clthh3qb0h507"
+path="res://.godot/imported/hiker_shoes.jpg-715c0442cc09c52612ee765abd49f4fd.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "a869d950e142bd543e5d36b96238baa3"
 }
 
 [deps]
 
-source_file="res://assets/models/hiker_realistic_Wolf3D-M-fullbody-N.jpg"
-dest_files=["res://.godot/imported/hiker_realistic_Wolf3D-M-fullbody-N.jpg-333c75258ea9da639cdebd097314749c.ctex"]
+source_file="res://assets/models/hiker/hiker_shoes.jpg"
+dest_files=["res://.godot/imported/hiker_shoes.jpg-715c0442cc09c52612ee765abd49f4fd.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

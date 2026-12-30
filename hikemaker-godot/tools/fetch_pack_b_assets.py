@@ -19,22 +19,14 @@ import optimize_photoreal_models as opt
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAT_DIR = ROOT / "assets" / "models" / "nature"
 WILD_DIR = ROOT / "assets" / "models" / "wildlife"
-HIKER_DEST = ROOT / "assets" / "models" / "hiker_realistic.glb"
 UA = "HikeMakerGodot/1.0 (https://github.com/hikemaker)"
-
-HIKER_URLS = [
-    ("rpm-male-realistic", "https://raw.githubusercontent.com/wass08/r3f-lipsync-tutorial/main/public/models/646d9dcdc8a5f5bddbfac913.glb"),
-    ("talkinghead-brunette-t", "https://raw.githubusercontent.com/met4citizen/TalkingHead/main/avatars/brunette-t.glb"),
-    ("talkinghead-avatarsdk", "https://raw.githubusercontent.com/met4citizen/TalkingHead/main/avatars/avatarsdk.glb"),
-]
 
 WILDLIFE_FIXED = [
     ("fish_pbr", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BarramundiFish/glTF-Binary/BarramundiFish.glb", "KhronosGroup/glTF-Sample-Assets (Microsoft CC0)", "BarramundiFish"),
     ("stag", "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/animals_pack/Stag.glb", "Quaternius / trebeljahr/quaternius-showcase (CC0)", "Stag"),
     ("deer", "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/animals_pack/Deer.glb", "Quaternius / trebeljahr/quaternius-showcase (CC0)", "Deer"),
     ("wolf", "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/animals_pack/Wolf.glb", "Quaternius / trebeljahr/quaternius-showcase (CC0)", "Wolf"),
-    ("fox", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb", "KhronosGroup/glTF-Sample-Assets (CC0)", "Fox"),
-    ("eagle", "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Stork.glb", "mrdoob/three.js / Mirada (Free/CC0-style sample)", "Stork -> Golden Eagle reskin"),
+    ("fox", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb", "**CC-BY 4.0** (PixelMannen / @tomkranis / AsoboStudio / @scurest via KhronosGroup/glTF-Sample-Assets — attribution required)", "Fox"),
 ]
 
 POLYHAVEN_SCATTER = [
@@ -313,24 +305,9 @@ def main() -> int:
     WILD_DIR.mkdir(parents=True, exist_ok=True)
     NAT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Realistic Hiker
-    hiker_source = None
-    for name, url in HIKER_URLS:
-        try:
-            sz = download_binary(url, HIKER_DEST, overwrite=False)
-            print(f"[OK] Downloaded realistic hiker '{name}' ({sz // 1024} KB)")
-            inspect_glb_report(name, HIKER_DEST)
-            hiker_source = (name, url)
-            break
-        except Exception as exc:
-            print(f"[WARN] Hiker URL '{name}' failed: {exc}", file=sys.stderr)
-    if hiker_source is None:
-        print("[FAIL] All realistic hiker URLs failed!", file=sys.stderr)
-        return 1
-
-    # 2. Wildlife & Fish GLBs
+    # 1. Wildlife & Fish GLBs
     extras = probe_extra_wildlife()
-    # Extras override Eagle/add Bear/Goat if found authentically
+    # Extras add Bear/Goat if found authentically
     extra_by_sp = {e[0]: e for e in extras}
     wildlife_entries = []
     for sp, url, license_str, orig_name in WILDLIFE_FIXED:
@@ -342,9 +319,9 @@ def main() -> int:
         wildlife_entries.append(entry)
 
     wild_attributions = [
-        "# Wildlife & Avatar 3D Attribution",
+        "# Wildlife 3D Attribution",
         "",
-        f"- **Realistic Hiker Avatar (`../hiker_realistic.glb`):** `{hiker_source[0]}` ({hiker_source[1]})",
+        "- **eagle.glb** (626 tris, anims=['eagle_flyA']): \"Flying Eagle\" by Google Data Arts Team, [**CC BY 3.0**](https://creativecommons.org/licenses/by/3.0/) (attribution required), via https://poly.pizza/m/Ug45M2A4Vv — recoloured to a golden eagle by `tools/fetch_character_models.py`",
     ]
     wild_count = 0
     for sp, url, license_str, orig_name in wildlife_entries:
@@ -363,7 +340,7 @@ def main() -> int:
 
     (WILD_DIR / "ATTRIBUTION.md").write_text("\n".join(wild_attributions) + "\n", encoding="utf-8")
 
-    # 3. Poly Haven Micro-Scatter
+    # 2. Poly Haven Micro-Scatter
     scatter_res = fetch_and_optimize_scatter()
     nat_attr = NAT_DIR / "ATTRIBUTION.md"
     if nat_attr.exists():
@@ -378,8 +355,8 @@ def main() -> int:
             txt = txt.rstrip() + "\n" + "\n".join(add_lines) + "\n"
             nat_attr.write_text(txt, encoding="utf-8")
 
-    print(f"\nSUMMARY: hiker={hiker_source[0]}, wildlife_glbs={wild_count}, scatter_models={len(scatter_res)}")
-    return 0 if wild_count >= 5 and len(scatter_res) >= 3 else 1
+    print(f"\nSUMMARY: wildlife_glbs={wild_count}, scatter_models={len(scatter_res)}")
+    return 0 if wild_count >= 4 and len(scatter_res) >= 3 else 1
 
 
 if __name__ == "__main__":

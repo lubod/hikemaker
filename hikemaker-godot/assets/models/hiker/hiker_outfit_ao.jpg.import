@@ -2,32 +2,32 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c02c58j4wjhso"
-path="res://.godot/imported/hiker_realistic_outfit-golf-02-v2-m-top-D.jpg-dfbbf2ff36f8545e779986de6b9063ce.ctex"
+uid="uid://dhqqni0df55r8"
+path="res://.godot/imported/hiker_outfit_ao.jpg-ae2d9dcab8a05e23032c0494fcb74e11.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "05e67cd9989de6847e5196fd2afb3bb6"
 }
 
 [deps]
 
-source_file="res://assets/models/hiker_realistic_outfit-golf-02-v2-m-top-D.jpg"
-dest_files=["res://.godot/imported/hiker_realistic_outfit-golf-02-v2-m-top-D.jpg-dfbbf2ff36f8545e779986de6b9063ce.ctex"]
+source_file="res://assets/models/hiker/hiker_outfit_ao.jpg"
+dest_files=["res://.godot/imported/hiker_outfit_ao.jpg-ae2d9dcab8a05e23032c0494fcb74e11.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

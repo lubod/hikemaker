@@ -523,8 +523,6 @@ func _enhance_glb_animal_mats(node: Node, species: String) -> void:
 				if src is StandardMaterial3D:
 					var dup := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
 					if is_eagle:
-						# Reskin Stork morph mesh with Golden Eagle umber & buff plumage
-						dup.albedo_color = Color(0.24, 0.17, 0.12)
 						dup.roughness = 0.85
 						if has_tangents and _fur_normal_tex != null:
 							dup.normal_enabled = true

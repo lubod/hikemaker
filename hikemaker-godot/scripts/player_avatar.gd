@@ -1,8 +1,7 @@
 class_name PlayerAvatar
 extends Node3D
 
-const HIKER_REALISTIC_GLB_PATH := "res://assets/models/hiker_realistic.glb"
-const HIKER_GLB_PATH := "res://assets/models/characters/hiker_fallback.glb"
+const HIKER_GLB_PATH := "res://assets/models/hiker/hiker.glb"
 
 # Compatibility tracker pivots (also used to verify pose targets & drive Skeleton3D)
 var body_pivot: Node3D
@@ -24,7 +23,6 @@ var r_ankle_piv: Node3D
 
 # GLB Skeleton3D rig state
 var using_glb := false
-var using_realistic_hiker := false
 var using_alpine_tex := false
 var body_rig_piv: Node3D
 var char_space_node: Node3D
@@ -297,25 +295,14 @@ func _build_tracker_rig() -> void:
 	r_knee_piv.add_child(r_ankle_piv)
 
 func _load_glb_or_fallback() -> void:
-	for path in [HIKER_REALISTIC_GLB_PATH, HIKER_GLB_PATH]:
-		var scene_inst: Node = null
-		if ResourceLoader.exists(path):
-			var packed := load(path)
-			if packed is PackedScene:
-				scene_inst = (packed as PackedScene).instantiate()
-		if scene_inst == null and FileAccess.file_exists(path):
-			var doc := GLTFDocument.new()
-			var state := GLTFState.new()
-			if doc.append_from_file(ProjectSettings.globalize_path(path), state) == OK:
-				scene_inst = doc.generate_scene(state)
-
-		if scene_inst != null:
-			var sk := _find_skeleton(scene_inst)
-			if sk != null and sk.get_bone_count() >= 20:
-				_setup_glb_rig(scene_inst, sk, path == HIKER_REALISTIC_GLB_PATH)
-				if using_glb:
-					return
-			scene_inst.queue_free()
+	if ResourceLoader.exists(HIKER_GLB_PATH):
+		var scene_inst := (load(HIKER_GLB_PATH) as PackedScene).instantiate()
+		var sk := _find_skeleton(scene_inst)
+		if sk != null:
+			_setup_glb_rig(scene_inst, sk)
+			if using_glb:
+				return
+		scene_inst.queue_free()
 
 	# Procedural fallback if GLB is unavailable
 	spine_piv.add_child(pack_piv)
@@ -335,13 +322,6 @@ func _stop_all_animations(node: Node) -> void:
 		(node as AnimationPlayer).stop()
 	for c in node.get_children():
 		_stop_all_animations(c)
-
-func _find_bone(names: Array[String]) -> int:
-	for nm in names:
-		var idx := skeleton.find_bone(nm)
-		if idx >= 0:
-			return idx
-	return -1
 
 func _node_rel_xf(target: Node, ancestor: Node) -> Transform3D:
 	var acc := Transform3D.IDENTITY
@@ -367,7 +347,7 @@ func _collect_local_aabb(node: Node, acc_xf: Transform3D, bounds: Array) -> void
 	for ch in node.get_children():
 		_collect_local_aabb(ch, next_xf, bounds)
 
-func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D, is_realistic: bool = false) -> void:
+func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D) -> void:
 	body_rig_piv = Node3D.new()
 	body_rig_piv.position = Vector3(0.0, 0.94, 0.0)
 	add_child(body_rig_piv)
@@ -384,30 +364,30 @@ func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D, is_realistic: bool = false
 	_stop_all_animations(scene_inst)
 	skeleton.reset_bone_poses()
 
-	# Ready Player Me (Mixamo) bone names, then the Quaternius ones
+	# Mixamo bone names
 	_bones = {
-		"hips": _find_bone(["Hips"]),
-		"spine": _find_bone(["Spine", "Abdomen"]),
-		"spine1": _find_bone(["Spine1", "Torso"]),
-		"spine2": _find_bone(["Spine2", "Chest"]),
-		"neck": _find_bone(["Neck"]),
-		"head": _find_bone(["Head"]),
-		"l_sh": _find_bone(["LeftShoulder", "Shoulder.L"]),
-		"l_arm": _find_bone(["LeftArm", "UpperArm.L"]),
-		"l_fore": _find_bone(["LeftForeArm", "LowerArm.L"]),
-		"l_hand": _find_bone(["LeftHand", "Hand.L"]),
-		"l_upleg": _find_bone(["LeftUpLeg", "UpperLeg.L"]),
-		"l_leg": _find_bone(["LeftLeg", "LowerLeg.L"]),
-		"l_foot": _find_bone(["LeftFoot", "Foot.L"]),
-		"l_toe": _find_bone(["LeftToeBase"]),
-		"r_sh": _find_bone(["RightShoulder", "Shoulder.R"]),
-		"r_arm": _find_bone(["RightArm", "UpperArm.R"]),
-		"r_fore": _find_bone(["RightForeArm", "LowerArm.R"]),
-		"r_hand": _find_bone(["RightHand", "Hand.R"]),
-		"r_upleg": _find_bone(["RightUpLeg", "UpperLeg.R"]),
-		"r_leg": _find_bone(["RightLeg", "LowerLeg.R"]),
-		"r_foot": _find_bone(["RightFoot", "Foot.R"]),
-		"r_toe": _find_bone(["RightToeBase"])
+		"hips": skeleton.find_bone("Hips"),
+		"spine": skeleton.find_bone("Spine"),
+		"spine1": skeleton.find_bone("Spine1"),
+		"spine2": skeleton.find_bone("Spine2"),
+		"neck": skeleton.find_bone("Neck"),
+		"head": skeleton.find_bone("Head"),
+		"l_sh": skeleton.find_bone("LeftShoulder"),
+		"l_arm": skeleton.find_bone("LeftArm"),
+		"l_fore": skeleton.find_bone("LeftForeArm"),
+		"l_hand": skeleton.find_bone("LeftHand"),
+		"l_upleg": skeleton.find_bone("LeftUpLeg"),
+		"l_leg": skeleton.find_bone("LeftLeg"),
+		"l_foot": skeleton.find_bone("LeftFoot"),
+		"l_toe": skeleton.find_bone("LeftToeBase"),
+		"r_sh": skeleton.find_bone("RightShoulder"),
+		"r_arm": skeleton.find_bone("RightArm"),
+		"r_fore": skeleton.find_bone("RightForeArm"),
+		"r_hand": skeleton.find_bone("RightHand"),
+		"r_upleg": skeleton.find_bone("RightUpLeg"),
+		"r_leg": skeleton.find_bone("RightLeg"),
+		"r_foot": skeleton.find_bone("RightFoot"),
+		"r_toe": skeleton.find_bone("RightToeBase")
 	}
 
 	var req_bones := ["hips", "l_arm", "r_arm", "l_fore", "r_fore", "l_hand", "r_hand", "l_upleg", "r_upleg", "l_leg", "r_leg", "l_foot", "r_foot"]
@@ -428,7 +408,7 @@ func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D, is_realistic: bool = false
 	var raw_h := clampf(bmax.y - bmin.y, 0.5, 4.0)
 	if bmin.y > 1e8:
 		bmin = Vector3(0.0, 0.0, 0.0)
-		raw_h = 1.8536
+		raw_h = 1.78
 	var sc := 1.78 / raw_h
 
 	var model_from_skel_raw := _node_rel_xf(skeleton, model_root)
@@ -484,104 +464,38 @@ func _setup_glb_rig(scene_inst: Node, sk: Skeleton3D, is_realistic: bool = false
 	_q_tpose_R = Quaternion(r_arm_dir, Vector3(0.0, -1.0, 0.0))
 
 	# Clone mesh materials for dynamic wetness & crisp shadows
-	using_realistic_hiker = is_realistic
-	var tex_cache := {}
-	var weave_path := "res://assets/textures/forest_normal.png"
-	tex_cache["weave"] = load(weave_path) if ResourceLoader.exists(weave_path) else null
-	_clone_character_materials(scene_inst, is_realistic, tex_cache)
+	_clone_character_materials(scene_inst)
 
 	# Attach Alpine Expedition Backpack & Climbing Chalk Bag via BoneAttachment3D
 	_attach_alpine_gear()
 	using_glb = true
 
-func _clone_character_materials(node: Node, is_realistic: bool = false, tex_cache: Dictionary = {}) -> void:
-	var weave_norm: Texture2D = tex_cache.get("weave")
-
-	if node is MeshInstance3D:
-		var mi := node as MeshInstance3D
-		var mi_name := mi.name
+# The surfaces are named by role, see tools/build_hiker_model.py
+func _clone_character_materials(node: Node) -> void:
+	for child in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if is_realistic and mi_name.contains("Wolf3D_Glasses"):
-			mi.visible = false
-		if mi.mesh != null:
-			for si in range(mi.mesh.get_surface_count()):
-				var src := mi.get_surface_override_material(si)
-				if src == null:
-					src = mi.mesh.surface_get_material(si)
-				if src is StandardMaterial3D:
-					var dup := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-					var mat_name := dup.resource_name
-					var base_rough := clampf(dup.roughness, 0.45, 0.92)
-					if is_realistic:
-						if mat_name.contains("Wolf3D_Outfit_Top") or mi_name.contains("Wolf3D_Outfit_Top"):
-							# Alpine Expedition weathered terracotta technical jacket (clear dark embedded shirt albedo, preserve baked folds)
-							dup.albedo_texture = null
-							dup.albedo_color = Color(0.66, 0.27, 0.14)
-							base_rough = 0.86
-							if dup.normal_texture == null and weave_norm != null:
-								dup.normal_enabled = true
-								dup.normal_texture = weave_norm
-								dup.normal_scale = 0.34
-								dup.uv1_scale = Vector3(14.0, 14.0, 1.0)
-							dup.rim_enabled = true
-							dup.rim = 0.14
-							dup.rim_tint = 0.42
-							using_alpine_tex = true
-						elif mat_name.contains("Wolf3D_Outfit_Bottom") or mi_name.contains("Wolf3D_Outfit_Bottom"):
-							# Clean Slate-Charcoal alpine hiking bottoms (preserve baked creases)
-							dup.albedo_texture = null
-							dup.albedo_color = Color(0.24, 0.28, 0.34)
-							base_rough = 0.88
-							if dup.normal_texture == null and weave_norm != null:
-								dup.normal_enabled = true
-								dup.normal_texture = weave_norm
-								dup.normal_scale = 0.22
-								dup.uv1_scale = Vector3(10.0, 10.0, 1.0)
-							dup.rim_enabled = true
-							dup.rim = 0.10
-							dup.rim_tint = 0.40
-							using_alpine_tex = true
-						elif mat_name.contains("Wolf3D_Outfit_Footwear") or mi_name.contains("Wolf3D_Outfit_Footwear"):
-							# Rugged Brown Leather Trail Boots (preserve baked shoe normals)
-							dup.albedo_texture = null
-							dup.albedo_color = Color(0.28, 0.18, 0.12)
-							base_rough = 0.56
-							dup.rim_enabled = true
-							dup.rim = 0.10
-							dup.rim_tint = 0.38
-						elif mat_name.contains("Wolf3D_Eye") or mi_name.contains("Eye"):
-							base_rough = 0.08
-						elif mat_name.contains("Wolf3D_Hair") or mi_name.contains("Wolf3D_Hair"):
-							base_rough = 0.78
-						elif mat_name.contains("Wolf3D_Skin") or mat_name.contains("Wolf3D_Head") or mat_name.contains("Wolf3D_Body"):
-							base_rough = 0.62
-							dup.rim_enabled = true
-							dup.rim = 0.10
-							dup.rim_tint = 0.55
-					else:
-						# Fallback hiker: surfaces are named by role, dressed like the realistic one
-						match mat_name:
-							"Top":
-								dup.albedo_color = Color(0.66, 0.27, 0.14)
-								using_alpine_tex = true
-							"Pants":
-								dup.albedo_color = Color(0.24, 0.28, 0.34)
-							"Hair":
-								dup.albedo_color = Color(0.24, 0.16, 0.11)
-							"Skin":
-								dup.albedo_color = Color(0.76, 0.58, 0.46)
-						dup.rim_enabled = true
-						dup.rim = 0.10
-						dup.rim_tint = 0.45
-					dup.roughness = base_rough
-					mi.set_surface_override_material(si, dup)
-					_char_mats.append({
-						"mat": dup,
-						"base_albedo": dup.albedo_color,
-						"base_rough": base_rough
-					})
-	for c in node.get_children():
-		_clone_character_materials(c, is_realistic, tex_cache)
+		for si in range(mi.mesh.get_surface_count()):
+			var src := mi.mesh.surface_get_material(si) as StandardMaterial3D
+			if src == null:
+				continue
+			var dup := src.duplicate() as StandardMaterial3D
+			var rim := 0.10
+			match src.resource_name:
+				"Top":
+					# Weathered terracotta hiking shirt, the folds are in the normal map
+					dup.albedo_color = Color(0.66, 0.27, 0.14)
+					rim = 0.14
+					using_alpine_tex = dup.normal_texture != null
+				"Pants":
+					dup.albedo_color = Color(0.88, 0.82, 0.74)
+				"Eyes":
+					rim = 0.0
+			dup.rim_enabled = rim > 0.0
+			dup.rim = rim
+			dup.rim_tint = 0.45
+			mi.set_surface_override_material(si, dup)
+			_char_mats.append({"mat": dup, "base_albedo": dup.albedo_color, "base_rough": dup.roughness})
 
 func _attach_alpine_gear() -> void:
 	var spine2_idx := int(_bones["spine2"])
@@ -600,7 +514,7 @@ func _attach_alpine_gear() -> void:
 		var rel_b := (g_spine2.inverse() * pack_char_basis).orthonormalized()
 		pack_piv.basis = rel_b.scaled(Vector3(inv_sc, inv_sc, inv_sc))
 		# Position behind Spine2 in character +Z and slightly centered vertically
-		var char_offset := Vector3(0.0, 0.02, 0.185) if using_realistic_hiker else Vector3(0.0, 0.03, 0.21)
+		var char_offset := Vector3(0.0, 0.02, 0.185)
 		_pack_rest_pos = g_spine2.inverse() * (char_offset * inv_sc)
 		pack_piv.position = _pack_rest_pos
 		_build_backpack_meshes(pack_piv)
@@ -858,7 +772,7 @@ func _set_bone_from_global_char(b_idx: int, desired_g: Basis, g_poses: Dictionar
 	if b_idx < 0:
 		return
 	var p_idx := skeleton.get_bone_parent(b_idx)
-	# Parents that are not posed (the Quaternius "Root" above the hips) stay at rest
+	# Parents that are not posed stay at rest
 	var p_g: Basis = g_poses.get(p_idx, _rest_global_char.get(p_idx, Basis.IDENTITY))
 	var local_b := (p_g.inverse() * desired_g).orthonormalized()
 	skeleton.set_bone_pose_rotation(b_idx, local_b.get_rotation_quaternion())

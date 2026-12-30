@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Fetch the CC0 Quaternius characters and convert them for the game (standard library only).
+"""Fetch the visitors (Quaternius, CC0) and the eagle (CC BY 3.0) and convert them for the game.
 
-Each source file is checked against a pinned SHA-256 and rewritten as one skinned mesh:
+Needs only the standard library. Each source file is checked against a pinned SHA-256.
+The visitors are rewritten as one skinned mesh:
   - surfaces are merged by role (Skin, Hair, Top, Pants, Gear) so the game can recolour clothes
     with one material each; the original shades are kept in the vertex colours,
   - flat facets get smooth normals (edges sharper than CREASE_DEG stay hard),
   - only the animations the game plays are kept, unused UVs are dropped.
+
+The eagle only gets the colours of a golden eagle.
 
 Usage: fetch_character_models.py [--cache DIR]   (DIR keeps the downloads for offline rebuilds)
 """
@@ -25,7 +28,6 @@ UA = "asset-fetcher/1.0"
 CREASE_DEG = 62.0
 ROLES = ["Skin", "Hair", "Top", "Pants", "Gear"]
 
-SHOWCASE = "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/"
 POLY = "https://static.poly.pizza/"
 
 # (mesh name part, material) -> (role, shade); everything else keeps its own colour as Gear
@@ -45,19 +47,14 @@ ADVENTURER_M = {
 }
 MODELS = [
     {
-        "name": "hiker_fallback", "url": SHOWCASE + "modular_men/Adventurer.glb",
-        "sha256": "2cb27a7729954cd463b9e9dd8b3b7e64919f3a41f0613a2075ad910bb14ce324", "page": "https://quaternius.com/packs/ultimatemodularcharacters.html",
-        "title": "Adventurer (Ultimate Modular Men Pack)", "anims": [], "drop": ["Backpack"], "roles": ADVENTURER_M,
-    },
-    {
         "name": "visitor_hiker_m", "url": POLY + "bbe369ee-a686-42c7-adad-14356f5f2f15.glb",
         "sha256": "4a8639cd8eee9d8a150464edc25eb0536ced464790704a64e40c8620d99f66db", "page": "https://poly.pizza/m/5EGWBMpuXq",
-        "title": "Adventurer", "anims": ["Walk"], "drop": [], "roles": ADVENTURER_M,
+        "title": "Adventurer", "anims": ["Walk"], "roles": ADVENTURER_M,
     },
     {
         "name": "visitor_hiker_f", "url": POLY + "69689495-028d-4b81-8678-792338a5693e.glb",
         "sha256": "38e4e6429d8af5849bb23e9585266f8c17dfe3e987bda89dec58f606aaedcf31", "page": "https://poly.pizza/m/ZwF0K7WBmu",
-        "title": "Adventurer", "anims": ["Walk"], "drop": [], "roles": {
+        "title": "Adventurer", "anims": ["Walk"], "roles": {
             ("_Body", "LightGreen"): ("Top", 1.0),
             ("_Body", "Green"): ("Top", 0.72),
             ("_Legs", "LightGreen"): ("Pants", 1.0),
@@ -66,7 +63,7 @@ MODELS = [
     {
         "name": "visitor_climber", "url": POLY + "3a5f3056-ffe6-42eb-bd52-122afcbd22b2.glb",
         "sha256": "9c28614f465b7dc105f908c20c22fc045f4b07caf8c5ef0e9f8049eceb6dd38d", "page": "https://poly.pizza/m/Yg2bQZO6Hj",
-        "title": "Worker", "anims": ["Walk"], "drop": [], "roles": {
+        "title": "Worker", "anims": ["Walk"], "roles": {
             ("_Body", "Worker_Vest"): ("Top", 1.0),
             ("_Body", "Worker_Yellow"): ("Top", 0.6),
             ("_Legs", "Brown"): ("Pants", 1.0),
@@ -76,12 +73,21 @@ MODELS = [
     {
         "name": "visitor_casual", "url": POLY + "90a9e2d4-053f-42f1-99a2-8f5e1180ea7f.glb",
         "sha256": "fea7e71271203e7073f1a073fa1208de7402df276f87f80e149bf7589b5d46b4", "page": "https://poly.pizza/m/kZ3DmIoGip",
-        "title": "Casual Character", "anims": ["Walk", "Run"], "drop": [], "roles": {
+        "title": "Casual Character", "anims": ["Walk", "Run"], "roles": {
             ("_Body", "LightBrown"): ("Top", 1.0),
             ("_Legs", "LightBlue"): ("Pants", 1.0),
         },
     },
 ]
+
+EAGLE = {
+    "name": "eagle", "url": POLY + "3b941b1e-c187-44ee-9c32-7b76bb23ebf3.glb",
+    "sha256": "41fcab7d6c6de594bb8a4299e480305af44916e84d0dd52296036d1b4d53b859",
+}
+EAGLE_COLORS = {  # bald eagle -> golden eagle (linear RGB)
+    (0.030, 0.012, 0.010): (0.042, 0.023, 0.012),  # body
+    (0.554, 0.554, 0.554): (0.170, 0.085, 0.025),  # head and tail
+}
 
 COMP = {5120: ("b", 1, 127.0), 5121: ("B", 1, 255.0), 5122: ("h", 2, 32767.0), 5123: ("H", 2, 65535.0), 5125: ("I", 4, 1.0), 5126: ("f", 4, 1.0)}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -216,6 +222,13 @@ class Writer:
         return len(self.accessors) - 1
 
 
+def pack_glb(gltf: dict, blob: bytes) -> bytes:
+    js = json.dumps(gltf, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    data = bytes(blob) + b"\0" * (-len(blob) % 4)
+    return struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(data)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(data), 0x004E4942) + data
+
+
 def pack_weights(w: tuple) -> tuple:
     total = sum(w) or 1.0
     q = [round(v / total * 65535) for v in w]
@@ -227,14 +240,13 @@ def convert(raw: bytes, model: dict) -> tuple[bytes, dict]:
     gltf, blob = parse_glb(raw)
     nodes = gltf["nodes"]
     mesh_nodes = [i for i, n in enumerate(nodes) if "mesh" in n]
-    kept = [i for i in mesh_nodes if nodes[i].get("name", "") not in model["drop"]]
     skins = gltf["skins"]
-    ref_skin = skins[nodes[kept[0]]["skin"]]
+    ref_skin = skins[nodes[mesh_nodes[0]]["skin"]]
     ref_ibm = read_accessor(gltf, blob, ref_skin["inverseBindMatrices"])
     roles = {**COMMON, **model["roles"]}
     prims = {r: {"verts": {}, "idx": []} for r in ROLES}
 
-    for ni in kept:
+    for ni in mesh_nodes:
         mesh, skin = gltf["meshes"][nodes[ni]["mesh"]], skins[nodes[ni]["skin"]]
         if skin["joints"] != ref_skin["joints"]:
             raise ValueError(f"{model['name']}: meshes use different joints")
@@ -282,9 +294,9 @@ def convert(raw: bytes, model: dict) -> tuple[bytes, dict]:
     for n in out_nodes:
         if not n["children"]:
             del n["children"]
-    parent = next((remap[i] for i in remap if kept[0] in nodes[i].get("children", [])), None)
+    parent = next((remap[i] for i in remap if mesh_nodes[0] in nodes[i].get("children", [])), None)
     body = {"name": "Body_Mesh", "mesh": 0, "skin": 0}
-    body.update({k: nodes[kept[0]][k] for k in ("translation", "rotation", "scale") if k in nodes[kept[0]]})
+    body.update({k: nodes[mesh_nodes[0]][k] for k in ("translation", "rotation", "scale") if k in nodes[mesh_nodes[0]]})
     out_nodes.append(body)
     scene_nodes = [remap[i] for i in gltf["scenes"][gltf.get("scene", 0)]["nodes"] if i in remap]
     if parent is None:
@@ -312,23 +324,33 @@ def convert(raw: bytes, model: dict) -> tuple[bytes, dict]:
     }
     if animations:
         out["animations"] = animations
-    js = json.dumps(out, separators=(",", ":")).encode()
-    js += b" " * (-len(js) % 4)
-    data = bytes(w.blob) + b"\0" * (-len(w.blob) % 4)
-    glb = struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(data)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(data), 0x004E4942) + data
-    return glb, {"tris": sum(len(p["idx"]) for p in prims.values()) // 3, "verts": sum(len(p["verts"]) for p in prims.values())}
+    return pack_glb(out, w.blob), {"tris": sum(len(p["idx"]) for p in prims.values()) // 3, "verts": sum(len(p["verts"]) for p in prims.values())}
+
+
+def recolor_eagle(raw: bytes) -> bytes:
+    gltf, blob = parse_glb(raw)
+    out = bytearray(blob)
+    index = gltf["meshes"][0]["primitives"][0]["attributes"]["COLOR_0"]
+    start = gltf["bufferViews"][gltf["accessors"][index]["bufferView"]].get("byteOffset", 0) + gltf["accessors"][index].get("byteOffset", 0)
+    for i, color in enumerate(read_accessor(gltf, blob, index)):
+        new = EAGLE_COLORS.get(tuple(round(c, 3) for c in color))
+        if new:
+            struct.pack_into("<3f", out, start + 12 * i, *new)
+    gltf["asset"]["copyright"] = "Google Data Arts Team, CC BY 3.0, recoloured"
+    return pack_glb(gltf, out)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", type=pathlib.Path, help="directory for the downloaded source files")
-    ap.add_argument("--out", type=pathlib.Path, default=OUT_DIR, help="output directory")
+    ap.add_argument("--out", type=pathlib.Path, default=OUT_DIR, help="output directory of the visitors")
+    ap.add_argument("--eagle-out", type=pathlib.Path, default=OUT_DIR.parent / "wildlife", help="output directory of the eagle")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     lines = [
-        "# Character Attribution",
+        "# Visitor Attribution",
         "",
-        "All characters are by [Quaternius](https://quaternius.com), licensed **CC0 1.0** (public domain).",
+        "All visitors are by [Quaternius](https://quaternius.com), licensed **CC0 1.0** (public domain).",
         "Converted by `tools/fetch_character_models.py`: merged surfaces, smooth normals, unused animations removed.",
         "",
         "| File | Original | Triangles | Animations | Source |",
@@ -338,7 +360,9 @@ def main() -> int:
         glb, info = convert(fetch(model, args.cache), model)
         (args.out / f"{model['name']}.glb").write_bytes(glb)
         print(f"[OK] {model['name']}: {info['tris']} tris, {info['verts']} vertices, {len(glb) // 1024} KB, animations {model['anims']}")
-        lines.append(f"| `{model['name']}.glb` | {model['title']} | {info['tris']:,} | {', '.join(model['anims']) or '—'} | {model['page']} |")
+        lines.append(f"| `{model['name']}.glb` | {model['title']} | {info['tris']:,} | {', '.join(model['anims'])} | {model['page']} |")
+    (args.eagle_out / "eagle.glb").write_bytes(recolor_eagle(fetch(EAGLE, args.cache)))
+    print("[OK] eagle")
     (args.out / "ATTRIBUTION.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return 0
 

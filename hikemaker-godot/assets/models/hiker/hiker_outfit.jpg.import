@@ -2,32 +2,32 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://djnlyx2lyy186"
-path="res://.godot/imported/hiker_realistic_baseColor_15.jpg-d1757c4e40b9416305e3d3cf55877aa2.ctex"
+uid="uid://b0jomc014k7gg"
+path="res://.godot/imported/hiker_outfit.jpg-cc8973b29929fbbc74c78a17cb2d1ec1.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "62c58de3430902dc612c7f6ad8d6fe5f"
 }
 
 [deps]
 
-source_file="res://assets/models/hiker_realistic_baseColor_15.jpg"
-dest_files=["res://.godot/imported/hiker_realistic_baseColor_15.jpg-d1757c4e40b9416305e3d3cf55877aa2.ctex"]
+source_file="res://assets/models/hiker/hiker_outfit.jpg"
+dest_files=["res://.godot/imported/hiker_outfit.jpg-cc8973b29929fbbc74c78a17cb2d1ec1.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0
