@@ -299,6 +299,13 @@
                 android:text="@string/privacy"
                 android:textColor="#A8B4B4"
                 android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/start_about"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/about" />
         </LinearLayout>
     </ScrollView>
 </FrameLayout>

@@ -4,10 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.location.Location
 import android.location.LocationManager
 import android.os.Looper
-import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
@@ -18,8 +16,6 @@ import androidx.core.view.isVisible
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.After
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -28,61 +24,24 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowTextToSpeech
-import java.io.File
 import java.time.Duration
 
 /** Goes through the app without a camera and without sensors. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w400dp-h880dp-xhdpi")
-class AppTest {
-    private val activity by lazy { Robolectric.buildActivity(MainActivity::class.java).setup().get() }
-
-    @Before
-    fun clock() {
-        // Frames come by the clock; otherwise a view that waits for the next one would move the time for ever
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-    }
-
-    private var service: org.robolectric.android.controller.ServiceController<RecordService>? = null
-
-    /** What is being recorded is known to the whole app, so it must not stay for the next test. */
-    @After
-    fun noRecording() {
-        service?.destroy()
-    }
-
-    private fun <T : View> find(id: Int): T = activity.findViewById(id)
-
-    private fun waitFor(what: String, ready: () -> Boolean) {
-        val end = System.currentTimeMillis() + 15_000
-        while (!ready()) {
-            assertTrue("waited too long for $what", System.currentTimeMillis() < end)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
-            Thread.sleep(20)
-        }
-    }
-
-    private fun picture(name: String, root: View = activity.window.decorView) {
-        if (root.width == 0) {
-            root.measure(View.MeasureSpec.makeMeasureSpec(740, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1500, View.MeasureSpec.AT_MOST))
-            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-        }
-        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bitmap))
-        val file = File(System.getProperty("pictures")!!, "$name.png")
-        file.parentFile!!.mkdirs()
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
+class AppTest : Phone() {
     @Test
     fun lookFromAChosenPlace() {
         waitFor("the maps") { find<View>(R.id.start).isVisible }
         picture("app_start")
+        find<Button>(R.id.start_about).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        picture("app_about", ShadowDialog.getLatestDialog().window!!.decorView)
+        press(android.app.AlertDialog.BUTTON_NEGATIVE)
+        assertEquals(activity.getString(R.string.privacy_link), shadowOf(activity).nextStartedActivity.dataString)
         find<Button>(R.id.start_place).performClick()
         val dialog = ShadowDialog.getLatestDialog()
         val list = dialog.findViewById<ListView>(R.id.list)
@@ -119,44 +78,6 @@ class AppTest {
 
         find<Button>(R.id.from).performClick()
         assertTrue(find<View>(R.id.start).isVisible)
-    }
-
-    private fun click(id: Int) {
-        find<View>(id).performClick()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
-    }
-
-    private fun press(which: Int) {
-        (ShadowDialog.getLatestDialog() as android.app.AlertDialog).getButton(which).performClick()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
-    }
-
-    private fun search(name: String) {
-        click(R.id.map_search)
-        val dialog = ShadowDialog.getLatestDialog()
-        dialog.findViewById<EditText>(R.id.search).setText(name)
-        shadowOf(dialog.findViewById<ListView>(R.id.list)).performItemClick(0)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
-    }
-
-    /** One of the buttons that change with the page. */
-    private fun action(name: String) {
-        listOf(R.id.map_first, R.id.map_second, R.id.map_third, R.id.map_fourth).map { find<Button>(it) }.first { it.isVisible && it.text == name }.performClick()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
-    }
-
-    private val title get() = find<TextView>(R.id.map_title).text.toString()
-    private val facts get() = find<TextView>(R.id.map_facts).text.toString()
-    private val map get() = find<MapView>(R.id.map)
-
-    /** The picture after all the squares of the map have been drawn. */
-    private fun mapPicture(name: String) {
-        val bitmap = Bitmap.createBitmap(activity.window.decorView.width, activity.window.decorView.height, Bitmap.Config.ARGB_8888)
-        waitFor("the squares") {
-            activity.window.decorView.draw(Canvas(bitmap))
-            map.complete
-        }
-        picture(name)
     }
 
     @Test
@@ -214,6 +135,19 @@ class AppTest {
         next.finish()
     }
 
+    /** Both buttons of a window are whole also in a narrow phone. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
+    fun aboutInANarrowPhone() {
+        waitFor("the maps") { find<View>(R.id.start).isVisible }
+        click(R.id.start_about)
+        picture("app_about_narrow", ShadowDialog.getLatestDialog().window!!.decorView)
+        val dialog = ShadowDialog.getLatestDialog() as android.app.AlertDialog
+        val (close, rules) = listOf(android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE).map { dialog.getButton(it) }
+        assertEquals("side by side", close.top, rules.top)
+        assertTrue(rules.left >= 0 && rules.right <= close.left)
+    }
+
     @Test
     @Config(sdk = [35], qualifiers = "w880dp-h400dp-land-xhdpi")
     fun mapInALowWindow() {
@@ -244,13 +178,22 @@ class AppTest {
         fun walk(metres: Double, side: Double = 0.0) = way.spot(metres).let { Utm.toDegrees(it.e + side, it.n) }.let { (lat, lon) -> gps(lat, lon) }
 
         click(R.id.start_map)
+        // The first position may be far from the truth
+        gps(37.4220, -122.0840)
+        waitFor("the wrong position") { facts.startsWith("Si mimo našich máp") }
         walk(0.0)
         waitFor("the position") { map.me != null }
-        assertTrue(facts, facts.contains("Hrebienok"))
+        assertTrue(facts, facts.contains("Hrebienok") && !facts.contains("mimo"))
         search("zamkovskeho chata")
         action("Trasa sem")
         waitFor("the route") { title == "Moja poloha – Zamkovského chata" }
+        // Without an agreement nothing is recorded
         click(R.id.map_record)
+        picture("app_background", ShadowDialog.getLatestDialog().window!!.decorView)
+        press(android.app.AlertDialog.BUTTON_NEGATIVE)
+        assertEquals(null, shadowOf(app).nextStartedService)
+        click(R.id.map_record)
+        press(android.app.AlertDialog.BUTTON_POSITIVE)
         press(android.app.AlertDialog.BUTTON_NEGATIVE) // the advice about the battery
         service = Robolectric.buildService(RecordService::class.java).create().startCommand(0, 1)
         waitFor("the service") { RecordService.recorder != null }
@@ -321,6 +264,7 @@ class AppTest {
         waitFor("the route") { title == "Moja poloha – Kláštorisko" }
         mapPicture("map_before")
         action("Navigovať")
+        press(android.app.AlertDialog.BUTTON_POSITIVE) // the position with the screen off
         press(android.app.AlertDialog.BUTTON_NEGATIVE) // the advice about the battery
         service = Robolectric.buildService(RecordService::class.java).create().startCommand(0, 1)
         waitFor("the service") { RecordService.recorder != null && RecordService.guide != null }
@@ -422,22 +366,6 @@ class AppTest {
         val silent = Data.places.first { it.kind == Kind.PEAK && it.alone > 300 && !Data.maps.facts.has(it) && Data.land.mapped(it.e, it.n) }
         map.onPlace(silent)
         assertFalse(find<View>(R.id.map_story).isVisible)
-    }
-
-    private var clock = System.currentTimeMillis()
-
-    private fun gps(latitude: Double, longitude: Double, pause: Long = 30_000) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2100)) // more often Android does not tell the position
-        val manager = activity.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        shadowOf(manager).simulateLocation(Location(LocationManager.GPS_PROVIDER).apply {
-            this.latitude = latitude
-            this.longitude = longitude
-            altitude = 1400.0
-            accuracy = 6f
-            clock += pause // a walk of some 30 m
-            time = clock
-            elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
-        })
     }
 
     @Test
@@ -545,13 +473,5 @@ class AppTest {
         assertFalse(find<View>(R.id.walk_page).isVisible)
         assertTrue(find<View>(R.id.map_page).isVisible)
         assertEquals("Hrebienok – Téryho chata", find<TextView>(R.id.map_title).text.toString())
-    }
-
-    private fun page(): MapPage = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(activity) as MapPage
-
-    /** Presses a button when it says what is expected. */
-    private fun press(id: Int, words: String) {
-        assertEquals(words, find<TextView>(id).text.toString())
-        click(id)
     }
 }

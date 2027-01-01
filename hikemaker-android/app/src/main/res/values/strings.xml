@@ -7,6 +7,10 @@
     <string name="start_live">Kamera na mieste, kde som</string>
     <string name="start_place">Pozrieť sa z iného miesta</string>
     <string name="privacy">Aplikácia nemá prístup na internet. Obraz z kamery ani poloha neopustia telefón.</string>
+    <string name="about">O aplikácii a súkromí</string>
+    <string name="about_text">Verzia %1$s\n\nSÚKROMIE\nAplikácia nemá prístup na internet, nič nezbiera a nikomu nič neposiela. Nemá účty ani reklamy.\n• Kamera: obraz iba zobrazuje, neukladá ho.\n• Poloha: ukáže, kde si, a pri nahrávaní a navigácii ju aplikácia používa aj so zhasnutou obrazovkou.\n• Nahrané túry sú len v tomto telefóne, kým ich nezmažeš. Do cloudovej zálohy sa neukladajú. Keď si telefón stratíš, prídeš o ne, dôležité si preto ulož ako GPX.\n\nV HORÁCH\nMapa a navigácia sú len pomôcka. Nepoznajú počasie, sneh, lavíny ani uzávery z posledných dní. Riaď sa značením a pokynmi Horskej záchrannej služby, tiesňová linka je 18\u00A0300 alebo 112.\n\nZDROJE\nVýšky: ÚGKK SR, DMR 5.0 (CC BY 4.0), upravené. Okolie a Poľsko: AWS Terrain Tiles – EU-DEM vytvorený z údajov programu Copernicus financovaného Európskou úniou, SRTM a GMTED2010 od U.S. Geological Survey.\nChodníky, miesta a mapa: © prispievatelia OpenStreetMap, licencia ODbL, openstreetmap.org/copyright.\nZaujímavosti: slovenská Wikipédia, CC BY-SA 4.0, skrátené. Autori sú v histórii článkov.\nStromy, povrchy a postava v 3D: Poly Haven a Quaternius (CC0).\nKnižnice AndroidX, CameraX a Kotlin: Apache License 2.0.\nProgram: GNU GPL 3.0 alebo novšia, bez záruky. Zdrojový kód: github.com/lubod/hikemaker.</string>
+    <string name="about_privacy">Zásady súkromia</string>
+    <string name="privacy_link" translatable="false">https://github.com/lubod/hikemaker/blob/main/hikemaker-android/PRIVACY.md</string>
     <string name="loading">Načítavam mapy…</string>
     <string name="searching">Hľadám polohu. Pod holým nebom to ide rýchlejšie.</string>
     <string name="location_off">Zapni v telefóne polohu.</string>
@@ -135,6 +139,9 @@
     <string name="not_exported">Súbor sa nepodarilo uložiť.</string>
     <string name="delete">Zmazať</string>
     <string name="delete_question">Naozaj zmazať túru „%1$s“?</string>
+    <string name="background_title">Poloha aj so zhasnutou obrazovkou</string>
+    <string name="background_text">HikeMaker používa tvoju presnú polohu aj vtedy, keď je aplikácia zavretá alebo obrazovka zhasnutá, aby nahral túru a viedol ťa po trase.\n\nRobí to len od chvíle, keď spustíš nahrávanie alebo navigáciu, kým ich neukončíš. Celý ten čas to vidno v oznámení.\n\nPoloha ostáva v telefóne, nikam sa neposiela.</string>
+    <string name="agree">Súhlasím</string>
     <string name="battery">Niektoré telefóny, napríklad Honor, vypínajú aplikácie na pozadí. Aby sa nahrávanie neprerušilo, povoľ HikeMakeru v nastaveniach batérie beh na pozadí bez obmedzenia.</string>
     <string name="sources">Výšky: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Miesta a chodníky: © prispievatelia OpenStreetMap. Zaujímavosti: Wikipédia, CC BY-SA 4.0.</string>
     <string-array name="aids">

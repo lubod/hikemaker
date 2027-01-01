@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         sky.onPlace = ::showPlace
         click(R.id.start_live) { askAndGoLive() }
         click(R.id.start_place) { choosePlace() }
+        click(R.id.start_about) { about() }
         click(R.id.align) { if (drawn()) toggleFinger() else align(true) }
         click(R.id.align_done) { align(false) }
         click(R.id.align_reset) { resetAlignment() }
@@ -264,6 +265,16 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     /** The position is found out while somebody looks at it. */
     private fun locate() {
         if (allowed(Manifest.permission.ACCESS_FINE_LOCATION)) position.start()
+    }
+
+    /** Privacy, warnings and the sources of the data, which their licences ask to name. */
+    private fun about() {
+        AlertDialog.Builder(this).setTitle(R.string.app_name)
+            .setMessage(getString(R.string.about_text, packageManager.getPackageInfo(packageName, 0).versionName))
+            .setPositiveButton(R.string.close, null)
+            .setNegativeButton(R.string.about_privacy) { _, _ ->
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.privacy_link)))) }.onFailure { Toast.makeText(this, R.string.no_browser, Toast.LENGTH_LONG).show() }
+            }.show()
     }
 
     private fun startCamera() {
@@ -559,6 +570,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     }
 
     override fun locate(recording: Boolean, then: () -> Unit) {
+        if (recording && !prefs.getBoolean("background_agreed", false)) return explainBackground { locate(true, then) }
         val wanted = arrayListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         // Without notifications the recording works too, so it asks for them only once
         if (recording && Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("notifications_asked", false)) {
@@ -567,6 +579,16 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         }
         afterwards = then
         if (wanted.all { allowed(it) || it == Manifest.permission.ACCESS_COARSE_LOCATION }) located() else positionPermission.launch(wanted.toTypedArray())
+    }
+
+    /** Google Play wants people to know and agree before the position is used with the app closed. */
+    private fun explainBackground(agreed: () -> Unit) {
+        AlertDialog.Builder(this).setTitle(R.string.background_title).setMessage(R.string.background_text)
+            .setPositiveButton(R.string.agree) { _, _ ->
+                prefs.edit().putBoolean("background_agreed", true).apply()
+                agreed()
+            }
+            .setNegativeButton(R.string.cancel, null).show()
     }
 
     private fun located() {
