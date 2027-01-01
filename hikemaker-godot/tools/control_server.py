@@ -22,7 +22,7 @@ PORT = int(os.environ.get("HIKEMAKER_CTL_PORT", "8087"))
 STREAM_HOST = os.environ.get("HIKEMAKER_STREAM_HOST", "100.64.0.7")
 STREAM_PORT = int(os.environ.get("HIKEMAKER_STREAM_PORT", "8088"))
 STREAM_URL = f"https://{STREAM_HOST}:{STREAM_PORT}/"
-HUB_URL = "http://100.64.0.7:8080/"
+HUB_URL = "https://hub.home.met-hub.com/"
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PLAY_SCRIPT = SCRIPT_DIR / "play_remote.sh"
@@ -43,6 +43,7 @@ LOG_FILE = Path(f"/tmp/hikemaker_remote_{RUN_USER}_{STREAM_PORT}.log")
 
 ALLOWED_ORIGINS = {
     "http://100.64.0.7:8080",
+    "https://hub.home.met-hub.com",
     "http://100.64.0.7:8087",
     "http://localhost:8080",
     "http://127.0.0.1:8080",

@@ -6,6 +6,8 @@
   const API_BASE =
     window.location.port === '8087'
       ? ''
+      : window.location.protocol === 'https:'
+      ? '/hikemaker/ctl' // behind the login gateway
       : `${window.location.protocol}//${window.location.hostname}:8087`;
 
   const statusBadge = document.getElementById('statusBadge');
