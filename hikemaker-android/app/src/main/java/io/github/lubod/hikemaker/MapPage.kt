@@ -37,6 +37,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         fun pick(title: Int, places: List<Place>, then: (Place) -> Unit)
         fun export(hike: Hikes.Saved)
         fun batterySettings()
+        fun voiceSettings()
     }
 
     private val page: View = activity.findViewById(R.id.map_page)
@@ -57,14 +58,13 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private var note: String? = null // an answer to the last button
     /** Where the next route begins; null is where the phone is. */
     private var start: Place? = null
-    private var origin: Place? = null
-    private var goals = emptyList<Place>()
-    private var ends = emptyList<Double>() // distances at which the goals are reached
-    private var route: Route? = null
+    /** The chosen route and how far the phone is on it. */
+    private var guide: Guide? = null
+    private val plan get() = guide?.plan
+    private val route get() = plan?.route
     private var routeFacts = ""
-    private var stops = emptyList<Route.Stop>() // with both ends
-    private var done: Double? = null // metres walked along the route
-    private var away = 0.0
+    /** Whether the recording leads along the route. */
+    private val leading get() = RecordService.guide != null
     private var asked = 0
     private var viewed: Hikes.Saved? = null
     private var viewedLine: Line? = null
@@ -81,7 +81,11 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         }
         click(R.id.map_in) { map.zoom(2.0) }
         click(R.id.map_out) { map.zoom(0.5) }
-        click(R.id.map_me) { host.locate(false, ::follow) }
+        click(R.id.map_me) {
+            // The second press turns the map by the direction of walking, the next one back
+            if (map.following && me != null) turnMap(!map.ahead)
+            host.locate(false, ::follow)
+        }
         click(R.id.map_camera) { host.camera() }
         click(R.id.map_search) { search() }
         click(R.id.map_record) { if (RecordService.recorder == null) record() else askToEnd() }
@@ -91,9 +95,10 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         } else {
             map.centre(START_E, START_N, 660 / density())
         }
+        map.ahead = prefs.getBoolean("map_ahead", false)
         RecordService.onChange = onRecord
         recordedMore()
-        restore()
+        if (guide == null) restore()
     }
 
     fun show(place: Place? = null) {
@@ -150,11 +155,9 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             located = true
             if (route == null || chosen != null) note = if (me == null) host.trouble() else null
         }
-        route?.let {
-            val (s, d) = it.nearest(at.e, at.n, done ?: 0.0)
-            away = d
-            if (d < maxOf(ON_ROUTE, fix.accuracy * 1.5)) done = s
-        }
+        // While walking the satellites know the direction better than the compass
+        map.course = if (fix.hasBearing() && fix.hasSpeed() && fix.speed > 0.8) Math.toRadians(fix.bearing.toDouble()) - Utm.convergence(fix.latitude, fix.longitude) else null
+        if (!leading) guide?.move(at.e, at.n, fix.accuracy.toDouble(), fix.time) // otherwise the service does it
         if (open) refresh()
     }
 
@@ -165,15 +168,22 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         refresh()
     }
 
-    private fun onRoute() = done != null && away < ON_ROUTE * 1.5
+    private fun onRoute() = guide?.let { it.done != null && !it.astray } ?: false
+
+    private fun turnMap(on: Boolean) {
+        map.ahead = on
+        prefs.edit { putBoolean("map_ahead", on) }
+    }
 
     /** What is left of the route, for the view with the camera. */
     fun left(): String? {
-        val way = route ?: return null
-        val at = done ?: return null
-        if (!onRoute()) return activity.getString(R.string.route_off, Words.distance(away))
+        val led = guide ?: return null
+        val way = led.plan.route
+        val at = led.done ?: return null
+        if (leading) return RecordService.way(activity, led)
+        if (led.astray) return activity.getString(R.string.route_off, Words.distance(led.away))
         if (way.length - at < AT_END) return activity.getString(R.string.route_reached)
-        return activity.getString(R.string.route_left_short, goals.last().name, Words.distance(way.length - at), Words.time(way.minutes(at)))
+        return activity.getString(R.string.route_left_short, led.plan.goals.last().name, Words.distance(way.length - at), Words.time(way.minutes(at)))
     }
 
     // --- places ---
@@ -207,19 +217,19 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private fun here(): Place? = me?.let { Place(Kind.START, activity.getString(R.string.my_place), it.e, it.n, 0.0, null, 0.0, POINT) }
 
     private fun routeTo(place: Place, further: Boolean) {
-        val from = if (further) origin else if (onRoute()) here() else start ?: here()
+        val from = if (further) plan?.from else if (onRoute()) here() else start ?: here()
         if (from == null) {
             note = activity.getString(R.string.no_start)
             return refresh()
         }
         if (!further && from !== start) start = null
-        plan(from, if (further) goals + place else listOf(place))
+        plan(from, if (further) plan!!.goals + place else listOf(place))
     }
 
     private fun startAt(place: Place) {
         start = place
         choose(null)
-        if (goals.isNotEmpty()) plan(place, goals)
+        plan?.let { plan(place, it.goals) }
     }
 
     private fun plan(from: Place, to: List<Place>, look: Boolean = true) {
@@ -227,37 +237,22 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         note = activity.getString(R.string.route_counting)
         refresh()
         worker.execute {
-            var whole: Route? = null
-            val reached = ArrayList<Double>()
-            var around = 0.0 // minutes that a way around closed trails takes longer
-            var last = from
-            for (goal in to) {
-                val leg = maps.network.route(last.e, last.n, goal.e, goal.n, today())
-                maps.network.route(last.e, last.n, goal.e, goal.n)?.let { around += (leg?.minutes() ?: 0.0) - it.minutes() }
-                whole = if (leg == null) null else whole?.plus(leg) ?: leg
-                if (whole == null) break
-                reached.add(whole.length)
-                last = goal
-            }
-            val found = whole
-            val named = found?.let { stopsOf(it, from, to.last()) } ?: emptyList()
+            val made = Plan.make(maps, from, to, today())
             main.post {
                 if (number != asked) return@post
-                if (found == null) {
+                if (made == null) {
                     note = activity.getString(R.string.no_route)
                     return@post refresh()
                 }
-                origin = from
-                goals = to
-                ends = reached
-                setRoute(found, around)
-                stops = named
+                val new = Guide(made)
+                setGuide(new)
                 if (viewed != null) view(null, null)
                 choose(null)
-                host.fix?.let(::onFix)
-                if (look) fit(found)
                 keepRoute()
                 prefs.edit { putBoolean("planned", true) }
+                if (leading) RecordService.lead(activity, new)
+                host.fix?.let(::onFix)
+                if (look && !leading) fit(made.route)
             }
         }
     }
@@ -269,22 +264,11 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         map.invalidate()
     }
 
-    private fun stopsOf(way: Route, from: Place, to: Place): List<Route.Stop> {
-        val inside = way.stops(maps.places, maps.network.posts).filter { it.at > 150 && it.at < way.length - 150 && it.name != from.name && it.name != to.name }
-        return listOf(Route.Stop(from.name, 0.0, way.h[0].toInt(), 0.0)) + inside + Route.Stop(to.name, way.length, way.h.last().toInt(), way.minutes())
-    }
-
-    /** Colour of the marks behind a place of the route. */
-    private fun colorAfter(way: Route, at: Double): String {
-        val i = way.at.binarySearch(minOf(at + 40, way.length)).let { if (it >= 0) it else -it - 1 }
-        return Words.color(maps.network.color(way.edgeAt(i.coerceIn(1, way.size - 1))))
-    }
-
-    private fun setRoute(r: Route?, around: Double = 0.0) {
-        route = r
+    private fun setGuide(new: Guide?) {
+        guide = new
+        val r = new?.plan?.route
+        val around = new?.plan?.around ?: 0.0
         map.route = r
-        done = null
-        away = 0.0
         routeFacts = if (r == null) "" else {
             val (up, down) = r.climb()
             val kinds = activity.resources.getStringArray(R.array.aids)
@@ -314,55 +298,85 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     }
 
     private fun turnBack() {
-        val from = goals.last()
+        val old = plan ?: return
+        val from = old.goals.last()
         start = from
-        plan(from, goals.dropLast(1).asReversed() + origin!!)
+        plan(from, old.goals.dropLast(1).asReversed() + old.from)
     }
 
     /** Takes the walked goals away and leads to the others from where the phone is. */
     private fun again() {
         val from = here() ?: return
+        val old = guide ?: return
         start = null
-        plan(from, goals.filterIndexed { i, _ -> ends[i] > (done ?: 0.0) + AT_END }.ifEmpty { listOf(goals.last()) })
+        plan(from, old.plan.goals.filterIndexed { i, _ -> old.plan.ends[i] > (old.done ?: 0.0) + AT_END }.ifEmpty { listOf(old.plan.goals.last()) })
     }
 
     private fun cancelRoute() {
         asked++
         start = null
-        origin = null
-        goals = emptyList()
-        setRoute(null)
+        setGuide(null)
         keepRoute()
         note = null
         refresh()
     }
 
     private fun keepRoute() = prefs.edit {
-        val from = origin
-        if (from == null || route == null) remove("route") else {
-            putString("route", (listOf(from) + goals).joinToString("\n") { "${it.kind.key}\t${it.name}\t${it.e}\t${it.n}\t${it.ground}\t${if (it.note == POINT) POINT else ""}" })
+        val p = plan
+        if (p == null) remove(ROUTE) else {
+            putString(ROUTE, Plan.write(p.from, p.goals))
             putBoolean("route_start", start != null)
         }
     }
 
     private fun restore() {
-        val saved = prefs.getString("route", null)?.lines()?.mapNotNull { line ->
-            val f = line.split('\t')
-            val kind = Kind.entries.firstOrNull { it.key == f[0] }
-            if (f.size < 6 || kind == null) null else Place(kind, f[1], f[2].toDouble(), f[3].toDouble(), f[4].toDouble(), null, 0.0, f[5])
-        } ?: return
-        if (saved.size < 2) return
+        val saved = prefs.getString(ROUTE, null)?.let(Plan::read) ?: return
         if (prefs.getBoolean("route_start", false)) start = saved[0]
         plan(saved[0], saved.drop(1), false)
     }
 
+    // --- navigation ---
+
+    /** Leads along the route by voice and by trembling, also with the screen off; the hike is recorded on the way. */
+    private fun navigate() = ready {
+        val p = plan ?: return@ready
+        val new = Guide(p)
+        guide = new
+        RecordService.lead(activity, new)
+        if (!prefs.contains("map_ahead")) turnMap(true)
+        begin()
+        me?.let { map.centre(it.e, it.n, min(map.mpp, WALKING / density())) }
+        host.fix?.let(::onFix)
+    }
+
+    private fun stopLeading() {
+        RecordService.lead(activity, null)
+        refresh()
+    }
+
+    private fun aloud() = prefs.getBoolean(RecordService.ALOUD, true)
+
+    private fun switchVoice() {
+        prefs.edit { putBoolean(RecordService.ALOUD, !aloud()) }
+        refresh()
+    }
+
+    /** Once, when the navigation has found out that the phone does not speak Slovak. */
+    private fun tellAboutVoice() {
+        if (!leading || Voice.missing != true || !open || prefs.getBoolean("voice_told", false)) return
+        prefs.edit { putBoolean("voice_told", true) }
+        AlertDialog.Builder(activity).setTitle(R.string.navigate).setMessage(R.string.voice_missing)
+            .setPositiveButton(R.string.settings) { _, _ -> host.voiceSettings() }.setNegativeButton(R.string.close, null).show()
+    }
+
     private fun itinerary() {
-        val way = route ?: return
-        val all = stops
+        val p = plan ?: return
+        val way = p.route
+        val all = p.stops
         val rows = all.map {
             val far = Words.distance(it.at)
             String.format(Locale.ROOT, "%d:%02d", it.minutes.toInt() / 60, it.minutes.toInt() % 60) + "   ${it.name}, ${Words.metres(it.height)}\n" +
-                if (it === all.last()) far else activity.getString(R.string.stop_next, far, colorAfter(way, it.at))
+                if (it === all.last()) far else activity.getString(R.string.stop_next, far, Words.color(p.colorAfter(it.at + 40)))
         }
         AlertDialog.Builder(activity).setTitle(R.string.plan).setItems(rows.toTypedArray()) { _, i ->
             val s = way.spot(all[i].at)
@@ -377,24 +391,31 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         val steps = RecordService.recorder?.steps() ?: emptyList()
         recorded = if (steps.size < 2) null else Hikes.line(steps)
         map.track = viewedLine ?: recorded
+        // The service may have found the route again by itself
+        RecordService.guide?.let { if (it !== guide) setGuide(it) }
         if (open) refresh()
+        tellAboutVoice()
     }
 
-    private fun record() {
-        if (hikes.current.exists()) return askAboutInterrupted()
+    private fun record() = ready(::begin)
+
+    /** Everything that a recording needs is allowed and known, then it may begin. */
+    private fun ready(then: () -> Unit) {
+        if (RecordService.recorder != null) return then()
+        if (hikes.current.exists()) return askAboutInterrupted(then)
         host.locate(true) {
             if (!prefs.getBoolean("battery_told", false)) {
                 prefs.edit { putBoolean("battery_told", true) }
                 AlertDialog.Builder(activity).setTitle(R.string.recording).setMessage(R.string.battery)
                     .setPositiveButton(R.string.settings) { _, _ -> host.batterySettings() }.setNegativeButton(R.string.close, null).show()
             }
-            begin()
+            then()
         }
     }
 
     private fun begin() {
         view(null, null)
-        RecordService.start(activity)
+        if (RecordService.recorder == null) RecordService.start(activity)
         follow()
     }
 
@@ -404,10 +425,13 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             .setNegativeButton(R.string.go_on, null).show()
     }
 
-    private fun askAboutInterrupted() {
+    private fun askAboutInterrupted(then: () -> Unit = ::begin) {
         AlertDialog.Builder(activity).setMessage(R.string.interrupted)
-            .setPositiveButton(R.string.go_on) { _, _ -> host.locate(true, ::begin) }
-            .setNegativeButton(R.string.save) { _, _ -> finish() }.show()
+            .setPositiveButton(R.string.go_on) { _, _ -> host.locate(true, then) }
+            .setNegativeButton(R.string.save) { _, _ ->
+                RecordService.lead(activity, null)
+                finish()
+            }.show()
     }
 
     /** Puts the recorded points together and shows the hike. */
@@ -482,13 +506,20 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
                 actions(R.string.export to { host.export(hike) }, R.string.delete to { askToDelete(hike) }, R.string.close to { view(null, null) })
             }
             way != null -> {
-                text(R.id.map_title, "${origin!!.name} – ${goals.last().name}")
-                text(R.id.map_facts, pointed() ?: note ?: progress(way))
-                profile(way, done)
-                actions(
+                val led = guide!!
+                text(R.id.map_title, if (leading) RecordService.way(activity, led) else "${led.plan.from.name} – ${led.plan.goals.last().name}")
+                text(R.id.map_facts, pointed() ?: note ?: progress(led))
+                profile(way, led.done)
+                val lost = (led.done != null || leading) && !onRoute() && me != null
+                if (leading) actions(
                     R.string.plan to ::itinerary,
-                    if (done != null && !onRoute() && me != null) R.string.from_here to ::again else null,
-                    R.string.turn_back to ::turnBack,
+                    if (lost) R.string.from_here to ::again else null,
+                    (if (aloud()) R.string.voice_off else R.string.voice_on) to ::switchVoice,
+                    R.string.stop to ::stopLeading,
+                ) else actions(
+                    R.string.navigate to ::navigate,
+                    R.string.plan to ::itinerary,
+                    if (lost) R.string.from_here to ::again else R.string.turn_back to ::turnBack,
                     R.string.cancel to ::cancelRoute,
                 )
             }
@@ -505,20 +536,24 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         val now = RecordService.recorder?.sums()
         text(R.id.map_recording, if (now == null) "" else if (now.points < 2) activity.getString(R.string.recording_waits, host.trouble() ?: "") else activity.getString(R.string.recording_sums, Words.sums(now)))
         text(R.id.map_record, activity.getString(if (now == null) R.string.record else R.string.record_end))
+        map.lead = guide?.takeIf { way != null && it.astray && (leading || it.done != null) && me != null && it.away < 20_000 }?.nearest
+        map.turn = guide?.takeIf { leading && !it.astray }?.next()?.first?.let { way?.spot(it.at) }
+        text(R.id.map_me, if (map.following && map.ahead) "▲" else "◎")
         activity.findViewById<Button>(R.id.map_me).setTextColor(activity.getColor(if (map.following) R.color.gold else R.color.pale))
     }
 
-    private fun progress(way: Route): String {
-        val at = done ?: return routeFacts
-        if (!onRoute()) return activity.getString(R.string.route_off, Words.distance(away)) + "\n" + routeFacts
+    private fun progress(led: Guide): String {
+        val way = led.plan.route
+        val at = led.done ?: return routeFacts
+        if (led.astray) return if (leading) routeFacts else activity.getString(R.string.route_off, Words.distance(led.away)) + "\n" + routeFacts
         if (way.length - at < AT_END) return activity.getString(R.string.route_reached) + "\n" + routeFacts
-        if (at < 30) return routeFacts
+        if (at < 30 && !leading) return routeFacts
         val (up, down) = way.climb(at)
         val minutes = way.minutes(at)
         val arrival = DateFormat.getTimeInstance(DateFormat.SHORT, Locale.forLanguageTag("sk")).format(Date(System.currentTimeMillis() + (minutes * 60_000).toLong()))
         val whole = activity.getString(R.string.route_arrival, activity.getString(R.string.route_left, Words.distance(way.length - at), Words.time(minutes), Words.climb(up, down)), arrival)
-        val next = stops.firstOrNull { it.at > at + AT_END } ?: return whole
-        return whole + "\n" + activity.getString(R.string.route_next, next.name, Words.distance(next.at - at), Words.time(next.minutes - way.timeAt(at)), colorAfter(way, at))
+        val next = led.plan.stops.firstOrNull { it.at > at + AT_END } ?: return whole
+        return whole + "\n" + activity.getString(R.string.route_next, next.name, Words.distance(next.at - at), Words.time(next.minutes - way.timeAt(at)), Words.color(led.plan.colorAfter(at + 40)))
     }
 
     /** What the finger on the profile points at. */
@@ -557,17 +592,21 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
 
     private fun density() = activity.resources.displayMetrics.density.toDouble()
 
-    private fun today() = Calendar.getInstance().let { (it.get(Calendar.MONTH) + 1) * 100 + it.get(Calendar.DAY_OF_MONTH) }
-
-    private companion object {
+    companion object {
         /** Note of a place that is only a point of the map. */
         const val POINT = "."
-        const val NEAR = 12.0 // metres in a dp when a place is looked up
-        const val ON_ROUTE = 50.0 // metres
-        const val AT_END = 40.0
-        const val HIGH = 1500 // metres above sea level
-        const val START_E = 325000.0 // all the maps together
-        const val START_N = 5380000.0
-        val DATE = SimpleDateFormat("d. M. yyyy", Locale.ROOT)
+        /** Where the places of the route are kept. */
+        const val ROUTE = "route"
+
+        /** Month * 100 + day. */
+        fun today() = Calendar.getInstance().let { (it.get(Calendar.MONTH) + 1) * 100 + it.get(Calendar.DAY_OF_MONTH) }
+
+        private const val NEAR = 12.0 // metres in a dp when a place is looked up
+        private const val WALKING = 5.0 // and when the route is walked
+        private const val AT_END = 40.0 // metres
+        private const val HIGH = 1500 // metres above sea level
+        private const val START_E = 325000.0 // all the maps together
+        private const val START_N = 5380000.0
+        private val DATE = SimpleDateFormat("d. M. yyyy", Locale.ROOT)
     }
 }

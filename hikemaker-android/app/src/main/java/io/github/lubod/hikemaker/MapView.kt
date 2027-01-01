@@ -29,7 +29,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** The map, north up: squares of MapPainter with the route, the recorded track, names and the position over them. */
+/** The map: squares of MapPainter with the route, the recorded track, names and the position over them. */
 class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     class Me(val e: Double, val n: Double, val accuracy: Double)
 
@@ -58,8 +58,36 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             field = value
             if (me != null) invalidate()
         }
+    /** Where the person walks, as an azimuth in radians; null when they stand. */
+    var course: Double? = null
+        set(value) {
+            field = value
+            if (me != null) invalidate()
+        }
+    private val front get() = course ?: azimuth
+
     /** The map moves with the position until the finger moves it. */
     var following = false
+    /** The direction of walking is up while the map follows the position, otherwise north is. */
+    var ahead = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+    /** The azimuth that is up. */
+    private var top = 0.0
+    /** The point of the route to go to. */
+    var lead: Line.Spot? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+    /** The next turn of the route. */
+    var turn: Line.Spot? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
     var route: Route? = null
         set(value) {
             field = value
@@ -151,14 +179,50 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         val freeHeight = (height - topInset - bottomInset - 96 * density).coerceAtLeast(100f)
         val scale = max(max(w / freeWidth, h / freeHeight), 1.5 / density * 2)
         following = false
+        top = 0.0
         centre((line.e.max() + line.e.min()) / 2 - leftInset / 2 * scale, (line.n.max() + line.n.min()) / 2 + (topInset - bottomInset) / 2 * scale, scale)
     }
 
     fun zoom(factor: Double, x: Float = width / 2f, y: Float = height / 2f) {
-        val pe = eastAt(x)
-        val pn = northAt(y)
         val scale = (mpp / factor).coerceIn(NEAREST / density, FARTHEST / density)
-        centre(pe - (x - width / 2) * scale, pn + (y - height / 2) * scale, scale)
+        val (px, py) = upright(x, y)
+        centre(eastAt(px) - (px - width / 2) * scale, northAt(py) + (py - height / 2) * scale, scale)
+    }
+
+    /** A point of the screen on the map that is not turned, and the other way round. Everything below is counted there. */
+    private fun upright(x: Float, y: Float) = spin(x, y, top)
+    private fun turned(x: Float, y: Float) = spin(x, y, -top)
+
+    private fun spin(x: Float, y: Float, by: Double): Pair<Float, Float> {
+        if (by == 0.0) return x to y
+        val (dx, dy) = spun(x - width / 2f, y - height / 2f, by)
+        return width / 2f + dx to height / 2f + dy
+    }
+
+    private fun spun(dx: Float, dy: Float, by: Double): Pair<Float, Float> {
+        val c = cos(by).toFloat()
+        val s = sin(by).toFloat()
+        return dx * c - dy * s to dx * s + dy * c
+    }
+
+    /** What the screen can show on the map that is not turned. */
+    private fun reach(): RectF {
+        val c = abs(cos(top))
+        val s = abs(sin(top))
+        val w = ((width * c + height * s) / 2).toFloat()
+        val h = ((width * s + height * c) / 2).toFloat()
+        return RectF(width / 2f - w, height / 2f - h, width / 2f + w, height / 2f + h)
+    }
+
+    /** Goes on turning the map a little. */
+    private fun turnOn() {
+        val wanted = if (!following) top else if (ahead) front ?: top else 0.0
+        val rest = Heading.wrap(wanted - top)
+        if (rest == 0.0) return
+        if (abs(rest) < 0.01) top = wanted else {
+            top = Heading.wrap(top + rest * 0.25)
+            postInvalidateOnAnimation()
+        }
     }
 
     private fun eastAt(x: Float) = e + (x - width / 2) * mpp
@@ -184,13 +248,21 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(0xFFE4E6E2.toInt())
         if (maps == null) return
+        turnOn()
+        canvas.save()
+        canvas.rotate(Math.toDegrees(-top).toFloat(), width / 2f, height / 2f)
         squares(canvas)
         // The colour of the marks to follow is in the middle of the route
         route?.let { along(canvas, it, ROUTE, BAND, 7f) }
         track?.let { along(canvas, it, 0xE0FFFFFF.toInt(), TRACK, 4f) }
         route?.let { ends(canvas, it) }
+        turn?.let { ring(canvas, xOf(it.e), yOf(it.n), 11f, GOLD) }
+        lead?.let(::leadOver)?.let { canvas.drawPath(it, stroke) }
+        canvas.restore()
         names(canvas)
-        chosen?.let { pin(canvas, xOf(it.e), yOf(it.n)) }
+        canvas.save()
+        canvas.rotate(Math.toDegrees(-top).toFloat(), width / 2f, height / 2f)
+        chosen?.let { ring(canvas, xOf(it.e), yOf(it.n), 13f, 0xFFC62828.toInt()) }
         pointer?.let {
             fill.color = Color.WHITE
             canvas.drawCircle(xOf(it.e), yOf(it.n), 9 * density, fill)
@@ -198,18 +270,69 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             canvas.drawCircle(xOf(it.e), yOf(it.n), 6.5f * density, fill)
         }
         me(canvas)
+        canvas.restore()
+        if (top != 0.0) north(canvas)
         scale(canvas)
+    }
+
+    /** A dashed line from the phone to the route. */
+    private fun leadOver(to: Line.Spot): Path? {
+        val at = me ?: return null
+        stroke.color = ROUTE
+        stroke.strokeWidth = 4 * density
+        visible.rewind()
+        val x = xOf(at.e)
+        val y = yOf(at.n)
+        val far = hypot(xOf(to.e) - x, yOf(to.n) - y)
+        val part = 14 * density
+        // Only the dashes near the phone are needed, the route may be far behind the edge of the screen
+        for (i in 0 until min(200, (far / part).toInt())) {
+            val a = i * part / far
+            val b = (i * part + part * 0.45f) / far
+            visible.moveTo(x + (xOf(to.e) - x) * a, y + (yOf(to.n) - y) * a)
+            visible.lineTo(x + (xOf(to.e) - x) * b, y + (yOf(to.n) - y) * b)
+        }
+        return visible
+    }
+
+    /** Where north is when the map is turned. */
+    private fun north(canvas: Canvas) {
+        val x = leftInset + 32 * density
+        val y = topInset + 34 * density
+        fill.color = 0xE6FFFFFF.toInt()
+        canvas.drawCircle(x, y, 20 * density, fill)
+        canvas.save()
+        canvas.rotate(Math.toDegrees(-top).toFloat(), x, y)
+        arrow.rewind()
+        arrow.moveTo(x, y - 18 * density)
+        arrow.lineTo(x + 6 * density, y - 7 * density)
+        arrow.lineTo(x - 6 * density, y - 7 * density)
+        arrow.close()
+        fill.color = 0xFFC62828.toInt()
+        canvas.drawPath(arrow, fill)
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = 15 * density
+        text.style = Paint.Style.FILL
+        text.color = 0xFF202020.toInt()
+        canvas.drawText("S", x, y + 9 * density, text)
+        canvas.restore()
     }
 
     private fun squares(canvas: Canvas) {
         val k = floor(log2(mpp / 0.72)).toInt().coerceIn(0, MapPainter.LEVELS - 1)
         val size = MapPainter.SIZE * (1 shl k).toDouble()
-        val x0 = floor((eastAt(0f) - Network.EAST) / size).toInt()
-        val x1 = floor((eastAt(width.toFloat()) - Network.EAST) / size).toInt()
-        val y0 = floor((Network.NORTH - northAt(0f)) / size).toInt()
-        val y1 = floor((Network.NORTH - northAt(height.toFloat())) / size).toInt()
+        val reach = reach()
+        val x0 = floor((eastAt(reach.left) - Network.EAST) / size).toInt()
+        val x1 = floor((eastAt(reach.right) - Network.EAST) / size).toInt()
+        val y0 = floor((Network.NORTH - northAt(reach.top)) / size).toInt()
+        val y1 = floor((Network.NORTH - northAt(reach.bottom)) / size).toInt()
+        val far = (size / mpp * 0.71).toFloat()
         val missing = ArrayList<Long>()
         for (y in y0..y1) for (x in x0..x1) {
+            if (top != 0.0) { // the corners of the turned map are not seen
+                val (mx, my) = turned(xOf(Network.EAST + (x + 0.5) * size), yOf(Network.NORTH - (y + 0.5) * size))
+                if (mx < -far || mx > width + far || my < -far || my > height + far) continue
+            }
             box.set(xOf(Network.EAST + x * size), yOf(Network.NORTH - y * size), xOf(Network.EAST + (x + 1) * size), yOf(Network.NORTH - (y + 1) * size))
             val bitmap = synchronized(ready) { ready[key(k, x, y)] }
             if (bitmap != null) canvas.drawBitmap(bitmap, whole, box, picture) else {
@@ -250,7 +373,11 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         marks.forEach { it.rewind() }
         val network = if (line is Route) maps?.network else null
         val m = 20 * density
-        val right = this.width + m
+        val reach = reach()
+        val left = reach.left - m
+        val right = reach.right + m
+        val above = reach.top - m
+        val below = reach.bottom + m
         var lx = xOf(line.e[0])
         var ly = yOf(line.n[0])
         var drawing = false
@@ -260,7 +387,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             val y = yOf(line.n[i])
             val color = network?.color((line as Route).edgeAt(i)) ?: 0
             if (abs(x - lx) + abs(y - ly) < 2 && i < line.size - 1 && color == last) continue
-            if (max(x, lx) > -m && min(x, lx) < right && max(y, ly) > -m && min(y, ly) < height + m) {
+            if (max(x, lx) > left && min(x, lx) < right && max(y, ly) > above && min(y, ly) < below) {
                 if (!drawing) visible.moveTo(lx, ly)
                 visible.lineTo(x, y)
                 if (network != null) {
@@ -297,13 +424,13 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         }
     }
 
-    private fun pin(canvas: Canvas, x: Float, y: Float) {
+    private fun ring(canvas: Canvas, x: Float, y: Float, size: Float, color: Int) {
         stroke.color = Color.WHITE
         stroke.strokeWidth = 6 * density
-        canvas.drawCircle(x, y, 13 * density, stroke)
-        stroke.color = 0xFFC62828.toInt()
+        canvas.drawCircle(x, y, size * density, stroke)
+        stroke.color = color
         stroke.strokeWidth = 3 * density
-        canvas.drawCircle(x, y, 13 * density, stroke)
+        canvas.drawCircle(x, y, size * density, stroke)
     }
 
     private fun me(canvas: Canvas) {
@@ -312,7 +439,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         val y = yOf(at.n)
         fill.color = 0x2E1976D2
         canvas.drawCircle(x, y, max(14 * density, (at.accuracy / mpp).toFloat()), fill)
-        azimuth?.let { a ->
+        front?.let { a ->
             fun point(angle: Double, far: Float, first: Boolean) {
                 val px = x + (far * density * sin(angle)).toFloat()
                 val py = y - (far * density * cos(angle)).toFloat()
@@ -386,13 +513,16 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private fun names(canvas: Canvas) {
         shown.clear()
         val dp = mpp * density
-        val west = eastAt(leftInset.toFloat())
-        val east = eastAt(width.toFloat())
-        val south = northAt((height - bottomInset).toFloat())
-        val north = northAt(0f)
+        val reach = reach()
+        val west = eastAt(reach.left)
+        val east = eastAt(reach.right)
+        val south = northAt(reach.bottom)
+        val north = northAt(reach.top)
         val found = ArrayList<Pair<Double, Place>>()
         fun look(p: Place) {
             if (p.e < west || p.e > east || p.n < south || p.n > north) return
+            val (x, y) = turned(xOf(p.e), yOf(p.n))
+            if (x < leftInset || x > width || y < 0 || y > height - bottomInset) return
             val r = if (p === chosen) 9.0 else rank(p, dp)
             if (r > 0) found.add(r to p)
         }
@@ -404,11 +534,11 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         val taken = arrayListOf(
             RectF(width - 66 * density, 0f, width.toFloat(), topInset + 176 * density),
             RectF(leftInset.toFloat(), height - bottomInset - 32 * density, leftInset + 130 * density, height.toFloat()),
+            if (top == 0.0) RectF() else RectF(leftInset.toFloat(), 0f, leftInset + 56 * density, topInset + 58 * density),
         )
         for ((_, p) in found) {
             if (shown.size >= 60) break
-            val x = xOf(p.e)
-            val y = yOf(p.n)
+            val (x, y) = turned(xOf(p.e), yOf(p.n))
             val post = p.note == Maps.POST
             text.textSize = (if (post) 11f else 13f) * font
             val wide = text.measureText(p.name) / 2
@@ -444,7 +574,8 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     override fun computeScroll() {
         if (!scroller.computeScrollOffset()) return
-        centre(e - (scroller.currX - flungX) * mpp, n + (scroller.currY - flungY) * mpp)
+        val (dx, dy) = spun((scroller.currX - flungX).toFloat(), (scroller.currY - flungY).toFloat(), top)
+        centre(e - dx * mpp, n + dy * mpp)
         flungX = scroller.currX
         flungY = scroller.currY
     }
@@ -463,7 +594,8 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
         override fun onScroll(a: MotionEvent?, b: MotionEvent, dx: Float, dy: Float): Boolean {
             following = false
-            centre(e + dx * mpp, n - dy * mpp)
+            val (x, y) = spun(dx, dy, top)
+            centre(e + x * mpp, n - y * mpp)
             return true
         }
 
@@ -489,7 +621,8 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
         override fun onLongPress(ev: MotionEvent) {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            onPoint(eastAt(ev.x), northAt(ev.y))
+            val (x, y) = upright(ev.x, ev.y)
+            onPoint(eastAt(x), northAt(y))
         }
     })
 
@@ -516,6 +649,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         private const val FARTHEST = 700.0
         private const val ROUTE = 0xFF7B1FA2.toInt()
         private const val BAND = 0xFFF0DCF7.toInt()
+        private const val GOLD = 0xFFE8A800.toInt()
         private const val TRACK = 0xFF212121.toInt()
         private val COLORS = mapOf(
             Kind.PEAK to 0xFF4E3420.toInt(), Kind.HUT to 0xFF8E1B1B.toInt(), Kind.PASS to 0xFF5A4630.toInt(),

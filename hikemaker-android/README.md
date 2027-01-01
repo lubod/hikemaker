@@ -12,12 +12,13 @@ It is a native app (Kotlin, CameraX) and not a part of the Godot game, but it us
 - **Pozrieť sa z… (look from):** the drawn view from any summit, hut or tarn, turned by the phone or by a finger. This works also at home.
 - **Mapa:** a hiking map with contours, forests, rocks, roads, streams, marked trails and guideposts, the position and the direction of the phone. Tap a name or press long on any point.
 - **Route:** the quickest way over marked trails, also through several places: kilometres, hours as on the yellow signs, climb, profile, itinerary with the colours of the marks. It warns about chains, rungs and ladders and walks the gorges of the Slovak Paradise only in the allowed direction. On the way it says how much is left, what comes next and when you have left the route.
+- **Navigovať (lead):** leads along the chosen route also with the screen off: a Slovak voice and trembling tell every turn with the colour of the marks, that the person has left the route or walks it the other way, and the goals. The notification shows the next turn on the locked screen, the map turns by the direction of walking and a dashed line leads back to the route. The hike is recorded on the way. The voice is the one of the phone and only such that works without the internet; without it the phone only trembles.
 - **Nahrávať (record):** records the hike also with the screen off, with its profile and the time in motion. Every point is written at once, so that nothing is lost when the phone goes off. Hikes stay in the phone, each can be saved as GPX.
 - **Info:** what the phone says about its compass and GPS, the corrections and the angle of the lens. Useful with reports about a wrong position of the names.
 
 Not done yet: facts about the places, the 3D view from the game.
 
-The routes follow data from OpenStreetMap. The app knows the trails that are closed in winter with their dates, goes around them when it can and warns when it cannot. It knows nothing about snow, the weather and closures of the last days. On the Polish side there are no trails on the map.
+The routes follow data from OpenStreetMap. The app knows the trails that are closed in winter with their dates, goes around them when it can and warns when it cannot. It knows nothing about snow, the weather and closures of the last days. The turns are those of marked trails; paths without marks that branch off are on the map, but the voice does not mention them. On the Polish side there are no trails on the map.
 
 ## Build
 
@@ -25,7 +26,7 @@ Needs JDK 17 and the Android SDK (platform 36, its path in `local.properties` or
 
 ```bash
 cd hikemaker-android
-./gradlew testReleaseUnitTest   # 41 tests; pictures of the screens are in app/build/pictures
+./gradlew testReleaseUnitTest   # 50 tests; pictures of the screens are in app/build/pictures
 ./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 190 MB with all the maps
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
@@ -42,9 +43,11 @@ The prototype is signed with the debug key of the computer that builds it. Andro
 | `Gaze.kt` | Direction of the phone from the gyroscope and the compass, and the angle of the lens |
 | `SkyView.kt` | Draws the outlines, the names and the drawn land |
 | `Network.kt`, `Line.kt` | Marked trails, the search for a route, its time, climb and itinerary |
+| `Plan.kt` | The route with its goals, stops and turns at the junctions of trails |
+| `Guide.kt`, `Voice.kt` | The navigation: finds the place on the route (also in serpentines, with a hidden Markov model), decides what to say and says it |
 | `Maps.kt`, `MapPainter.kt` | Heights, cover and lines for the map, squares of the map drawn in the phone |
 | `MapView.kt`, `ProfileView.kt`, `MapPage.kt` | The map under the fingers, the profile and the page around them |
-| `Hikes.kt`, `RecordService.kt` | Recording in the background, smoothing of the position, saved hikes, GPX |
+| `Hikes.kt`, `RecordService.kt` | Recording and navigation in the background, smoothing of the position, saved hikes, GPX |
 | `MainActivity.kt`, `Camera.kt`, `Senses.kt` | The screen, CameraX, sensors and position |
 | `tools/build_land.py` | Makes `land/` from DMR 5.0, AWS Terrain Tiles and OpenStreetMap |
 | `tools/dmr_zip.py` | Reads pieces of DMR 5.0 from the national ZIP of 183 GB without downloading it all |

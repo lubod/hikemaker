@@ -74,6 +74,40 @@ class MapTest {
     }
 
     @Test
+    fun turnedByTheWalk() {
+        val view = view()
+        val r = RouteTest.route(RouteTest.place("Hrebienok"), RouteTest.place("Téryho chata"))!!
+        val at = r.spot(2500.0)
+        view.route = r
+        view.turn = r.spot(2835.0)
+        view.centre(at.e, at.n, 3.0)
+        view.following = true
+        view.ahead = true
+        view.me = MapView.Me(at.e, at.n, 8.0)
+        view.course = 2.0 // to the south-east
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        repeat(40) { view.draw(Canvas(bitmap)) }
+        shot(view, "view_turned")
+        // A finger that presses above the position points to the south-east
+        var pressed: Utm.Point? = null
+        view.onPoint = { e, n -> pressed = Utm.Point(e, n) }
+        val start = SystemClock.uptimeMillis()
+        for ((action, wait) in listOf(MotionEvent.ACTION_DOWN to 1200L, MotionEvent.ACTION_UP to 0L)) {
+            MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, 400f, 680f, 0).let { view.dispatchTouchEvent(it); it.recycle() }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(wait))
+        }
+        assertEquals(at.e + 600 * Math.sin(2.0), pressed!!.e, 2.0)
+        assertEquals(at.n + 600 * Math.cos(2.0), pressed.n, 2.0)
+        // From the side, with the line to the route
+        view.ahead = false
+        view.me = MapView.Me(at.e + 300, at.n + 200, 8.0)
+        view.lead = at
+        repeat(40) { view.draw(Canvas(bitmap)) }
+        shot(view, "view_lead")
+        view.close()
+    }
+
+    @Test
     fun marianka() {
         val view = view()
         val p = RouteTest.place("Marianka")

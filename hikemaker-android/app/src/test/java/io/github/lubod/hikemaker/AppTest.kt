@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowTextToSpeech
 import java.io.File
 import java.time.Duration
 
@@ -288,9 +289,90 @@ class AppTest {
         assertTrue(hikes.all().isEmpty())
     }
 
+    @Test
+    fun leadsAlongTheRoute() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app.getSystemService(Context.LOCATION_SERVICE) as LocationManager).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        ShadowTextToSpeech.addVoice(android.speech.tts.Voice("sk-online", java.util.Locale.forLanguageTag("sk-SK"), 500, 100, true, emptySet()))
+        ShadowTextToSpeech.addVoice(android.speech.tts.Voice("sk-here", java.util.Locale.forLanguageTag("sk-SK"), 300, 100, false, emptySet()))
+        waitFor("the maps") { find<View>(R.id.start).isVisible }
+        val way = RouteTest.route(RouteTest.place("Podlesok"), RouteTest.place("Kláštorisko"))!!
+        // To the right of the way
+        fun walk(metres: Double, side: Double = 0.0) = way.spot(metres).let { p ->
+            val q = way.spot(metres + 10)
+            val far = Math.hypot(q.e - p.e, q.n - p.n)
+            Utm.toDegrees(p.e + (q.n - p.n) / far * side, p.n - (q.e - p.e) / far * side)
+        }.let { (lat, lon) -> gps(lat, lon, 15_000) }
+        fun said() = ShadowTextToSpeech.getLastTextToSpeechInstance()?.let { shadowOf(it).lastSpokenText }
+        fun notice() = shadowOf(app.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).getNotification(1)?.extras
+
+        click(R.id.start_map)
+        walk(0.0)
+        waitFor("the position") { map.me != null }
+        search("klastorisko")
+        action("Trasa sem")
+        waitFor("the route") { title == "Moja poloha – Kláštorisko" }
+        mapPicture("map_before")
+        action("Navigovať")
+        press(android.app.AlertDialog.BUTTON_NEGATIVE) // the advice about the battery
+        service = Robolectric.buildService(RecordService::class.java).create().startCommand(0, 1)
+        waitFor("the service") { RecordService.recorder != null && RecordService.guide != null }
+        walk(5.0)
+        waitFor("the voice") { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
+        shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener?.onInit(android.speech.tts.TextToSpeech.SUCCESS)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        assertEquals(false, Voice.missing)
+        assertEquals("sk-here", ShadowTextToSpeech.getLastTextToSpeechInstance().voice.name)
+        assertTrue("${said()}", said()!!.startsWith("Do cieľa je to 4,8 kilometra, asi 1 hodinu a "))
+        for (i in 1..9) walk(5.0 + i * 15)
+        assertTrue(title, Regex("↖ O (1[789]0|2[012]0)\u00A0m drž sa vľavo, po červenej").matches(title))
+        assertTrue(facts, facts.startsWith("Ostáva 4,7"))
+        assertEquals(title, notice()!!.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+        assertTrue(notice()!!.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().startsWith("Do cieľa 4,7"))
+        map.azimuth = -2.2
+        map.course = -2.2
+        repeat(40) { activity.window.decorView.draw(Canvas(Bitmap.createBitmap(800, 1760, Bitmap.Config.ARGB_8888))) }
+        mapPicture("map_leading")
+        for (i in 10..21) walk(5.0 + i * 15)
+        walk(325.0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        assertEquals("Teraz drž sa vľavo, po červenej. Potom o 70 metrov vľavo po červenej.", said())
+
+        // Away from the route, without the voice
+        action("Hlas vypnúť")
+        for (i in 1..5) walk(320.0, i * 25.0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        assertTrue(title, title.startsWith("Mimo trasy, vráť sa "))
+        assertEquals("Teraz drž sa vľavo, po červenej. Potom o 70 metrov vľavo po červenej.", said())
+        mapPicture("map_astray")
+        action("Hlas zapnúť")
+        for (i in 4 downTo 0) walk(320.0, i * 25.0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        assertEquals("Si späť na trase.", said())
+
+        // Android ends the app, the service finds the route again
+        service!!.destroy()
+        assertEquals(null, RecordService.guide)
+        service = Robolectric.buildService(RecordService::class.java).create().startCommand(0, 1)
+        waitFor("the route in the service") { RecordService.guide != null }
+        walk(350.0)
+        walk(360.0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        assertTrue(title, title.startsWith("← O ") && title.endsWith("vľavo po červenej"))
+
+        // The navigation ends, the recording goes on
+        action("Stop")
+        assertEquals(null, RecordService.guide)
+        assertTrue(RecordService.recorder != null)
+        assertEquals("Moja poloha – Kláštorisko", title)
+        action("Zrušiť")
+        assertEquals("", title)
+    }
+
     private var clock = System.currentTimeMillis()
 
-    private fun gps(latitude: Double, longitude: Double) {
+    private fun gps(latitude: Double, longitude: Double, pause: Long = 30_000) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2100)) // more often Android does not tell the position
         val manager = activity.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         shadowOf(manager).simulateLocation(Location(LocationManager.GPS_PROVIDER).apply {
@@ -298,7 +380,7 @@ class AppTest {
             this.longitude = longitude
             altitude = 1400.0
             accuracy = 6f
-            clock += 30_000 // a walk of some 30 m
+            clock += pause // a walk of some 30 m
             time = clock
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         })

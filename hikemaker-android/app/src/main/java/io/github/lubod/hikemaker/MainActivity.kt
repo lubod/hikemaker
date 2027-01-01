@@ -573,6 +573,11 @@ class MainActivity : ComponentActivity(), MapPage.Host {
 
     override fun batterySettings() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
+    override fun voiceSettings() {
+        // Not every phone has this page
+        runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }.onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+
     override fun export(hike: Hikes.Saved) {
         // Android may end the app while the user chooses the folder
         prefs.edit().putString("exporting", hike.file.name).apply()

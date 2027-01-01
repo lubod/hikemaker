@@ -270,6 +270,37 @@ class Network(data: ByteArray) {
         return made.route(a.away, b.away)
     }
 
+    /** A place where a route comes to other trails: its point and the azimuths of those it does not take. */
+    class Junction(val i: Int, val others: List<Double>)
+
+    fun junctions(r: Route): List<Junction> {
+        val found = ArrayList<Junction>()
+        for (i in 0 until r.size - 1) {
+            val come = r.edgeAt(i)
+            val go = r.edgeAt(i + 1)
+            if (come == go) continue
+            fun here(point: Int) = hypot(EAST + e[point] - r.e[i], NORTH + n[point] - r.n[i]) < 0.5
+            val node = if (here(first[come])) from[come] else if (here(first[come + 1] - 1)) to[come] else continue
+            val others = ArrayList<Double>()
+            for (k in links[node].distinct()) {
+                if (k == come || k == go) continue
+                if (from[k] == node) others.add(azimuth(k, true))
+                if (to[k] == node) others.add(azimuth(k, false))
+            }
+            if (others.isNotEmpty()) found.add(Junction(i, others))
+        }
+        return found
+    }
+
+    /** Where an edge leads from its start, or from its end back. */
+    private fun azimuth(k: Int, along: Boolean): Double {
+        val a = if (along) first[k] else first[k + 1] - 1
+        val step = if (along) 1 else -1
+        var i = a
+        do i += step while (i + step in first[k] until first[k + 1] && hypot(e[i] - e[a], n[i] - n[a]) < 25)
+        return kotlin.math.atan2((e[i] - e[a]).toDouble(), (n[i] - n[a]).toDouble())
+    }
+
     /** Minutes from a spot to the end of its edge, or back to its start. */
     private fun minutesFrom(s: Spot, along: Boolean): Float {
         var sum = 0.0
@@ -353,6 +384,9 @@ class Route(
     }
 
     fun edgeAt(i: Int): Int = edge[i]
+
+    /** The first point behind a distance. */
+    fun after(distance: Double): Int = at.binarySearch(minOf(distance + 0.1, length)).let { if (it >= 0) it else -it - 1 }.coerceIn(1, size - 1)
 
     /** Kinds of chains (1), rungs (2) and ladders (3) on the way. */
     val aids: Set<Int> get() = mark.map { it.toInt() and 3 }.toSet() - 0
