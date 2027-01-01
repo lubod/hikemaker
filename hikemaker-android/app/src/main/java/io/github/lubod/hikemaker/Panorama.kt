@@ -72,7 +72,9 @@ class Panorama(
             }
             val lines = join(tops, away, count)
             val sky = FloatArray(COLUMNS) { tops[it * RIDGES + count[it] - 1] }
-            val seen = places.parallelStream().map { see(land, e, n, eye, sky, it) }.toArray().filterIsInstance<Seen>().sortedByDescending { it.score }
+            // A hill of 500 m means nothing below the Tatras and a lot where nothing is higher
+            val high = places.maxOf { if (it.kind == Kind.PEAK && hypot(it.e - e, it.n - n) < 40000) it.ground else 500.0 }.coerceAtMost(2500.0)
+            val seen = places.parallelStream().map { see(land, e, n, eye, sky, high, it) }.toArray().filterIsInstance<Seen>().sortedByDescending { it.score }
             return Panorama(e, n, ground, lines.first, lines.left, lines.right, lines.distance, sky, seen, if (picture) shot(land, e, n, eye) else null)
         }
 
@@ -133,7 +135,7 @@ class Panorama(
             return Lines(first, left.copyOf(size), right.copyOf(size), distance.copyOf(size))
         }
 
-        private fun see(land: Land, e: Double, n: Double, eye: Double, sky: FloatArray, p: Place): Seen? {
+        private fun see(land: Land, e: Double, n: Double, eye: Double, sky: FloatArray, high: Double, p: Place): Seen? {
             val de = p.e - e
             val dn = p.n - n
             val d = hypot(de, dn)
@@ -150,7 +152,7 @@ class Panorama(
             val c = Math.floorMod((atan2(de, dn) / (2 * PI) * COLUMNS).roundToInt(), COLUMNS)
             val onSkyline = (-1..1).all { sky[Math.floorMod(c + it, COLUMNS)] < s + 0.004 }
             val score = if (p.kind == Kind.PEAK) {
-                sqrt(min(0.6, max(p.alone / d, if (onSkyline) 0.8 * free(sky, c, s) else 0.0))) * (0.25 + (p.ground / 2500).pow(2)) * exp(-d / 50000) * (if (p.note.isEmpty()) 1.0 else 1.5)
+                sqrt(min(0.6, max(p.alone / d, if (onSkyline) 0.8 * free(sky, c, s) else 0.0))) * (0.25 + (p.ground / high).pow(2)) * exp(-d / 50000) * (if (p.note.isEmpty()) 1.0 else 1.5)
             } else {
                 p.kind.weight * (1 - d / p.kind.reach) * 0.9
             }
