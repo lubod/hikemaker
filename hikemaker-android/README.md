@@ -1,6 +1,6 @@
 # HikeMaker for Android (prototype)
 
-Point the phone at the mountains and the app writes their names, heights and distances over the camera picture. A hiking map finds the way over marked trails, shows its profile and records the hike, and every route can be walked through in 3D as in a game. All this works in the Western and High Tatras, the Low Tatras, the Slovak Paradise, the Little Carpathians (from Devín to Nové Mesto nad Váhom) and up to 40 km around them, without the internet. The app does not even ask Android for the internet permission, so neither the picture nor the position can leave the phone.
+Point the phone at the mountains and the app writes their names, heights and distances over the camera picture. A hiking map finds the way over marked trails, shows its profile and records the hike, and every route can be walked through in 3D as in a game. All this works in the Western and High Tatras, the Low Tatras, the Slovak Paradise, the Little Carpathians (from Devín to Nové Mesto nad Váhom) and up to 40 km around them, without the internet. The app does not even ask Android for the internet permission, so neither the picture nor the position can leave the phone. Hikes and settings are also left out of the cloud backup of Android.
 
 It is a native app (Kotlin, CameraX) and not a part of the Godot game, but it uses the same heights and trails: Gradle takes them from `hikemaker-godot/assets/terrain` when it builds the app. Only the Little Carpathians, which the game does not have, are kept here in `land/`, with a height every 10 m.
 
@@ -18,7 +18,7 @@ It is a native app (Kotlin, CameraX) and not a part of the Godot game, but it us
 - **Stories:** the name, history, legends, first climbs and views of more than 2,000 summits, huts, tarns, castles, caves and villages, shortened from the Slovak Wikipedia and kept in the app. They open from the map, from the camera picture and from the list of places nearby, and the phone can read them aloud.
 - **Info:** what the phone says about its compass and GPS, the corrections and the angle of the lens. Useful with reports about a wrong position of the names.
 
-Not done yet: the release in Google Play.
+Not done yet: the release in Google Play. What is ready for it and what is left is in [`PLAY.md`](PLAY.md), the privacy policy in [`PRIVACY.md`](PRIVACY.md).
 
 The routes follow data from OpenStreetMap. The app knows the trails that are closed in winter with their dates, goes around them when it can and warns when it cannot. It knows nothing about snow, the weather and closures of the last days. The turns are those of marked trails; paths without marks that branch off are on the map, but the voice does not mention them. On the Polish side there are no trails on the map.
 
@@ -28,12 +28,12 @@ Needs JDK 17 and the Android SDK (platform 36, its path in `local.properties` or
 
 ```bash
 cd hikemaker-android
-./gradlew testReleaseUnitTest   # 63 tests; pictures of the screens and of the 3D walk are in app/build/pictures
+./gradlew testReleaseUnitTest   # 65 tests; pictures of the screens and of the 3D walk are in app/build/pictures
 ./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 190 MB with all the maps
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-The prototype is signed with the debug key of the computer that builds it. Android 10 or newer is needed. The tests draw the 3D walk really, with the OpenGL ES of this computer (Mesa on Linux, also without a graphics card).
+The APK is signed with the debug key of the computer that builds it, the bundle for Google Play with a key of its own (see `PLAY.md`). Android 10 or newer is needed. The tests draw the 3D walk really, with the OpenGL ES of this computer (Mesa on Linux, also without a graphics card).
 
 ## How it works
 
@@ -55,7 +55,8 @@ The prototype is signed with the debug key of the computer that builds it. Andro
 | `Scene.kt`, `Gl.kt` | Draws the 3D land, the person and the sky with OpenGL ES 3 |
 | `Ground.kt`, `Carpet.kt`, `Plants.kt`, `Things.kt` | The land in squares of several sizes, trails and waters painted on it, trees and grass, huts and the flag of the goal |
 | `WalkView.kt`, `WalkPage.kt`, `Signs.kt` | The moving picture with its own thread, the page around it, names and fingers |
-| `MainActivity.kt`, `Camera.kt`, `Senses.kt` | The screen, CameraX, sensors and position |
+| `MainActivity.kt`, `Camera.kt`, `Senses.kt` | The screen, CameraX, sensors and position, the agreement with the position in the background, sources and licences |
+| `StoreTest.kt`, `store/` | Not a test: pictures for Google Play from the real screens; texts of its page |
 | `tools/build_land.py` | Makes `land/` from DMR 5.0, AWS Terrain Tiles and OpenStreetMap |
 | `tools/dmr_zip.py` | Reads pieces of DMR 5.0 from the national ZIP of 183 GB without downloading it all |
 | `tools/build_map.py` | Makes `assets/map/`: the network of trails, roads and waters from OpenStreetMap, rough heights and the cover of the land |

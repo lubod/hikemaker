@@ -1,6 +1,7 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.time.Duration
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -30,6 +31,13 @@ val copyLand = tasks.register<Sync>("copyLand") {
     }
 }
 
+// Google Play takes only bundles signed by the upload key, which is kept outside of the repository: bundleRelease -Pplay
+val playKey = if (!hasProperty("play")) null else Properties().apply {
+    val file = File(System.getenv("HIKEMAKER_PLAY_KEY") ?: "${System.getProperty("user.home")}/.config/hikemaker/play.properties")
+    require(file.exists()) { "The upload key is missing, $file should say storeFile, storePassword, keyAlias and keyPassword" }
+    file.inputStream().use(::load)
+}
+
 android {
     namespace = "io.github.lubod.hikemaker"
     compileSdk = 36
@@ -38,17 +46,23 @@ android {
         applicationId = "io.github.lubod.hikemaker"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6"
+        versionCode = 7
+        versionName = "0.7"
     }
 
+    if (playKey != null) signingConfigs.create("play") {
+        storeFile = file(playKey.getProperty("storeFile"))
+        storePassword = playKey.getProperty("storePassword")
+        keyAlias = playKey.getProperty("keyAlias")
+        keyPassword = playKey.getProperty("keyPassword")
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // The prototype is installed by hand; Google Play will need a key of its own
-            signingConfig = signingConfigs.getByName("debug")
+            // The APK that is installed by hand keeps the key of this computer, so that it still replaces the older ones
+            signingConfig = signingConfigs.getByName(if (playKey != null) "play" else "debug")
         }
     }
     compileOptions {
@@ -69,6 +83,7 @@ android {
                 it.timeout.set(Duration.ofMinutes(4))
                 it.systemProperty("land", landAssets.get().asFile.path)
                 it.systemProperty("pictures", layout.buildDirectory.dir("pictures").get().asFile.path)
+                if (hasProperty("store")) it.systemProperty("store", layout.buildDirectory.dir("store").get().asFile.path)
             }
         }
     }
