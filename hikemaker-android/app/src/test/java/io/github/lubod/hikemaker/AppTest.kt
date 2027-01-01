@@ -198,7 +198,7 @@ class AppTest {
         press(android.app.AlertDialog.BUTTON_NEGATIVE)
         // Further to the next hut and then the other way round
         search("zbojnicka chata")
-        action("Pokračovať sem")
+        action("Ďalej sem")
         waitFor("the longer route") { title == "Hrebienok – Zbojnícka chata" }
         mapPicture("map_further")
         action("Naopak")

@@ -235,10 +235,20 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     /** Keeps the position in the part of the screen that nothing covers, lower when the way ahead is up. */
     private fun hold() {
-        val at = me?.takeIf { following } ?: return
-        val (x, y) = upright((width + leftInset) / 2f, topInset + (height - topInset - bottomInset) * if (ahead) 0.7f else 0.5f)
-        e = at.e - (x - width / 2) * mpp
-        n = at.n + (y - height / 2) * mpp
+        me?.takeIf { following }?.let { put(it.e, it.n, if (ahead) 0.7f else 0.5f) }
+    }
+
+    private fun put(pe: Double, pn: Double, down: Float) {
+        val (x, y) = upright((width + leftInset) / 2f, topInset + (height - topInset - bottomInset) * down)
+        e = pe - (x - width / 2) * mpp
+        n = pn + (y - height / 2) * mpp
+    }
+
+    /** Shows the point in the middle of the part of the screen that nothing covers. */
+    fun show(pe: Double, pn: Double, scale: Double = mpp) {
+        following = false
+        centre(pe, pn, scale)
+        put(pe, pn, 0.5f)
     }
 
     private fun eastAt(x: Float) = e + (x - width / 2) * mpp

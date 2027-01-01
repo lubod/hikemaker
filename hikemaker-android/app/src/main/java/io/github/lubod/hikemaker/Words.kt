@@ -58,7 +58,12 @@ object Words {
         return when {
             t.last -> "⚑"
             t.fork -> if (a < 0) "↖" else "↗"
-            else -> listOf("↑", "↗", "→", "↘", "↓", "↙", "←", "↖")[((a + 360 + 22.5) / 45).toInt() % 8]
+            // The same limits as in the words
+            abs(a) < 30 -> "↑"
+            abs(a) < 55 -> if (a < 0) "↖" else "↗"
+            abs(a) < 130 -> if (a < 0) "←" else "→"
+            abs(a) > 150 -> "↓"
+            else -> if (a < 0) "↙" else "↘"
         }
     }
 

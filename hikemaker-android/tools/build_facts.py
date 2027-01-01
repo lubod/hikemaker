@@ -61,6 +61,8 @@ SIGHT = re.compile(
     r"kaplnka|observatórium|arborétum|studnička|lanovka|lanová dráha|lesná železnica|skalné okno|mačie diery|kolkáreň|meandre)\b", re.I)
 NO_SIGHT = re.compile(r"železničná|trať|ulica|stanica|škola|areál|obec|okres|rieka|tunel|Kostol|K Železnej", re.I)
 WATER = re.compile(r"\b(pleso|plesá|jazero|vodopády?)\b", re.I)
+# Old spellings of the name year by year: "1773 – Letanowcze." Nobody reads them on a hike
+SPELLING = re.compile(r"^(Vývin názv|(Nemeck|Maďarsk|Poľsk)\w+ názov:)|^1\d{3}[\d, –-]*[-–] ?(\([^)]*\) ?|[A-ZÁ-Ž][\w-]*[,/ ]*|seu |[-–] )+\.?$")
 WEAK = re.compile(r"smeruje|pokračuje|rázsoch|susedn|klesá|oddeľuj|vybieha|hrebe[nň]", re.I)
 
 
@@ -223,7 +225,7 @@ def choose(part: str, most: int, weak: bool) -> str:
             # Lists of old names and numbers
             if s.count(",") > 7 and len(re.findall(r"\d{4}", s)) > 4:
                 continue
-            if DULL.search(s) or weak and WEAK.search(s) or len(s) < 12 or not s[0].isupper() and not s[0].isdigit() and s[0] not in "„\"":
+            if DULL.search(s) or SPELLING.search(s) or weak and WEAK.search(s) or len(s) < 12 or not s[0].isupper() and not s[0].isdigit() and s[0] not in "„\"":
                 continue
             s = s.rstrip(".:;, ") + "."
             if size + len(s) > most:

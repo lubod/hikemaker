@@ -106,8 +106,9 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         page.isVisible = true
         if (place != null) {
             choose(place)
-            map.following = false
-            map.centre(place.e, place.n, min(map.mpp, NEAR / density()))
+            val scale = min(map.mpp, NEAR / density())
+            map.show(place.e, place.n, scale)
+            map.post { if (chosen == place) map.show(place.e, place.n, scale) } // the panel has its new height
         } else if (chosen == null && viewed == null && route == null) {
             follow()
         }
