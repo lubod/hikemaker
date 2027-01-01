@@ -104,7 +104,7 @@ class Area private constructor(val name: String, private val files: Files, json:
         val needCoarse = far < Land.REACH && coarse.tiles[i] == null
         if (!needFine && !needCoarse) null else Runnable {
             val heights = unpack(files.read("$name/dem_${x}_$z.bin"), TILE, TILE * TILE)
-            if (needCoarse) coarse.tiles[i] = highest(heights, thin)
+            if (needCoarse) coarse.tiles[i] = if (thin == 1) heights else highest(heights, thin) // the same array serves both
             if (needFine) fine.tiles[i] = heights
         }
     }
@@ -189,7 +189,7 @@ class Land(files: Files, names: List<String> = MAPS) {
     fun mapped(e: Double, n: Double): Boolean = areas.any { it.fine.covers(e, n) }
 
     companion object {
-        val MAPS = listOf("slovensky_raj", "tatry", "nizke_tatry", "male_karpaty") // the finest one first
+        val MAPS = listOf("slovensky_raj", "tatry", "nizke_tatry", "male_karpaty", "male_karpaty_sever") // the finest one first
         const val FINE = 6000.0 // metres with the full detail
         const val REACH = 80000.0
     }

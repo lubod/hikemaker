@@ -35,8 +35,8 @@ sys.path.insert(0, str(ROOT / "hikemaker-godot" / "tools"))
 
 import build_tatry_route as btr  # noqa: E402
 
-MAPS = ("slovensky_raj", "tatry", "nizke_tatry", "male_karpaty")  # the finest one first
-BBOXES = {"overpass_android_peaks.json": (48.4, 18.5, 49.75, 21.2), "overpass_male_karpaty_peaks.json": (47.55, 16.15, 49.05, 18.75)}
+MAPS = ("slovensky_raj", "tatry", "nizke_tatry", "male_karpaty", "male_karpaty_sever")  # the finest one first
+BBOXES = {"overpass_android_peaks.json": (48.4, 18.5, 49.75, 21.2), "overpass_male_karpaty_peaks.json": (47.55, 16.15, 49.25, 18.75)}
 TILE_N = 1024
 QUERY = """[out:json][timeout:170];
 node["natural"~"^(peak|volcano)$"]["name"]({b});

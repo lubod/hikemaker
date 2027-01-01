@@ -64,11 +64,10 @@ class CoreTest {
             val rough = Data.land.height(p.e, p.n, true) - Data.land.height(p.e, p.n)
             assertTrue("$name from afar: $rough", rough > -6 && rough < 15)
         }
-        // The Little Carpathians have coarser heights
-        for ((name, height) in listOf("Záruby" to 768, "Devínska Kobyla" to 514, "Kamzík" to 439)) {
-            val p = Data.places.first { it.name == name && it.kind == Kind.PEAK && it.e < 250000 }
+        for ((name, height) in listOf("Záruby" to 768, "Devínska Kobyla" to 514, "Kamzík" to 439, "Veľká homoľa" to 709, "Bradlo" to 543)) {
+            val p = Data.places.first { it.name == name && it.kind == Kind.PEAK && it.e < 250000 && it.n < 5420000 }
             Data.land.prepare(p.e, p.n)
-            assertEquals(name, height.toDouble(), Data.land.height(p.e, p.n), 15.0)
+            assertEquals(name, height.toDouble(), Data.land.height(p.e, p.n), 4.0)
         }
         // Between the maps and beyond them
         val liptov = Utm.fromDegrees(49.083, 19.612)
@@ -194,7 +193,7 @@ class CoreTest {
         assertTrue(Data.places.size > 6000)
         assertEquals(Data.places.size, Data.places.count { Data.land.covers(it.e, it.n) })
         assertTrue(Data.places.all { it.name.isNotBlank() && it.ground > 50 })
-        assertTrue(Data.places.all { hypot(it.e - 430000, it.n - 5430000) < 140000 || hypot(it.e - 218480, it.n - 5362980) < 90000 })
+        assertTrue(Data.places.all { hypot(it.e - 430000, it.n - 5430000) < 140000 || hypot(it.e - 233840, it.n - 5378340) < 110000 })
     }
 
     companion object {

@@ -3,7 +3,8 @@
 
 Usage: build_land.py [area ...]
 
-Heights: AWS Terrain Tiles (about 25 m), in the format of the game (hikemaker-godot/tools/range_dem.py). Marked trails and places: OpenStreetMap. The downloads stay in ~/.cache/hikemaker.
+Heights: ÚGKK SR DMR 5.0 (LiDAR, CC BY 4.0) in Slovakia, read by dmr_zip.py, and AWS Terrain Tiles abroad and around; in the format
+of the game (hikemaker-godot/tools/range_dem.py). Marked trails and places: OpenStreetMap. The downloads stay in ~/.cache/hikemaker.
 """
 
 from __future__ import annotations
@@ -24,13 +25,19 @@ OUT = ROOT / "hikemaker-android" / "land"
 sys.path.insert(0, str(ROOT / "hikemaker-godot" / "tools"))
 
 import build_tatry_route as btr  # noqa: E402
+import dmr_zip  # noqa: E402
 import range_dem  # noqa: E402
 
 # South-west corner (EPSG:3046), tiles of 1024 x 1024 heights, metres between heights
 AREAS = {
     "male_karpaty": {"title": "Malé Karpaty", "e_min": 198000.0, "n_min": 5342500.0, "tiles": (4, 4), "spacing": 10.0},
+    "male_karpaty_sever": {"title": "Malé Karpaty, sever", "e_min": 228720.0, "n_min": 5373220.0, "tiles": (4, 4), "spacing": 10.0},
 }
 BBOX = (48.05, 16.60, 48.95, 18.15)
+LEVEL = 1  # overview of DMR 5.0 with a height every 4 metres
+HALF = 10.0 / 4.0 / 2.0  # half a cell of the map in cells of the overview
+GEOID = 43.9  # height of the sea level above the ellipsoid, from the summits
+NAN = float("nan")
 COLORS = ("red", "blue", "green", "yellow")
 QUERIES = {
     "trails": '[out:json][timeout:170];relation["route"~"^(hiking|foot)$"]({b});out body;way(r);out body;>;out skel qt;',
@@ -63,40 +70,59 @@ def fetch(name: str) -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8"))["elements"]
 
 
+def window(at: float, count: int) -> tuple[int, list[float]]:
+    """First height of an overview and the weights of those that lie within half a cell of the map from a point."""
+    lo, hi = at - HALF, at + HALF
+    first, last = math.floor(lo), math.ceil(hi)
+    return first, [(min(hi, k + 1) - max(lo, k)) / (2 * HALF) for k in range(first, last)] if 0 <= first and last <= count else []
+
+
 def _strip(job: tuple) -> bytes:
+    """Heights above the ellipsoid of some rows of the map, NaN abroad."""
     e_min, n_max, spacing, width, first, last = job
-    pix = range_dem.PixelMap(range_dem.Terrarium(13), e_min - 200, n_max - last * spacing - 200, e_min + width * spacing + 200, n_max - first * spacing + 200)
-    return array.array("f", (pix.height(e_min + c * spacing, n_max - r * spacing) for r in range(first, last) for c in range(width))).tobytes()
+    src = dmr_zip.Overview(LEVEL, range_dem.CACHE_DIR)
+    c0, c1 = tile_range(e_min - spacing, e_min + width * spacing, src)
+    cols = [window((e_min + c * spacing - dmr_zip.WEST) / src.step - c0 * dmr_zip.SIDE, (c1 - c0 + 1) * dmr_zip.SIDE) for c in range(width)]
+    bands: dict[int, list[array.array]] = {}
+    out = array.array("f")
+    for r in range(first, last):
+        top, wy = window((dmr_zip.NORTH - n_max + r * spacing) / src.step, src.height)
+        lines = []
+        for y in range(top, top + len(wy)):
+            if y // dmr_zip.SIDE not in bands:
+                bands = {k: v for k, v in bands.items() if k >= y // dmr_zip.SIDE - 1}
+                bands[y // dmr_zip.SIDE] = src.band(y // dmr_zip.SIDE, c0, c1)
+            lines.append(bands[y // dmr_zip.SIDE][y % dmr_zip.SIDE])
+        mixed = [sum(v * k for v, k in zip(column, wy)) for column in zip(*lines)]
+        for left, wx in cols:
+            v = sum(mixed[left + i] * k for i, k in enumerate(wx))
+            out.append(v if 50.0 < v < 2800.0 else NAN)
+    return out.tobytes()
+
+
+def tile_range(e0: float, e1: float, src: dmr_zip.Overview) -> tuple[int, int]:
+    size = dmr_zip.SIDE * src.step
+    return max(0, int((e0 - dmr_zip.WEST) // size)), min(src.across - 1, int((e1 - dmr_zip.WEST) // size))
 
 
 def heights(grid: range_dem.Grid) -> array.array:
     """Heights above sea level of the whole grid."""
-    lat0, lon0 = range_dem.utm34n_to_latlon(grid.e_min - 400, grid.n_min - 400)
-    lat1, lon1 = range_dem.utm34n_to_latlon(grid.e_min + grid.size_x + 400, grid.n_max + 400)
-    world = range_dem.Terrarium(13)
-    # The grid is turned a little against the meridians, so one more tile on each side
-    (x0, y1), (x1, y0) = world.pixel_pos(lat0, lon0), world.pixel_pos(lat1, lon1)
-    wanted = [(x, y) for x in range(int(x0) // 256 - 1, int(x1) // 256 + 2) for y in range(int(y0) // 256 - 1, int(y1) // 256 + 2)]
     t0 = time.monotonic()
-    with concurrent.futures.ThreadPoolExecutor(8) as ex:
-        list(ex.map(lambda t: save_tile(*t), wanted))
-    print(f"[DEM] {len(wanted)} tiles ({time.monotonic() - t0:.0f} s)", flush=True)
+    src = dmr_zip.Overview(LEVEL, range_dem.CACHE_DIR)
+    size = dmr_zip.SIDE * src.step
+    c0, c1 = tile_range(grid.e_min - grid.spacing, grid.e_min + grid.size_x, src)
+    rows = range(int((dmr_zip.NORTH - grid.n_max - grid.spacing) // size), int((dmr_zip.NORTH - grid.n_min + grid.spacing) // size) + 1)
+    with concurrent.futures.ThreadPoolExecutor(3) as ex:
+        got = sum(len(part) for part in ex.map(lambda r: src.row(r, c0, c1), rows))
+    print(f"[DEM] {len(rows)} rows of DMR 5.0, {got / 1e6:.0f} MB ({time.monotonic() - t0:.0f} s)", flush=True)
     jobs = [(grid.e_min, grid.n_max, grid.spacing, grid.w, r, min(grid.h, r + 128)) for r in range(0, grid.h, 128)]
     dem = array.array("f")
     with concurrent.futures.ProcessPoolExecutor(12) as ex:
         for part in ex.map(_strip, jobs):
             dem.frombytes(part)
-    print(f"[DEM] {grid.w} x {grid.h} heights, {min(dem):.0f} to {max(dem):.0f} m ({time.monotonic() - t0:.0f} s)", flush=True)
+    filled = range_dem.fill_abroad(grid, dem, GEOID)
+    print(f"[DEM] {grid.w} x {grid.h} heights, {100.0 * filled / len(dem):.0f} % from AWS, {min(dem) - GEOID:.0f} to {max(dem) - GEOID:.0f} m ({time.monotonic() - t0:.0f} s)", flush=True)
     return dem
-
-
-def save_tile(x: int, y: int) -> None:
-    path = range_dem.CACHE_DIR / f"terrarium_13_{x}_{y}.png"
-    if not path.exists():
-        req = urllib.request.Request(range_dem.TERRARIUM_URL.format(z=13, x=x, y=y), headers={"User-Agent": "trail-map-builder/1.0"})
-        raw = urllib.request.urlopen(req, timeout=60).read()
-        path.with_suffix(".tmp").write_bytes(raw)
-        path.with_suffix(".tmp").replace(path)
 
 
 def trails(grid: range_dem.Grid) -> list[dict]:
@@ -172,9 +198,9 @@ def build(name: str) -> None:
     base = math.floor(min(dem)) - 1.0
     size = range_dem.write_tiles(grid, dem, base, out)
     meta = {
-        "route_id": name, "region_name": cfg["title"], "source_dem": "AWS Terrain Tiles", "source_osm": "OpenStreetMap contributors (ODbL)", "crs": "EPSG:3046",
+        "route_id": name, "region_name": cfg["title"], "source_dem": "ÚGKK SR DMR 5.0 (CC BY 4.0), AWS Terrain Tiles", "source_osm": "OpenStreetMap contributors (ODbL)", "crs": "EPSG:3046",
         "tiles": [grid.tiles_x, grid.tiles_z], "tile_size": range_dem.TILE_N, "vertex_spacing": grid.spacing, "elevation_offset_m": 0.0, "e0": grid.e0, "n0": grid.n0,
-        "height_base": base, "height_step": range_dem.QUANT, "horizon": range_dem.write_horizon(grid, out),
+        "height_base": round(base - GEOID, 3), "height_step": range_dem.QUANT, "horizon": range_dem.write_horizon(grid, out),
     }
     content = {"trails": trails(grid), "landmarks": landmarks(grid)}
     parts = [f'"meta": {json.dumps(meta, ensure_ascii=False)}']
