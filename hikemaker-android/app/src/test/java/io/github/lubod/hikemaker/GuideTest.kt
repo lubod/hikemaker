@@ -177,4 +177,19 @@ class GuideTest {
         assertEquals(listOf("10 metrov", "120 metrov", "1 kilometer", "1,2 kilometra", "3 kilometre", "12 kilometrov", "25 kilometrov"), listOf(3.0, 118.0, 996.0, 1234.0, 2980.0, 12010.0, 25300.0).map(Words::saidDistance))
         assertEquals(listOf("1 minútu", "4 minúty", "25 minút", "1 hodinu", "2 hodiny a 35 minút", "5 hodín"), listOf(0.2, 4.0, 26.0, 61.0, 154.0, 300.0).map(Words::saidTime))
     }
+
+    /** The direction without the help of the phone: to the east, then to the north, and none for a person who stands. */
+    @Test
+    fun directionFromSteps() {
+        val steps = Steps()
+        val random = java.util.Random(3)
+        var time = 0L
+        fun go(e: Double, n: Double): Double? {
+            time += 1000
+            return steps.move(e + random.nextGaussian(), n + random.nextGaussian(), 5.0, time)
+        }
+        for (i in 0..60) go(i * 1.2, 0.0).let { if (i > 15) assertEquals(Math.PI / 2, it!!, 0.45) }
+        for (i in 0..60) go(72.0, i * 1.2).let { if (i > 22) assertEquals(0.0, it!!, 0.45) }
+        for (i in 0..60) go(72.0, 72.0).let { if (i > 22) assertEquals(null, it) }
+    }
 }

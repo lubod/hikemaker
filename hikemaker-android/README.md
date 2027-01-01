@@ -27,7 +27,7 @@ Needs JDK 17 and the Android SDK (platform 36, its path in `local.properties` or
 
 ```bash
 cd hikemaker-android
-./gradlew testReleaseUnitTest   # 52 tests; pictures of the screens are in app/build/pictures
+./gradlew testReleaseUnitTest   # 53 tests; pictures of the screens are in app/build/pictures
 ./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 190 MB with all the maps
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```

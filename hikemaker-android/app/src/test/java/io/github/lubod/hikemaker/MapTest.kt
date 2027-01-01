@@ -93,11 +93,21 @@ class MapTest {
         view.onPoint = { e, n -> pressed = Utm.Point(e, n) }
         val start = SystemClock.uptimeMillis()
         for ((action, wait) in listOf(MotionEvent.ACTION_DOWN to 1200L, MotionEvent.ACTION_UP to 0L)) {
-            MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, 400f, 680f, 0).let { view.dispatchTouchEvent(it); it.recycle() }
+            MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, 400f, 696.4f, 0).let { view.dispatchTouchEvent(it); it.recycle() }
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(wait))
         }
         assertEquals(at.e + 600 * Math.sin(2.0), pressed!!.e, 2.0)
         assertEquals(at.n + 600 * Math.cos(2.0), pressed.n, 2.0)
+        // The position stays over the panel
+        view.bottomInset = 880
+        repeat(2) { view.draw(Canvas(bitmap)) }
+        val later = SystemClock.uptimeMillis()
+        for ((action, wait) in listOf(MotionEvent.ACTION_DOWN to 1200L, MotionEvent.ACTION_UP to 0L)) {
+            MotionEvent.obtain(later, SystemClock.uptimeMillis(), action, 400f, 630.4f, 0).let { view.dispatchTouchEvent(it); it.recycle() }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(wait))
+        }
+        assertEquals(at.e, pressed.e, 2.0)
+        assertEquals(at.n, pressed.n, 2.0)
         // From the side, with the line to the route
         view.ahead = false
         view.me = MapView.Me(at.e + 300, at.n + 200, 8.0)

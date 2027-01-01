@@ -111,7 +111,15 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         }
     var topInset = 0
     var bottomInset = 0
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
     var leftInset = 0
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
 
     var e = Network.EAST
         private set
@@ -225,6 +233,14 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         }
     }
 
+    /** Keeps the position in the part of the screen that nothing covers, lower when the way ahead is up. */
+    private fun hold() {
+        val at = me?.takeIf { following } ?: return
+        val (x, y) = upright((width + leftInset) / 2f, topInset + (height - topInset - bottomInset) * if (ahead) 0.7f else 0.5f)
+        e = at.e - (x - width / 2) * mpp
+        n = at.n + (y - height / 2) * mpp
+    }
+
     private fun eastAt(x: Float) = e + (x - width / 2) * mpp
     private fun northAt(y: Float) = n - (y - height / 2) * mpp
     private fun xOf(pe: Double) = ((pe - e) / mpp + width / 2).toFloat()
@@ -249,6 +265,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         canvas.drawColor(0xFFE4E6E2.toInt())
         if (maps == null) return
         turnOn()
+        hold()
         canvas.save()
         canvas.rotate(Math.toDegrees(-top).toFloat(), width / 2f, height / 2f)
         squares(canvas)

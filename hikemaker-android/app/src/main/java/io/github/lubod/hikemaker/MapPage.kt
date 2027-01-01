@@ -146,6 +146,8 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
 
     // --- position ---
 
+    private val steps = Steps()
+
     fun onFix(fix: Location) {
         val at = Utm.fromDegrees(fix.latitude, fix.longitude)
         val first = me == null
@@ -156,8 +158,9 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             located = true
             if (route == null || chosen != null) note = if (me == null) host.trouble() else null
         }
-        // While walking the satellites know the direction better than the compass
-        map.course = if (fix.hasBearing() && fix.hasSpeed() && fix.speed > 0.8) Math.toRadians(fix.bearing.toDouble()) - Utm.convergence(fix.latitude, fix.longitude) else null
+        // While walking the satellites know the direction better than the compass, but not every phone tells it
+        val walked = steps.move(at.e, at.n, fix.accuracy.toDouble(), fix.time)
+        map.course = if (fix.hasBearing() && fix.hasSpeed() && fix.speed > 0.8) Math.toRadians(fix.bearing.toDouble()) - Utm.convergence(fix.latitude, fix.longitude) else walked
         if (!leading) guide?.move(at.e, at.n, fix.accuracy.toDouble(), fix.time) // otherwise the service does it
         if (open) refresh()
     }

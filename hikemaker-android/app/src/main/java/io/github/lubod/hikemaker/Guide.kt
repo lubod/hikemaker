@@ -258,3 +258,18 @@ private class Tracker(route: Route) {
         const val SPEEDS = 40
     }
 }
+
+/** The direction of walking from the last positions. */
+class Steps {
+    private class Step(val e: Double, val n: Double, val time: Long)
+
+    private val last = ArrayDeque<Step>()
+
+    /** Returns the azimuth in radians, or null when the person has not gone far enough to know it. */
+    fun move(e: Double, n: Double, accuracy: Double, time: Long): Double? {
+        while (last.isNotEmpty() && (time - last.first().time > 20_000 || time < last.last().time)) last.removeFirst()
+        val from = last.lastOrNull { hypot(e - it.e, n - it.n) > max(12.0, 1.5 * accuracy) }
+        last.addLast(Step(e, n, time))
+        return from?.let { atan2(e - it.e, n - it.n) }
+    }
+}
