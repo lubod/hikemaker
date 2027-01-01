@@ -103,7 +103,7 @@ ssh -L 8080:127.0.0.1:8080 <user>@<server>
 
 Useful options: `--quality laptop|low|high|ultra`, `--res WxH`, `--hidpi`, `--fps N`, `--bitrate KBPS`, `--editor`, `--perf-log`.
 
-A web control panel (`web-control/`, served on Prod Sites Hub at `https://hub.home.met-hub.com/hikemaker/`) talks to the lightweight host API (`hikemaker-godot/tools/control_server.py` on `100.64.0.7:8087`, managed by `hikemaker-ctl.service`) to start, stop, restart, configure quality/FPS/bitrate/scaling, and inspect recent logs directly from the browser.
+A web control panel (`web-control/`, served on Prod Sites Hub, whose address the service takes from `HIKEMAKER_HUB_URL`) talks to the lightweight host API (`hikemaker-godot/tools/control_server.py` on `100.64.0.7:8087`, managed by `hikemaker-ctl.service`) to start, stop, restart, configure quality/FPS/bitrate/scaling, and inspect recent logs directly from the browser.
 
 CLI flags supported directly by Godot after `--`: `--quality <preset>`, `--fps-cap <N>`, `--perf-log`, `--perf-exit <N>`.
 
