@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HikeMaker</string>
+    <string name="welcome">Ktorý je to kopec?</string>
+    <string name="welcome_text">Namier telefón na hory a uvidíš ich názvy, výšku a vzdialenosť. Funguje v Tatrách, Nízkych Tatrách, Slovenskom raji a v ich okolí, aj bez internetu.</string>
+    <string name="start_live">Kamera na mieste, kde som</string>
+    <string name="start_place">Pozrieť sa z iného miesta</string>
+    <string name="privacy">Aplikácia nemá prístup na internet. Obraz z kamery ani poloha neopustia telefón.</string>
+    <string name="loading">Načítavam mapy…</string>
+    <string name="searching">Hľadám polohu. Pod holým nebom to ide rýchlejšie.</string>
+    <string name="location_off">Zapni v telefóne polohu.</string>
+    <string name="counting">Počítam výhľad…</string>
+    <string name="outside">Tu ešte nemáme mapu. Ťukni na „Pozrieť sa z…“ a vyber si miesto.</string>
+    <string name="poor_compass">Kompas je nepresný. Opíš telefónom vo vzduchu osmičku.</string>
+    <string name="refused">Bez presnej polohy neviem, ktoré hory máš pred sebou. Povoľ ju v nastaveniach, alebo sa pozri z vybraného miesta.</string>
+    <string name="settings">Nastavenia</string>
+    <string name="close">Zavrieť</string>
+    <string name="done">Hotovo</string>
+    <string name="reset">Vynulovať</string>
+    <string name="align">Zarovnať</string>
+    <string name="align_hint">Potiahni obrys prstom, aby sadol na hory. Dvoma prstami zmeníš jeho veľkosť.</string>
+    <string name="by_finger">Otáčať prstom</string>
+    <string name="by_phone">Otáčať telefónom</string>
+    <string name="names">Názvy</string>
+    <string name="look_from">Pozrieť sa z…</string>
+    <string name="look_from_here">Pozrieť sa odtiaľ</string>
+    <string name="back">Späť</string>
+    <string name="info">Info</string>
+    <string name="search">Hľadať</string>
+    <string name="looking_from">Výhľad z miesta %1$s, %2$s n. m.</string>
+    <string name="position">%1$s n. m. (±%2$d m)</string>
+    <string name="trail_away">Chodník %1$s odtiaľto, %2$s</string>
+    <string name="above_sea">%1$s n. m.</string>
+    <string name="higher">o %1$s vyššie</string>
+    <string name="lower">o %1$s nižšie</string>
+    <string name="sources">Výšky: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Miesta a chodníky: © prispievatelia OpenStreetMap.</string>
+    <string-array name="kinds">
+        <item>▲ Vrcholy</item>
+        <item>⌂ Chaty</item>
+        <item>◡ Sedlá</item>
+        <item>≈ Plesá a vodopády</item>
+        <item>◆ Zaujímavosti</item>
+        <item>★ Východiská túr</item>
+    </string-array>
+</resources>
