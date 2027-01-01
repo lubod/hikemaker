@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         click(R.id.open_map) { openMap() }
         click(R.id.start_map) { openMap() }
         click(R.id.card_look) { tapped?.let { lookFrom(it.place) } }
+        click(R.id.card_story) { tapped?.let { s -> maps.facts[s.place]?.let { Facts.show(this, s.place, it) } } }
 
         val panel = findViewById<View>(R.id.panel)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
@@ -158,6 +159,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         worker.execute {
             val read = Maps.of(this)
             main.post { if (!isDestroyed) loaded(read) }
+            read.facts // so that the first place does not wait for them
         }
     }
 
@@ -529,6 +531,9 @@ class MainActivity : ComponentActivity(), MapPage.Host {
             "${Words.side(way)} ${Words.degrees(way)}°", getString(if (rise >= 0) R.string.higher else R.string.lower, Words.metres(kotlin.math.abs(rise))),
         ).joinToString(" · ")
         text(R.id.card_facts, if (s.place.note.isEmpty()) facts else "${s.place.note}\n$facts")
+        val story = maps.facts[s.place]
+        findViewById<View>(R.id.card_story).isVisible = story != null
+        text(R.id.card_story_text, story?.short ?: "")
     }
 
     private fun message(text: String?) {

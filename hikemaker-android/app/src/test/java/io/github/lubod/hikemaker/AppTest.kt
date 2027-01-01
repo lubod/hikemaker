@@ -110,6 +110,7 @@ class AppTest {
         find<View>(R.id.info).performClick()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
         assertTrue(find<TextView>(R.id.card_title).text.endsWith(seen.place.name))
+        assertEquals(Data.maps.facts.has(seen.place), find<View>(R.id.card_story).isVisible)
         picture("app_card")
         val old = sky.panorama
         find<Button>(R.id.card_look).performClick()
@@ -166,6 +167,7 @@ class AppTest {
         mapPicture("map_empty")
         search("teryho chata")
         assertEquals("⌂ Téryho chata", title)
+        assertTrue(find<View>(R.id.map_story).isVisible && find<TextView>(R.id.map_story_text).text.startsWith("Téryho chata (hovorovo"))
         mapPicture("map_place")
         // The app does not know where the phone is
         action("Trasa sem")
@@ -368,6 +370,35 @@ class AppTest {
         assertEquals("Moja poloha – Kláštorisko", title)
         action("Zrušiť")
         assertEquals("", title)
+    }
+
+    @Test
+    fun storiesOfPlaces() {
+        waitFor("the maps") { find<View>(R.id.start).isVisible }
+        click(R.id.start_map)
+        map.centre(RouteTest.place("Marianka").e, RouteTest.place("Marianka").n, 6.0)
+        action("Zaujímavosti v okolí")
+        val near = (ShadowDialog.getLatestDialog() as android.app.AlertDialog).listView
+        val rows = (0 until near.adapter.count).map { near.adapter.getItem(it).toString() }
+        assertTrue(rows.toString(), rows.size > 10 && rows[0] == "★  Marianka" && rows.any { "Pajštún" in it })
+        picture("map_around", ShadowDialog.getLatestDialog().window!!.decorView)
+        shadowOf(near).performItemClick(0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        assertEquals("Marianka", title)
+        mapPicture("map_story")
+        click(R.id.map_story)
+        val story = ShadowDialog.getLatestDialog()
+        val text = story.window!!.decorView.let { root ->
+            val all = ArrayList<View>().apply { root.findViewsWithText(this, "legendu o pustovníkovi", View.FIND_VIEWS_WITH_TEXT) }
+            (all.single() as TextView).text.toString()
+        }
+        assertTrue(text, text.contains("CC BY-SA 4.0") && text.contains("článok „Marianka“"))
+        picture("map_story_whole", story.window!!.decorView)
+        // A place without a story has no empty line
+        press(android.app.AlertDialog.BUTTON_POSITIVE)
+        val silent = Data.places.first { it.kind == Kind.PEAK && it.alone > 300 && !Data.maps.facts.has(it) && Data.land.mapped(it.e, it.n) }
+        map.onPlace(silent)
+        assertFalse(find<View>(R.id.map_story).isVisible)
     }
 
     private var clock = System.currentTimeMillis()

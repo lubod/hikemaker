@@ -76,6 +76,14 @@
     <string name="route_closes">Od %1$s do %2$s je %3$s trasy zavretých.</string>
     <string name="route_closed_always">Pozor, %1$s trasy je pre peších zavretých.</string>
     <string name="route_winter">Vysoko v horách môže byť sneh a hroziť lavíny, over si podmienky.</string>
+    <string name="story">Čítať ďalej ›</string>
+    <string name="story_source">Zdroj: Wikipédia, článok „%1$s“, skrátené. Text je pod licenciou CC BY-SA 4.0, jeho autori sú v histórii článku.</string>
+    <string name="whole_article">Celý článok</string>
+    <string name="read_aloud">Prečítať</string>
+    <string name="no_voice">V telefóne chýba slovenský hlas.</string>
+    <string name="no_browser">V telefóne chýba prehliadač.</string>
+    <string name="around">Zaujímavosti v okolí</string>
+    <string name="nothing_around">V okolí nie je nič, o čom by sme niečo vedeli.</string>
     <string name="plan">Rozpis</string>
     <string name="turn_back">Naopak</string>
     <string name="from_here">Odtiaľto</string>
@@ -117,7 +125,7 @@
     <string name="delete">Zmazať</string>
     <string name="delete_question">Naozaj zmazať túru „%1$s“?</string>
     <string name="battery">Niektoré telefóny, napríklad Honor, vypínajú aplikácie na pozadí. Aby sa nahrávanie neprerušilo, povoľ HikeMakeru v nastaveniach batérie beh na pozadí bez obmedzenia.</string>
-    <string name="sources">Výšky: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Miesta a chodníky: © prispievatelia OpenStreetMap.</string>
+    <string name="sources">Výšky: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Miesta a chodníky: © prispievatelia OpenStreetMap. Zaujímavosti: Wikipédia, CC BY-SA 4.0.</string>
     <string-array name="aids">
         <item>reťaze</item>
         <item>stúpačky</item>

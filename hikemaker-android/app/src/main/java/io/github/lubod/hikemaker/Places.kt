@@ -17,7 +17,7 @@ class Place(val kind: Kind, val name: String, val e: Double, val n: Double, val 
     val plain: String by lazy { plain(name) }
 
     companion object {
-        /** Reads places.tsv made by tools/build_places.py. */
+        /** Reads places.tsv made by tools/build_places.py and sights.tsv made by tools/build_facts.py. */
         fun read(text: String): List<Place> {
             val kinds = Kind.entries.associateBy { it.key }
             return text.lineSequence().filter { it.isNotEmpty() }.map { line ->

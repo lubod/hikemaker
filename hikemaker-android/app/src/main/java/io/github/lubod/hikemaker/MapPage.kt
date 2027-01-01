@@ -90,6 +90,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         click(R.id.map_search) { search() }
         click(R.id.map_record) { if (RecordService.recorder == null) record() else askToEnd() }
         click(R.id.map_hikes) { chooseHike() }
+        click(R.id.map_story) { chosen?.let { p -> maps.facts[p]?.let { Facts.show(activity, p, it) } } }
         if (prefs.contains("map_mpp")) {
             map.centre(prefs.getFloat("map_e", 0f) + Network.EAST, prefs.getFloat("map_n", 0f) + Network.NORTH, prefs.getFloat("map_mpp", 100f).toDouble())
         } else {
@@ -201,6 +202,17 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private fun search() {
         val all = maps.places.filter { maps.land.mapped(it.e, it.n) && (it.kind != Kind.PEAK || it.alone > 150) }
         host.pick(R.string.search, all + maps.posts) { show(it) }
+    }
+
+    /** Places nearby that have something to tell. */
+    private fun around() {
+        val here = me?.takeIf { map.following }?.let { Utm.Point(it.e, it.n) } ?: Utm.Point(map.e, map.n)
+        val found = maps.places.filter { (it.kind != Kind.PEAK || it.alone > 150) && maps.facts.has(it) }.map { it to hypot(it.e - here.e, it.n - here.n) }
+            .filter { it.second < 15_000 }.sortedBy { it.second }.take(40)
+        if (found.isEmpty()) return say(R.string.nothing_around)
+        AlertDialog.Builder(activity).setTitle(R.string.around)
+            .setItems(found.map { (p, far) -> "${p.kind.symbol}  ${p.name}" + if (far < 40) "" else ", ${Words.distance(far)} ${Words.side(kotlin.math.atan2(p.e - here.e, p.n - here.n))}" }.toTypedArray()) { _, i -> show(found[i].first) }
+            .setNegativeButton(R.string.close, null).show()
     }
 
     private fun describe(p: Place): String {
@@ -530,9 +542,12 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
                     activity.getString(R.string.map_hint).takeIf { me == null || !prefs.getBoolean("planned", false) }, // until the first route
                 ).joinToString("\n"))
                 profile(recorded)
-                if (start == null) actions() else actions(R.string.cancel to ::cancelRoute)
+                actions(R.string.around to ::around, if (start != null) R.string.cancel to ::cancelRoute else null)
             }
         }
+        val story = place?.takeIf { note == null }?.let { maps.facts[it] }
+        activity.findViewById<View>(R.id.map_story).isVisible = story != null
+        text(R.id.map_story_text, story?.short ?: "")
         val now = RecordService.recorder?.sums()
         text(R.id.map_recording, if (now == null) "" else if (now.points < 2) activity.getString(R.string.recording_waits, host.trouble() ?: "") else activity.getString(R.string.recording_sums, Words.sums(now)))
         text(R.id.map_record, activity.getString(if (now == null) R.string.record else R.string.record_end))

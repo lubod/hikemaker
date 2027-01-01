@@ -10,7 +10,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 
 /** Tells the person where to go by voice and by trembling, so that the phone can stay in the pocket. */
-class Voice(private val context: Context) {
+class Voice(private val context: Context, private val onMissing: () -> Unit = {}) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val sound = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(sound).build()
@@ -24,6 +24,7 @@ class Voice(private val context: Context) {
             speech.voices?.filter { it.locale.language in LANGUAGE && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }?.maxByOrNull { it.quality }
         }.getOrNull() else null
         missing = voice == null
+        if (voice == null) onMissing()
         if (voice != null) {
             speech.voice = voice
             speech.setAudioAttributes(sound)

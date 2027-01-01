@@ -66,6 +66,32 @@
             android:textColor="@android:color/white"
             android:textSize="15sp" />
 
+        <LinearLayout
+            android:id="@+id/map_story"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?android:attr/selectableItemBackground"
+            android:orientation="vertical"
+            android:paddingVertical="3dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/map_story_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="3"
+                android:textColor="@color/pale"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/story"
+                android:textColor="@color/gold"
+                android:textSize="14sp" />
+        </LinearLayout>
+
         <io.github.lubod.hikemaker.ProfileView
             android:id="@+id/profile"
             android:layout_width="match_parent"

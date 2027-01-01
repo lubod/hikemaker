@@ -242,4 +242,17 @@ class CoreTest {
             }
         }
     }
+
+    /** Every story belongs to a place and can be read. */
+    @Test
+    fun storiesBelongToPlaces() {
+        val places = Data.places.filter { Data.maps.facts.has(it) }
+        val lines = File("src/main/assets/facts.tsv").readLines()
+        assertEquals(lines.sumOf { it.split('\t')[1].split(';').size }, places.size)
+        for (p in places) {
+            val s = Data.maps.facts[p]!!
+            assertTrue("${s.title}: ${s.parts}", s.short.length > 10 && s.parts.none { (head, body) -> "|" in head + body || "{{" in body || "[[" in body || "<" in body })
+        }
+        for (name in listOf("Gerlachovský štít", "Téryho chata", "Marianka", "Pajštún", "Stratenská jaskyňa", "Chopok")) assertTrue(name, places.any { it.name == name })
+    }
 }

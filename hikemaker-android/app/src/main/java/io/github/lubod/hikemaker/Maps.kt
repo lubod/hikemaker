@@ -9,7 +9,8 @@ import kotlin.math.hypot
 /** Everything the app knows about the land. It is read once for the camera, the map and the recording together. */
 class Maps(files: Files) {
     val land = Land(files)
-    val places: List<Place> = Place.read(files.read("places.tsv").toString(Charsets.UTF_8))
+    val places: List<Place> = Place.read(files.read("places.tsv").toString(Charsets.UTF_8)) + Place.read(files.read("sights.tsv").toString(Charsets.UTF_8))
+    val facts by lazy { Facts(files.read("facts.tsv").toString(Charsets.UTF_8)) }
     val network = Network(files.read("map/network.dat"))
     val relief = Relief(land, files)
     val lines by lazy { MapLines(files.read("map/lines.dat")) }
