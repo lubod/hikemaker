@@ -17,8 +17,8 @@ import kotlin.math.sin
 
 /** The real data of the maps, read once for all tests. */
 object Data {
-    private val terrain = File(System.getProperty("terrain")!!)
-    val land by lazy { Land({ terrain.resolve(it).readBytes() }) }
+    private val folders = listOf("terrain", "ownLand").map { File(System.getProperty(it)!!) }
+    val land by lazy { Land({ path -> folders.map { it.resolve(path) }.first { it.exists() }.readBytes() }) }
     val places by lazy { Place.read(File("src/main/assets/places.tsv").readText()) }
     val trails by lazy { land.areas.flatMap { it.trails } }
     private val looks = HashMap<String, Panorama>()
@@ -47,7 +47,7 @@ class CoreTest {
 
     @Test
     fun convergenceIsTheTurnOfTheGrid() {
-        for ((lat, lon) in listOf(49.16 to 20.13, 48.9 to 19.2, 49.0 to 20.9)) {
+        for ((lat, lon) in listOf(49.16 to 20.13, 48.9 to 19.2, 49.0 to 20.9, 48.25 to 17.06)) {
             val a = Utm.fromDegrees(lat, lon)
             val b = Utm.fromDegrees(lat + 0.001, lon) // straight to the true north
             assertEquals(-atan2(b.e - a.e, b.n - a.n), Utm.convergence(lat, lon), 1e-5)
@@ -63,6 +63,12 @@ class CoreTest {
             // From afar a summit may be a bit higher, never lower
             val rough = Data.land.height(p.e, p.n, true) - Data.land.height(p.e, p.n)
             assertTrue("$name from afar: $rough", rough > -6 && rough < 15)
+        }
+        // The Little Carpathians have coarser heights
+        for ((name, height) in listOf("Záruby" to 768, "Devínska Kobyla" to 514, "Kamzík" to 439)) {
+            val p = Data.places.first { it.name == name && it.kind == Kind.PEAK && it.e < 250000 }
+            Data.land.prepare(p.e, p.n)
+            assertEquals(name, height.toDouble(), Data.land.height(p.e, p.n), 15.0)
         }
         // Between the maps and beyond them
         val liptov = Utm.fromDegrees(49.083, 19.612)
@@ -187,7 +193,8 @@ class CoreTest {
     fun everyPlaceLiesOnTheLand() {
         assertTrue(Data.places.size > 6000)
         assertEquals(Data.places.size, Data.places.count { Data.land.covers(it.e, it.n) })
-        assertTrue(Data.places.all { it.name.isNotBlank() && it.ground > 50 && hypot(it.e - 430000, it.n - 5430000) < 140000 })
+        assertTrue(Data.places.all { it.name.isNotBlank() && it.ground > 50 })
+        assertTrue(Data.places.all { hypot(it.e - 430000, it.n - 5430000) < 140000 || hypot(it.e - 218480, it.n - 5362980) < 90000 })
     }
 
     companion object {
@@ -204,6 +211,7 @@ class CoreTest {
             Known(48.946, 20.385, 454968.856, 5421635.136),
             Known(49.5731, 19.5294, 393677.955, 5492206.556),
             Known(48.5, 18.7, 330100.258, 5374430.243),
+            Known(48.248, 17.062, 207679.484, 5351365.063),
         )
 
         /** Matrix of a phone whose camera looks to an azimuth, with the screen turned by quarters; the picture is level. */

@@ -85,6 +85,13 @@ class ScreenTest {
     }
 
     @Test
+    fun littleCarpathians() {
+        for (azimuth in listOf(45, 135, 225, 315)) draw("marianka_$azimuth", "Marianka", azimuth.toDouble(), 3.0, 75.0, false, wide = true)
+        val names = draw("kobyla", "Devínska Kobyla", 205.0, 0.0, 75.0, true, wide = true).names()
+        assertTrue(names.toString(), names.contains("Hundsheimer Berg"))
+    }
+
+    @Test
     fun raj() {
         draw("klastorisko", "Kláštorisko", 300.0, 0.0, 70.0, true, wide = true)
     }

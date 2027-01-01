@@ -55,7 +55,7 @@ class Grid(
     }
 }
 
-/** One map of the game: its heights, coarser heights for distant looks, and two rings of coarse land around it. */
+/** One map of the game or of tools/build_land.py: its heights, coarser heights for distant looks, and two rings of coarse land around it. */
 class Area private constructor(val name: String, private val files: Files, json: JSONObject) {
     constructor(name: String, files: Files) : this(name, files, JSONObject(String(files.read("$name/map.json"), Charsets.UTF_8)))
 
@@ -189,7 +189,7 @@ class Land(files: Files, names: List<String> = MAPS) {
     fun mapped(e: Double, n: Double): Boolean = areas.any { it.fine.covers(e, n) }
 
     companion object {
-        val MAPS = listOf("slovensky_raj", "tatry", "nizke_tatry") // the finest one first
+        val MAPS = listOf("slovensky_raj", "tatry", "nizke_tatry", "male_karpaty") // the finest one first
         const val FINE = 6000.0 // metres with the full detail
         const val REACH = 80000.0
     }

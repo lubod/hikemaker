@@ -7,6 +7,7 @@ plugins {
 
 // The heights and the trails are those of the game; they are not kept twice in the repository
 val terrain = rootDir.resolve("../hikemaker-godot/assets/terrain")
+val ownLand = rootDir.resolve("land") // areas the game does not have, made by tools/build_land.py
 val landAssets = layout.buildDirectory.dir("land")
 val copyLand = tasks.register<Sync>("copyLand") {
     from(terrain) {
@@ -14,6 +15,7 @@ val copyLand = tasks.register<Sync>("copyLand") {
         exclude("**/cover.bin")
         into("land")
     }
+    from(ownLand) { into("land") }
     into(landAssets)
 }
 
@@ -25,8 +27,8 @@ android {
         applicationId = "io.github.lubod.hikemaker"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
 
     buildTypes {
@@ -54,6 +56,7 @@ android {
                 it.maxHeapSize = "3g"
                 it.timeout.set(Duration.ofMinutes(4))
                 it.systemProperty("terrain", terrain.canonicalPath)
+                it.systemProperty("ownLand", ownLand.path)
                 it.systemProperty("pictures", layout.buildDirectory.dir("pictures").get().asFile.path)
             }
         }

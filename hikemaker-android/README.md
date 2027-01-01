@@ -1,8 +1,8 @@
 # HikeMaker for Android (prototype)
 
-Point the phone at the mountains and the app writes their names, heights and distances over the camera picture. It works in the Western and High Tatras, the Low Tatras, the Slovak Paradise and up to 40 km around them, without the internet. The app does not even ask Android for the internet permission, so neither the picture nor the position can leave the phone.
+Point the phone at the mountains and the app writes their names, heights and distances over the camera picture. It works in the Western and High Tatras, the Low Tatras, the Slovak Paradise, the Little Carpathians (from Devín to Záruby) and up to 40 km around them, without the internet. The app does not even ask Android for the internet permission, so neither the picture nor the position can leave the phone.
 
-It is a native app (Kotlin, CameraX) and not a part of the Godot game, but it uses the same heights and trails: Gradle takes them from `hikemaker-godot/assets/terrain` when it builds the app.
+It is a native app (Kotlin, CameraX) and not a part of the Godot game, but it uses the same heights and trails: Gradle takes them from `hikemaker-godot/assets/terrain` when it builds the app. Only the Little Carpathians, which the game does not have, are kept here in `land/`; their heights are coarser, about 25 m.
 
 ## What it can do
 
@@ -20,7 +20,7 @@ Needs JDK 17 and the Android SDK (platform 36, its path in `local.properties` or
 
 ```bash
 cd hikemaker-android
-./gradlew testReleaseUnitTest   # 23 tests; pictures of the screens are in app/build/pictures
+./gradlew testReleaseUnitTest   # 24 tests; pictures of the screens are in app/build/pictures
 ./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 150 MB with all the maps
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
@@ -37,8 +37,9 @@ The prototype is signed with the debug key of the computer that builds it. Andro
 | `Gaze.kt` | Direction of the phone from the gyroscope and the compass, and the angle of the lens |
 | `SkyView.kt` | Draws the outlines, the names and the drawn land |
 | `MainActivity.kt`, `Camera.kt`, `Senses.kt` | The screen, CameraX, sensors and position |
-| `tools/build_places.py` | Makes `assets/places.tsv` with about 6,600 names from OpenStreetMap and the maps of the game |
+| `tools/build_land.py` | Makes `land/male_karpaty` from AWS Terrain Tiles and OpenStreetMap |
+| `tools/build_places.py` | Makes `assets/places.tsv` with about 7,900 names from OpenStreetMap and the maps of the game |
 
 ## Data
 
-Heights: ÚGKK SR, DMR 5.0 (CC BY 4.0), and AWS Terrain Tiles. Names and trails: © OpenStreetMap contributors; `places.tsv` is a database derived from OpenStreetMap and stays under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [`ATTRIBUTION.md`](../hikemaker-godot/assets/terrain/ATTRIBUTION.md). The code is under the GPL 3.0 or later like the rest of the project.
+Heights: ÚGKK SR, DMR 5.0 (CC BY 4.0), and AWS Terrain Tiles. Names and trails: © OpenStreetMap contributors; `places.tsv` and `land/*/map.json` are databases derived from OpenStreetMap and stay under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [`ATTRIBUTION.md`](../hikemaker-godot/assets/terrain/ATTRIBUTION.md). The code is under the GPL 3.0 or later like the rest of the project.

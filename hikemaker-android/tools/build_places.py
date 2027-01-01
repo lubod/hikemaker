@@ -3,8 +3,9 @@
 
 Usage: build_places.py
 
-Summits come from OpenStreetMap for the whole land the height data reach to, up to 40 km around the three maps of the game.
-Passes, huts, tarns and sights come from the maps of the game (hikemaker-godot/assets/terrain/<map>/map.json).
+Summits come from OpenStreetMap for the whole land the height data reach to, up to 40 km around the maps.
+Passes, huts, tarns and sights come from the maps of the game (hikemaker-godot/assets/terrain/<map>/map.json)
+and from the land that only the app has (land/<area>/map.json, made by build_land.py).
 Each place is put on the highest point of the terrain beside it, so that its own summit does not hide it in the app.
 
 Columns: category, name, easting, northing (EPSG:3046), height above sea level of the terrain, height to show (may be empty),
@@ -28,13 +29,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TERRAIN = ROOT / "hikemaker-godot" / "assets" / "terrain"
 OUT = ROOT / "hikemaker-android" / "app" / "src" / "main" / "assets" / "places.tsv"
-CACHE = Path.home() / ".cache" / "hikemaker" / "overpass_android_peaks.json"
+CACHE = Path.home() / ".cache" / "hikemaker"
+APP_LAND = ROOT / "hikemaker-android" / "land"
 sys.path.insert(0, str(ROOT / "hikemaker-godot" / "tools"))
 
 import build_tatry_route as btr  # noqa: E402
 
-MAPS = ("slovensky_raj", "tatry", "nizke_tatry")  # the finest one first
-BBOX = (48.4, 18.5, 49.75, 21.2)
+MAPS = ("slovensky_raj", "tatry", "nizke_tatry", "male_karpaty")  # the finest one first
+BBOXES = {"overpass_android_peaks.json": (48.4, 18.5, 49.75, 21.2), "overpass_male_karpaty_peaks.json": (47.55, 16.15, 49.05, 18.75)}
 TILE_N = 1024
 QUERY = """[out:json][timeout:170];
 node["natural"~"^(peak|volcano)$"]["name"]({b});
@@ -58,7 +60,7 @@ def unpack(path: Path, width: int, count: int, base: float, step: float) -> arra
 
 class Area:
     def __init__(self, name: str) -> None:
-        self.dir = TERRAIN / name
+        self.dir = next(d / name for d in (TERRAIN, APP_LAND) if (d / name).is_dir())
         self.data = json.loads((self.dir / "map.json").read_text(encoding="utf-8"))
         self.meta = self.data["meta"]
         self.step = self.meta["vertex_spacing"]
@@ -109,24 +111,25 @@ def highest(height, step: float, count: tuple[int, int], a: Area, x: float, z: f
     return a.meta["e0"] + best[1] * step - size[0] / 2, a.meta["n0"] - best[2] * step + size[1] / 2, best[0]
 
 
-def download() -> list[dict]:
-    if not CACHE.exists():
-        body = urllib.parse.urlencode({"data": QUERY.format(b=",".join(map(str, BBOX)))}).encode()
+def download(file: str) -> list[dict]:
+    cache = CACHE / file
+    if not cache.exists():
+        body = urllib.parse.urlencode({"data": QUERY.format(b=",".join(map(str, BBOXES[file])))}).encode()
         for attempt in range(6):
             url = btr.OVERPASS_URLS[attempt % len(btr.OVERPASS_URLS)]
             try:
                 raw = urllib.request.urlopen(urllib.request.Request(url, data=body, headers={"User-Agent": "trail-map-builder/1.0"}), timeout=190).read()
                 if json.loads(raw).get("remark") or not json.loads(raw)["elements"]:
                     raise ValueError("incomplete answer")
-                CACHE.parent.mkdir(parents=True, exist_ok=True)
-                CACHE.write_bytes(raw)
+                CACHE.mkdir(parents=True, exist_ok=True)
+                cache.write_bytes(raw)
                 break
             except Exception as exc:
                 print(f"[OSM] {url}: {exc}", flush=True)
                 time.sleep(5 * (attempt + 1))
         else:
             raise RuntimeError("Overpass failed")
-    return json.loads(CACHE.read_text(encoding="utf-8"))["elements"]
+    return json.loads(cache.read_text(encoding="utf-8"))["elements"]
 
 
 def metres(text: str | None) -> float | None:
@@ -162,7 +165,7 @@ def main() -> int:
     near: dict[tuple[int, int], list[dict]] = {}
     for p in peaks:
         near.setdefault((int(p["e"] // 200), int(p["n"] // 200)), []).append(p)
-    for el in download():
+    for el in {el["id"]: el for file in BBOXES for el in download(file)}.values():
         tags = el["tags"]
         e, n = btr.latlon_to_utm34n(el["lat"], el["lon"])
         item = {"cat": "peak", "name": clean(tags.get("name:sk") or tags["name"]), "e": e, "n": n, "ele": metres(tags.get("ele")), "note": ""}

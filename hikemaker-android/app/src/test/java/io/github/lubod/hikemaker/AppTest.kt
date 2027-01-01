@@ -149,8 +149,16 @@ class AppTest {
         gps(49.1230, 20.0620)
         waitFor("the next panorama") { sky.panorama !== first }
 
-        // Bratislava
-        gps(48.1440, 17.1090)
+        // Marianka in the Little Carpathians
+        val tatras = sky.panorama
+        gps(48.2480, 17.0620)
+        waitFor("the Little Carpathians") { sky.panorama !== tatras && sky.panorama != null }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        assertTrue(where.text.toString(), where.text.startsWith("2") && where.text.contains("Chodník Jurka Szomolanyiho"))
+        picture("app_marianka")
+
+        // Košice
+        gps(48.7200, 21.2600)
         waitFor("the excuse") { message.isVisible && message.text.startsWith("Tu ešte nemáme mapu") }
         assertEquals(null, sky.panorama)
         picture("app_outside")

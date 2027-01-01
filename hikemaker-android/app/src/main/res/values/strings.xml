@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">HikeMaker</string>
     <string name="welcome">Ktorý je to kopec?</string>
-    <string name="welcome_text">Namier telefón na hory a uvidíš ich názvy, výšku a vzdialenosť. Funguje v Tatrách, Nízkych Tatrách, Slovenskom raji a v ich okolí, aj bez internetu.</string>
+    <string name="welcome_text">Namier telefón na hory a uvidíš ich názvy, výšku a vzdialenosť. Funguje v Tatrách, Nízkych Tatrách, Slovenskom raji, Malých Karpatoch a v ich okolí, aj bez internetu.</string>
     <string name="start_live">Kamera na mieste, kde som</string>
     <string name="start_place">Pozrieť sa z iného miesta</string>
     <string name="privacy">Aplikácia nemá prístup na internet. Obraz z kamery ani poloha neopustia telefón.</string>
