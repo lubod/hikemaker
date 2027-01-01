@@ -13,7 +13,7 @@ class Step(val e: Double, val n: Double, val h: Double, val time: Long)
 /** Puts a hike together from positions. They come from the service on one thread and are read from another. */
 class Recorder(private val heightAt: (e: Double, n: Double) -> Double) {
     private val steps = ArrayList<Step>()
-    private val climb = Climb()
+    private var climb = Climb()
     private var moving = 0L // milliseconds
     private var metres = 0.0
 
@@ -22,6 +22,10 @@ class Recorder(private val heightAt: (e: Double, n: Double) -> Double) {
     private var nowN = 0.0
     private var doubt = 0.0
     private var nowTime = 0L
+
+    // The last refused position and how many before it agreed with each other
+    private var refused: Step? = null
+    private var agreed = 0
 
     class Sums(val metres: Double, val up: Double, val down: Double, val start: Long, val seconds: Long, val moving: Long, val points: Int)
 
@@ -34,11 +38,13 @@ class Recorder(private val heightAt: (e: Double, n: Double) -> Double) {
     /**
      * Takes a position with its accuracy in metres and the speed in metres per second; returns the point when it was kept.
      * The errors of the satellites would walk kilometres during a rest, so the slower the phone moves, the more the position is
-     * averaged with the earlier ones (a simple Kalman filter). Impossible jumps are left out.
+     * averaged with the earlier ones (a simple Kalman filter). Impossible jumps are left out, but when the first position was
+     * the wrong one, the recording starts again from the right ones.
      */
     @Synchronized
     fun add(e: Double, n: Double, altitude: Double, accuracy: Double, time: Long, speed: Double = WALK): Step? {
         if (accuracy > WORST) return null
+        if (steps.size == 1) startAgain(e, n, time)
         val last = steps.lastOrNull()
         val error = maxOf(accuracy, 3.0).let { it * it }
         if (last == null) {
@@ -49,7 +55,7 @@ class Recorder(private val heightAt: (e: Double, n: Double) -> Double) {
         } else {
             val seconds = (time - nowTime) / 1000.0
             val off = hypot(e - nowE, n - nowN)
-            if (seconds <= 0 || off / seconds > FASTEST) return null
+            if (jump(off, time - nowTime)) return null
             doubt += (speed * seconds).let { it * it } + seconds / 2
             // So far away is no error: the phone moves although it tells no speed
             doubt += maxOf(0.0, off * off - 9 * error)
@@ -61,6 +67,20 @@ class Recorder(private val heightAt: (e: Double, n: Double) -> Double) {
             if (hypot(nowE - last.e, nowN - last.n) < maxOf(5.0, accuracy * 0.7)) return null
         }
         return Step(nowE, nowN, heightAt(nowE, nowN).takeIf { !it.isNaN() } ?: altitude, time).also(::put)
+    }
+
+    private fun jump(metres: Double, milliseconds: Long) = milliseconds <= 0 || metres / milliseconds * 1000 > FASTEST
+
+    /** Forgets the only point when several positions refused because of it agree with each other. */
+    private fun startAgain(e: Double, n: Double, time: Long) {
+        val before = refused
+        refused = if (jump(hypot(e - nowE, n - nowN), time - nowTime)) Step(e, n, 0.0, time) else null
+        agreed = if (refused != null && before != null && !jump(hypot(e - before.e, n - before.n), time - before.time)) agreed + 1 else 0
+        if (agreed < AGREED) return
+        steps.clear()
+        climb = Climb()
+        refused = null
+        agreed = 0
     }
 
     /** A point that was recorded earlier. */
@@ -88,6 +108,7 @@ class Recorder(private val heightAt: (e: Double, n: Double) -> Double) {
         const val WORST = 35.0 // metres of accuracy
         const val FASTEST = 15.0 // metres per second, also for the bike
         const val WALK = 1.2
+        const val AGREED = 4
     }
 }
 
@@ -102,7 +123,8 @@ class Hikes(private val folder: File) {
         folder.mkdirs()
     }
 
-    fun append(s: Step) = current.appendText(line(s))
+    /** The first point starts the file again: the one before it was wrong. */
+    fun append(s: Step, first: Boolean = false) = if (first) current.writeText(line(s)) else current.appendText(line(s))
 
     private fun line(s: Step) = String.format(Locale.ROOT, "%.2f\t%.2f\t%.1f\t%d\n", s.e, s.n, s.h, s.time)
 

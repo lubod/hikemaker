@@ -78,7 +78,7 @@ class RecordService : Service(), LocationListener {
         worker.execute {
             val at = Utm.fromDegrees(fix.latitude, fix.longitude)
             val step = now.add(at.e, at.n, fix.altitude - GEOID, fix.accuracy.toDouble(), fix.time, if (fix.hasSpeed()) fix.speed.toDouble() else 1.2) ?: return@execute
-            hikes(this).append(step)
+            hikes(this).append(step, now.sums().points == 1)
             main.post {
                 onChange?.invoke()
                 if (recorder != null && fix.time - toldAt > 10_000) notice(fix, now)

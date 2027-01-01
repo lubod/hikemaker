@@ -49,6 +49,29 @@ class HikesTest {
     }
 
     @Test
+    fun startsAgainAfterAWrongFirstPosition() {
+        val folder = Disk.createTempDirectory("hikes").toFile()
+        val hikes = Hikes(folder)
+        val r = Recorder { e, _ -> if (e < 0) 2000.0 else 500.0 }
+        fun add(e: Double, n: Double, time: Long) = r.add(e, n, 0.0, 6.0, time)?.also { hikes.append(it, r.sums().points == 1) }
+        add(-4_600_000.0, 37_000_000.0, 1000)
+        for (i in 1..60) add(i * 3.0, 0.0, 1000 + i * 2000L)
+        assertEquals(165.0, r.sums().metres, 12.0)
+        assertEquals(0.0, r.sums().down, 0.0)
+        assertEquals(r.sums().points, hikes.steps(hikes.current).size)
+        assertTrue(hikes.steps(hikes.current).all { it.e > 0 })
+
+        // A few wrong positions during the walk change nothing, neither do single ones at its start
+        for (i in 61..70) assertEquals(null, r.add(90_000.0, 0.0, 0.0, 6.0, 1000 + i * 2000L))
+        val start = Recorder(flat)
+        start.add(0.0, 0.0, 0.0, 6.0, 0)
+        for (i in 1..40) start.add(if (i % 4 == 0) 0.0 else i * 5000.0, 0.0, 0.0, 6.0, i * 2000L)
+        assertEquals(1, start.sums().points)
+        assertEquals(165.0, r.sums().metres, 12.0)
+        folder.deleteRecursively()
+    }
+
+    @Test
     fun nothingIsLost() {
         val folder = Disk.createTempDirectory("hikes").toFile()
         val hikes = Hikes(folder)

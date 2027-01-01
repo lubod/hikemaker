@@ -57,6 +57,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private var located = false
     private var chosen: Place? = null
     private var note: String? = null // an answer to the last button
+    private var trouble: String? = null // the note about the position, until there is one on the maps
     /** Where the next route begins; null is where the phone is. */
     private var start: Place? = null
     /** The chosen route and how far the phone is on it. */
@@ -168,7 +169,11 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         map.me = me
         if (!located) {
             located = true
-            if (route == null || chosen != null) note = if (me == null) host.trouble() else null
+            if (route == null || chosen != null) { if (me == null) warn() else note = null }
+        }
+        if (me != null && trouble != null) {
+            if (note == trouble) note = null
+            trouble = null
         }
         // While walking the satellites know the direction better than the compass, but not every phone tells it
         val walked = steps.move(at.e, at.n, fix.accuracy.toDouble(), fix.time)
@@ -201,8 +206,13 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private fun follow() {
         map.following = true
         val at = me
-        if (at != null) map.centre(at.e, at.n, min(map.mpp, NEAR / density())) else note = host.trouble()
+        if (at != null) map.centre(at.e, at.n, min(map.mpp, NEAR / density())) else warn()
         refresh()
+    }
+
+    private fun warn() {
+        trouble = host.trouble()
+        note = trouble
     }
 
     private fun onRoute() = guide?.let { it.done != null && !it.astray } ?: false
