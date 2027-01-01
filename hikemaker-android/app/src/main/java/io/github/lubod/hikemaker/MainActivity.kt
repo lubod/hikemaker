@@ -130,8 +130,9 @@ class MainActivity : ComponentActivity(), MapPage.Host {
             sky.topInset = bars.top
             panel.setPadding(bars.left + gap, gap / 2, bars.right + gap, bars.bottom + gap / 2)
             findViewById<View>(R.id.start).setPadding(bars.left + 2 * gap, bars.top + 2 * gap, bars.right + 2 * gap, bars.bottom + 2 * gap)
-            findViewById<View>(R.id.map_panel).setPadding(bars.left + gap, gap / 2, gap, bars.bottom + gap / 2)
-            for (id in intArrayOf(R.id.open_map, R.id.map_tools)) findViewById<View>(id).updateLayoutParams<FrameLayout.LayoutParams> {
+            for (id in intArrayOf(R.id.map_panel, R.id.walk_panel)) findViewById<View>(id).setPadding(bars.left + gap, gap / 2, gap, bars.bottom + gap / 2)
+            findViewById<SignsView>(R.id.walk_signs).topInset = bars.top
+            for (id in intArrayOf(R.id.open_map, R.id.map_tools, R.id.walk_tools)) findViewById<View>(id).updateLayoutParams<FrameLayout.LayoutParams> {
                 updateMargins(top = bars.top + gap / 2, right = bars.right + gap / 2)
             }
             findViewById<MapView>(R.id.map).topInset = bars.top
@@ -179,6 +180,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     override fun onResume() {
         super.onResume()
         resumed = true
+        page?.walk?.resume()
         compass.start()
         if (live || page?.open == true) locate()
         main.post(tick)
@@ -192,6 +194,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         main.removeCallbacks(tick)
         main.removeCallbacks(turning)
         page?.save()
+        page?.walk?.pause()
         super.onPause()
     }
 
@@ -220,8 +223,8 @@ class MainActivity : ComponentActivity(), MapPage.Host {
             width = if (wide) 0 else LinearLayout.LayoutParams.MATCH_PARENT
             weight = if (wide) 1f else 0f
         }
-        findViewById<View>(R.id.map_panel).updateLayoutParams<FrameLayout.LayoutParams> {
-            width = if (wide) (430 * resources.displayMetrics.density).toInt() else FrameLayout.LayoutParams.MATCH_PARENT
+        for (id in intArrayOf(R.id.map_panel, R.id.walk_panel)) findViewById<View>(id).updateLayoutParams<FrameLayout.LayoutParams> {
+            width = if (wide) ((if (id == R.id.map_panel) 430 else 360) * resources.displayMetrics.density).toInt() else FrameLayout.LayoutParams.MATCH_PARENT
             gravity = if (wide) Gravity.BOTTOM or Gravity.START else Gravity.BOTTOM
         }
     }

@@ -76,6 +76,16 @@
     <string name="route_closes">Od %1$s do %2$s je %3$s trasy zavretých.</string>
     <string name="route_closed_always">Pozor, %1$s trasy je pre peších zavretých.</string>
     <string name="route_winter">Vysoko v horách môže byť sneh a hroziť lavíny, over si podmienky.</string>
+    <string name="walk">Prechádzka v 3D</string>
+    <string name="walk_loading">Pripravujem krajinu…</string>
+    <string name="walk_play">▶ Kráčať</string>
+    <string name="walk_pause">❚❚ Pauza</string>
+    <string name="walk_back">▶ Na trasu</string>
+    <string name="walk_done">%1$s z %2$s</string>
+    <string name="walk_left">ostáva %1$s</string>
+    <string name="walk_end">⚑ Koniec trasy</string>
+    <string name="walk_outside">Toto miesto je mimo našich máp.</string>
+    <string name="walk_trouble">Tento telefón nevie nakresliť krajinu v 3D.</string>
     <string name="story">Čítať ďalej ›</string>
     <string name="story_source">Zdroj: Wikipédia, článok „%1$s“, skrátené. Text je pod licenciou CC BY-SA 4.0, jeho autori sú v histórii článku.</string>
     <string name="whole_article">Celý článok</string>
@@ -95,6 +105,7 @@
     <string name="way_to_route">K trase %1$s na %2$s</string>
     <string name="way_back">Mimo trasy, vráť sa %1$s na %2$s</string>
     <string name="way_turn">O %1$s %2$s</string>
+    <string name="way_now">Teraz %1$s</string>
     <string name="way_end">⚑ %1$s do cieľa %2$s, po %3$s</string>
     <string name="notice_left">Do cieľa %1$s · %2$s</string>
     <string name="say_to_route">Trasa je %1$s odtiaľto, smer %2$s.</string>
@@ -130,6 +141,11 @@
         <item>reťaze</item>
         <item>stúpačky</item>
         <item>rebríky</item>
+    </string-array>
+    <string-array name="walk_cameras">
+        <item>Očami</item>
+        <item>Zozadu</item>
+        <item>Z dronu</item>
     </string-array>
     <string-array name="kinds">
         <item>▲ Vrcholy</item>

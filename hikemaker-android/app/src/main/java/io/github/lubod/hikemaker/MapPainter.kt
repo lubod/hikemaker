@@ -217,28 +217,28 @@ class MapPainter(private val maps: Maps, private val density: Float) {
         if (k <= 2) parts(aid, net::marked)
     }
 
-    /** Points nearer than a pixel and a half to the last one are left out. */
-    private fun add(path: Path, e: FloatArray, n: FloatArray, from: Int, until: Int, west: Double, north: Double, mpp: Double) {
-        val w = (west - Network.EAST).toFloat()
-        val s = (north - Network.NORTH).toFloat()
-        val f = (1 / mpp).toFloat()
-        var lx = 0f
-        var ly = 0f
-        for (i in from until until) {
-            val x = (e[i] - w) * f
-            val y = (s - n[i]) * f
-            if (i == from) path.moveTo(x, y) else {
-                val dx = x - lx
-                val dy = y - ly
-                if (dx * dx + dy * dy < 2.2f && i < until - 1) continue
-                path.lineTo(x, y)
-            }
-            lx = x
-            ly = y
-        }
-    }
-
     companion object {
+        /** Points nearer than a pixel and a half to the last one are left out. */
+        fun add(path: Path, e: FloatArray, n: FloatArray, from: Int, until: Int, west: Double, north: Double, mpp: Double) {
+            val w = (west - Network.EAST).toFloat()
+            val s = (north - Network.NORTH).toFloat()
+            val f = (1 / mpp).toFloat()
+            var lx = 0f
+            var ly = 0f
+            for (i in from until until) {
+                val x = (e[i] - w) * f
+                val y = (s - n[i]) * f
+                if (i == from) path.moveTo(x, y) else {
+                    val dx = x - lx
+                    val dy = y - ly
+                    if (dx * dx + dy * dy < 2.2f && i < until - 1) continue
+                    path.lineTo(x, y)
+                }
+                lx = x
+                ly = y
+            }
+        }
+
         const val SIZE = 512
         const val LEVELS = 9
         private const val STEP = 2 // pixels between heights

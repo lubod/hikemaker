@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.edit
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -48,7 +49,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private val main = Handler(Looper.getMainLooper())
     private val hikes = RecordService.hikes(activity)
 
-    val open: Boolean get() = page.isVisible
+    val open: Boolean get() = page.isVisible || walk.open
 
     private var me: MapView.Me? = null
     /** Whether the phone is on our maps. */
@@ -70,6 +71,11 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private var viewedLine: Line? = null
     private var recorded: Line? = null
     private val onRecord: () -> Unit = ::recordedMore
+    /** The 3D walk over the map. */
+    val walk = WalkPage(activity, maps) {
+        page.isVisible = true
+        refresh()
+    }
 
     init {
         map.maps = maps
@@ -87,6 +93,8 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             host.locate(false, ::follow)
         }
         click(R.id.map_camera) { host.camera() }
+        click(R.id.map_walk) { walk() }
+        click(R.id.walk_look) { host.camera() }
         click(R.id.map_search) { search() }
         click(R.id.map_record) { if (RecordService.recorder == null) record() else askToEnd() }
         click(R.id.map_hikes) { chooseHike() }
@@ -118,6 +126,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     }
 
     fun hide() {
+        walk.close()
         page.isVisible = false
     }
 
@@ -132,12 +141,14 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         // The next page may be open already
         if (RecordService.onChange === onRecord) RecordService.onChange = null
         worker.shutdownNow()
+        walk.close()
         map.close()
     }
 
     /** Returns whether there was something to close on the page. */
     fun back(): Boolean {
         when {
+            walk.open -> walk.close()
             chosen != null -> choose(null)
             viewed != null -> view(null, null)
             else -> return false
@@ -163,7 +174,28 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         val walked = steps.move(at.e, at.n, fix.accuracy.toDouble(), fix.time)
         map.course = if (fix.hasBearing() && fix.hasSpeed() && fix.speed > 0.8) Math.toRadians(fix.bearing.toDouble()) - Utm.convergence(fix.latitude, fix.longitude) else walked
         if (!leading) guide?.move(at.e, at.n, fix.accuracy.toDouble(), fix.time) // otherwise the service does it
+        walk.onFix(me, map.course)
         if (open) refresh()
+    }
+
+    // --- 3D walk ---
+
+    /** Through the chosen place, the shown hike, the route or what is in the middle of the map. */
+    private fun walk() {
+        val place = chosen
+        val hike = viewed
+        val p = plan
+        val here = me
+        when {
+            place != null -> walk.start(place.name, null, null, place.e, place.n, false)
+            hike != null && viewedLine != null -> walk.start(hike.name, viewedLine, null, 0.0, 0.0, false)
+            // While navigating it shows where the phone is
+            p != null -> walk.start("${p.from.name} – ${p.goals.last().name}", p.route, guide, 0.0, 0.0, leading && here != null, map.azimuth ?: 0.0)
+            here != null && map.following -> walk.start(activity.getString(R.string.my_place), recorded, null, here.e, here.n, true, map.azimuth ?: 0.0)
+            maps.land.covers(map.e, map.n) -> walk.start("", null, null, map.e, map.n, false)
+            else -> return say(R.string.walk_outside)
+        }
+        page.isInvisible = true
     }
 
     private fun follow() {
@@ -408,7 +440,11 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         recorded = if (steps.size < 2) null else Hikes.line(steps)
         map.track = viewedLine ?: recorded
         // The service may have found the route again by itself
-        RecordService.guide?.let { if (it !== guide) setGuide(it) }
+        RecordService.guide?.let {
+            if (it === guide) return@let
+            setGuide(it)
+            walk.lead(it)
+        }
         if (open) refresh()
         tellAboutVoice()
     }

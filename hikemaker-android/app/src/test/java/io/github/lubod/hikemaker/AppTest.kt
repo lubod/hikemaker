@@ -223,6 +223,10 @@ class AppTest {
         click(R.id.start_map)
         waitFor("the route") { title == "Podlesok – Kláštorisko" }
         mapPicture("map_low")
+        click(R.id.map_walk)
+        picture("app_walk_low")
+        assertTrue(find<View>(R.id.walk_panel).let { it.width < map.width * 0.6 && it.height < map.height * 0.75 })
+        click(R.id.walk_close)
         val panel = find<View>(R.id.map_panel)
         assertTrue("${panel.width} ${panel.height}", panel.width < map.width * 0.6 && panel.height <= map.height)
         // The place chosen in the picture of the mountains is found on the map
@@ -336,6 +340,25 @@ class AppTest {
         map.course = -2.2
         repeat(40) { activity.window.decorView.draw(Canvas(Bitmap.createBitmap(800, 1760, Bitmap.Config.ARGB_8888))) }
         mapPicture("map_leading")
+
+        // The same in the 3D walk: the person is where the phone is
+        click(R.id.map_walk)
+        val walker = page().walk.walker!!
+        assertTrue(walker.live)
+        assertEquals(140.0, walker.at, 6.0)
+        assertTrue(find<View>(R.id.walk_me).isSelected && find<View>(R.id.walk_look).isVisible)
+        assertFalse(find<View>(R.id.walk_speed).isVisible)
+        walk(140.0, 3.0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        repeat(100) { walker.update(0.1, { _, _ -> 550.0 }, Look()) }
+        way.spot(140.0).let { assertEquals(3.0, Math.hypot(walker.e - it.e, walker.n - it.n), 0.5) }
+        click(R.id.walk_play)
+        assertTrue("from here as in a game", !walker.live && walker.playing && Math.abs(walker.at - 140) < 6)
+        click(R.id.walk_me)
+        assertTrue(walker.live)
+        click(R.id.walk_close)
+        assertEquals(View.VISIBLE, find<View>(R.id.map_page).visibility)
+        assertTrue(RecordService.guide != null)
         for (i in 10..21) walk(5.0 + i * 15)
         walk(325.0)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
@@ -457,5 +480,78 @@ class AppTest {
         waitFor("the excuse") { message.isVisible && message.text.startsWith("Tu ešte nemáme mapu") }
         assertEquals(null, sky.panorama)
         picture("app_outside")
+    }
+
+    @Test
+    fun walkInThreeDimensions() {
+        waitFor("the maps") { find<View>(R.id.start).isVisible }
+        click(R.id.start_map)
+        search("hrebienok")
+        press(R.id.map_second, "Začať tu")
+        search("teryho chata")
+        press(R.id.map_first, "Trasa sem")
+        waitFor("the route") { find<ProfileView>(R.id.profile).line != null }
+        click(R.id.map_walk)
+        assertTrue(find<View>(R.id.walk_page).isVisible)
+        assertFalse(find<View>(R.id.map_page).isVisible)
+        assertEquals("Pripravujem krajinu…", find<TextView>(R.id.walk_title).text.toString())
+        assertEquals("❚❚ Pauza", find<TextView>(R.id.walk_play).text.toString())
+        assertFalse("the position is not known", find<View>(R.id.walk_me).isVisible)
+        picture("app_walk")
+        click(R.id.walk_play)
+        assertEquals("▶ Kráčať", find<TextView>(R.id.walk_play).text.toString())
+        click(R.id.walk_speed)
+        assertEquals("30×", find<TextView>(R.id.walk_speed).text.toString())
+        // The profile jumps
+        val profile = find<ProfileView>(R.id.walk_profile)
+        profile.onPoint(profile.line!!.spot(5000.0))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        assertTrue(find<TextView>(R.id.walk_facts).text.toString(), find<TextView>(R.id.walk_facts).text.startsWith("5,0\u00A0km z "))
+        // The stick leaves the route, the button returns to it
+        val signs = find<SignsView>(R.id.walk_signs)
+        signs.show(listOf(Signs.Mark(Data.maps.places.first { it.name == "Lomnický štít" }, 0.5f, 0.4f, 3100.0)))
+        fun touch(action: Int, x: Float, y: Float) = MotionEvent.obtain(0, 0, action, x, y, 0).let { signs.dispatchTouchEvent(it) }
+        val x = 72 * activity.resources.displayMetrics.density
+        val y = signs.height - signs.bottomInset - x
+        touch(MotionEvent.ACTION_DOWN, x, y)
+        touch(MotionEvent.ACTION_MOVE, x, y - x)
+        val walker = activity.let { find<View>(R.id.walk_page); page().walk.walker!! }
+        assertEquals(1.0, walker.stickY, 0.01)
+        walker.update(0.1, { _, _ -> 1500.0 }, Look())
+        touch(MotionEvent.ACTION_UP, x, y - x)
+        assertEquals(0.0, walker.stickY, 0.0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        assertEquals("▶ Na trasu", find<TextView>(R.id.walk_play).text.toString())
+        picture("app_walk_free")
+        assertEquals(listOf("Lomnický štít"), signs.names())
+        // No name goes under the buttons
+        signs.show(listOf(Signs.Mark(Data.maps.places.first { it.name == "Lomnický štít" }, 0.85f, 0.11f, 3100.0)))
+        picture("app_walk_free")
+        assertTrue(signs.names().isEmpty())
+        click(R.id.walk_play)
+        assertFalse(walker.free)
+        // A finger elsewhere pulls the picture to the right
+        click(R.id.walk_play)
+        val view = walker.view
+        touch(MotionEvent.ACTION_DOWN, 500f, 700f)
+        touch(MotionEvent.ACTION_MOVE, 600f, 700f)
+        touch(MotionEvent.ACTION_MOVE, 700f, 700f)
+        touch(MotionEvent.ACTION_UP, 700f, 700f)
+        repeat(60) { walker.update(0.05, { _, _ -> 1500.0 }, Look()) }
+        assertEquals(-0.3, Heading.wrap(walker.view - view), 0.15)
+        // Back goes to the map, the route stays
+        activity.onBackPressedDispatcher.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        assertFalse(find<View>(R.id.walk_page).isVisible)
+        assertTrue(find<View>(R.id.map_page).isVisible)
+        assertEquals("Hrebienok – Téryho chata", find<TextView>(R.id.map_title).text.toString())
+    }
+
+    private fun page(): MapPage = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(activity) as MapPage
+
+    /** Presses a button when it says what is expected. */
+    private fun press(id: Int, words: String) {
+        assertEquals(words, find<TextView>(id).text.toString())
+        click(id)
     }
 }

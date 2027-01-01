@@ -39,11 +39,16 @@ class Maps(files: Files) {
 class Relief(private val land: Land, private val files: Files) {
     private class Overview(val heights: Grid, val cover: ByteArray, val cols: Int, val rows: Int, val data: ByteArray, val blocks: Int, val blocksAcross: Int, val blocksAt: Int, val cells: Int, val cellRows: Int)
 
-    private val tiles = object : LruCache<Int, ShortArray>(14) {}
+    private val tiles = object : LruCache<Int, ShortArray>(24) {} // 2 MB each, the 3D walk needs about 20
+    private val unpacking = Array(16) { Any() }
     private val blocks = object : LruCache<Int, ByteArray>(260) {}
     private val overviews = arrayOfNulls<Overview>(land.areas.size)
 
-    private fun tile(area: Int, i: Int): ShortArray = synchronized(tiles) { tiles[area * 1000 + i] } ?: land.areas[area].tile(i).also { synchronized(tiles) { tiles.put(area * 1000 + i, it) } }
+    /** Several threads may want the same tile at once, only one of them unpacks it. */
+    private fun tile(area: Int, i: Int): ShortArray {
+        val key = area * 1000 + i
+        return tiles[key] ?: synchronized(unpacking[key % unpacking.size]) { tiles[key] ?: land.areas[area].tile(i).also { tiles.put(key, it) } }
+    }
 
     private fun overview(area: Int): Overview = synchronized(overviews) {
         overviews[area] ?: run {

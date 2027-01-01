@@ -160,8 +160,11 @@ class RecordService : Service(), LocationListener {
             if (done == null || guide.astray) return context.getString(if (done == null) R.string.way_to_route else R.string.way_back, Words.distance(guide.away), Words.side(guide.side))
             val (turn, far) = guide.next() ?: return context.getString(R.string.route_reached)
             return if (turn.last) context.getString(R.string.way_end, Words.distance(far), turn.goal!!.name, Words.along(guide.plan.colorAfter(done)))
-            else "${Words.arrow(turn)} " + context.getString(R.string.way_turn, Words.distance(far), Words.turn(turn))
+            else way(context, turn, far)
         }
+
+        fun way(context: Context, turn: Turn, far: Double): String =
+            "${Words.arrow(turn)} " + if (far < 5) context.getString(R.string.way_now, Words.turn(turn)) else context.getString(R.string.way_turn, Words.distance(far), Words.turn(turn))
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, RecordService::class.java))

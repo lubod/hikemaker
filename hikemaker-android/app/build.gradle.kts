@@ -38,8 +38,8 @@ android {
         applicationId = "io.github.lubod.hikemaker"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
     }
 
     buildTypes {
@@ -92,4 +92,12 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
+    // Draws the 3D walk in the tests with the OpenGL ES of this computer
+    val lwjgl = "3.4.3"
+    testImplementation("org.lwjgl:lwjgl:$lwjgl")
+    testImplementation("org.lwjgl:lwjgl-egl:$lwjgl")
+    testImplementation("org.lwjgl:lwjgl-opengles:$lwjgl")
+    testImplementation("org.khronos:opengl-api:gl1.1-android-2.1_r1") // the interfaces that GLSurfaceView needs, Robolectric does not have them
+    testRuntimeOnly("org.lwjgl:lwjgl:$lwjgl:natives-linux")
+    testRuntimeOnly("org.lwjgl:lwjgl-opengles:$lwjgl:natives-linux")
 }

@@ -229,6 +229,8 @@
 
     <include layout="@layout/map" />
 
+    <include layout="@layout/walk" />
+
     <ScrollView
         android:id="@+id/start"
         android:layout_width="match_parent"

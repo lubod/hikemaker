@@ -36,6 +36,15 @@
             style="@style/Round"
             android:contentDescription="@string/where_am_i"
             android:text="◎" />
+
+        <Button
+            android:id="@+id/map_walk"
+            style="@style/Round"
+            android:contentDescription="@string/walk"
+            android:text="3D"
+            android:textColor="@color/gold"
+            android:textSize="18sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
