@@ -8,7 +8,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Gives the content of a file of the maps, for example "tatry/map.json". */
+/** Gives the content of a file of the app, for example "land/tatry/meta.json". */
 fun interface Files {
     fun read(path: String): ByteArray
 }
@@ -56,25 +56,27 @@ class Grid(
 }
 
 /** One map of the game or of tools/build_land.py: its heights, coarser heights for distant looks, and two rings of coarse land around it. */
-class Area private constructor(val name: String, private val files: Files, json: JSONObject) {
-    constructor(name: String, files: Files) : this(name, files, JSONObject(String(files.read("$name/map.json"), Charsets.UTF_8)))
-
-    private val meta = json.getJSONObject("meta")
+class Area(val name: String, private val files: Files) {
+    private val meta = JSONObject(String(files.read("land/$name/meta.json"), Charsets.UTF_8))
     val e0 = meta.getDouble("e0")
     val n0 = meta.getDouble("n0")
     private val spacing = meta.getDouble("vertex_spacing")
-    private val tilesX = meta.getJSONArray("tiles").getInt(0)
-    private val tilesZ = meta.getJSONArray("tiles").getInt(1)
-    private val tileSize = TILE * spacing
-    private val west = e0 - tilesX * tileSize / 2
-    private val north = n0 + tilesZ * tileSize / 2
+    val tilesX = meta.getJSONArray("tiles").getInt(0)
+    val tilesZ = meta.getJSONArray("tiles").getInt(1)
+    val tileSize = TILE * spacing
+    val west = e0 - tilesX * tileSize / 2
+    val north = n0 + tilesZ * tileSize / 2
     private val base = meta.getDouble("height_base") + meta.getDouble("elevation_offset_m")
     private val unit = meta.getDouble("height_step")
     private val thin = (COARSE / spacing).roundToInt()
 
-    val trails: List<Trail> = Trail.read(json.getJSONArray("trails"), e0, n0)
+    val fine = grid()
 
-    val fine = Grid(west, north, spacing, tilesX * TILE, tilesZ * TILE, TILE, base, unit)
+    /** The finest heights without any tile loaded. */
+    fun grid() = Grid(west, north, spacing, tilesX * TILE, tilesZ * TILE, TILE, base, unit)
+
+    fun tile(i: Int): ShortArray = unpack(files.read("land/$name/dem_${i % tilesX}_${i / tilesX}.bin"), TILE, TILE * TILE)
+
     // A coarse height is the highest of thin x thin heights and stands in the middle of them
     val coarse = Grid(
         west + (thin - 1) * spacing / 2, north - (thin - 1) * spacing / 2, spacing * thin,
@@ -87,7 +89,7 @@ class Area private constructor(val name: String, private val files: Files, json:
             val w = ring.getJSONArray("cells").getInt(0)
             val h = ring.getJSONArray("cells").getInt(1)
             Grid(e0 - w * step / 2, n0 + h * step / 2, step, w + 1, h + 1, w + 1, 0.0, 0.1).also {
-                it.tiles[0] = unpack(files.read("$name/${ring.getString("file")}"), w + 1, (w + 1) * (h + 1))
+                it.tiles[0] = unpack(files.read("land/$name/${ring.getString("file")}"), w + 1, (w + 1) * (h + 1))
             }
         }
     }
@@ -103,7 +105,7 @@ class Area private constructor(val name: String, private val files: Files, json:
         val needFine = far < Land.FINE + 100 && fine.tiles[i] == null
         val needCoarse = far < Land.REACH && coarse.tiles[i] == null
         if (!needFine && !needCoarse) null else Runnable {
-            val heights = unpack(files.read("$name/dem_${x}_$z.bin"), TILE, TILE * TILE)
+            val heights = tile(i)
             if (needCoarse) coarse.tiles[i] = if (thin == 1) heights else highest(heights, thin) // the same array serves both
             if (needFine) fine.tiles[i] = heights
         }

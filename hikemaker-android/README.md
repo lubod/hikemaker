@@ -1,6 +1,6 @@
 # HikeMaker for Android (prototype)
 
-Point the phone at the mountains and the app writes their names, heights and distances over the camera picture. It works in the Western and High Tatras, the Low Tatras, the Slovak Paradise, the Little Carpathians (from Devín to Nové Mesto nad Váhom) and up to 40 km around them, without the internet. The app does not even ask Android for the internet permission, so neither the picture nor the position can leave the phone.
+Point the phone at the mountains and the app writes their names, heights and distances over the camera picture. A hiking map finds the way over marked trails, shows its profile and records the hike. All this works in the Western and High Tatras, the Low Tatras, the Slovak Paradise, the Little Carpathians (from Devín to Nové Mesto nad Váhom) and up to 40 km around them, without the internet. The app does not even ask Android for the internet permission, so neither the picture nor the position can leave the phone.
 
 It is a native app (Kotlin, CameraX) and not a part of the Godot game, but it uses the same heights and trails: Gradle takes them from `hikemaker-godot/assets/terrain` when it builds the app. Only the Little Carpathians, which the game does not have, are kept here in `land/`, with a height every 10 m.
 
@@ -10,9 +10,14 @@ It is a native app (Kotlin, CameraX) and not a part of the Godot game, but it us
 - **Zarovnať (align):** a phone compass is often wrong by several degrees. Drag the outline until it lies on the real mountains, pinch it to change its size. After that the gyroscope keeps it in place and the compass has almost no say.
 - **Position:** height above sea level from the terrain data (more exact than that of GPS), the nearest marked trail and place.
 - **Pozrieť sa z… (look from):** the drawn view from any summit, hut or tarn, turned by the phone or by a finger. This works also at home.
+- **Mapa:** a hiking map with contours, forests, rocks, roads, streams, marked trails and guideposts, the position and the direction of the phone. Tap a name or press long on any point.
+- **Route:** the quickest way over marked trails, also through several places: kilometres, hours as on the yellow signs, climb, profile, itinerary with the colours of the marks. It warns about chains, rungs and ladders and walks the gorges of the Slovak Paradise only in the allowed direction. On the way it says how much is left, what comes next and when you have left the route.
+- **Nahrávať (record):** records the hike also with the screen off, with its profile and the time in motion. Every point is written at once, so that nothing is lost when the phone goes off. Hikes stay in the phone, each can be saved as GPX.
 - **Info:** what the phone says about its compass and GPS, the corrections and the angle of the lens. Useful with reports about a wrong position of the names.
 
-Not done yet: a map, the profile and recording of a hike, facts about the places, the 3D view from the game.
+Not done yet: facts about the places, the 3D view from the game.
+
+The routes follow data from OpenStreetMap. The app knows the trails that are closed in winter with their dates, goes around them when it can and warns when it cannot. It knows nothing about snow, the weather and closures of the last days. On the Polish side there are no trails on the map.
 
 ## Build
 
@@ -20,8 +25,8 @@ Needs JDK 17 and the Android SDK (platform 36, its path in `local.properties` or
 
 ```bash
 cd hikemaker-android
-./gradlew testReleaseUnitTest   # 24 tests; pictures of the screens are in app/build/pictures
-./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 150 MB with all the maps
+./gradlew testReleaseUnitTest   # 41 tests; pictures of the screens are in app/build/pictures
+./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 190 MB with all the maps
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -36,11 +41,16 @@ The prototype is signed with the debug key of the computer that builds it. Andro
 | `Panorama.kt` | What is seen from a point: 7200 directions up to 80 km far, with the curvature of the Earth |
 | `Gaze.kt` | Direction of the phone from the gyroscope and the compass, and the angle of the lens |
 | `SkyView.kt` | Draws the outlines, the names and the drawn land |
+| `Network.kt`, `Line.kt` | Marked trails, the search for a route, its time, climb and itinerary |
+| `Maps.kt`, `MapPainter.kt` | Heights, cover and lines for the map, squares of the map drawn in the phone |
+| `MapView.kt`, `ProfileView.kt`, `MapPage.kt` | The map under the fingers, the profile and the page around them |
+| `Hikes.kt`, `RecordService.kt` | Recording in the background, smoothing of the position, saved hikes, GPX |
 | `MainActivity.kt`, `Camera.kt`, `Senses.kt` | The screen, CameraX, sensors and position |
 | `tools/build_land.py` | Makes `land/` from DMR 5.0, AWS Terrain Tiles and OpenStreetMap |
 | `tools/dmr_zip.py` | Reads pieces of DMR 5.0 from the national ZIP of 183 GB without downloading it all |
+| `tools/build_map.py` | Makes `assets/map/`: the network of trails, roads and waters from OpenStreetMap, rough heights and the cover of the land |
 | `tools/build_places.py` | Makes `assets/places.tsv` with about 8,900 names from OpenStreetMap and the maps of the game |
 
 ## Data
 
-Heights: ÚGKK SR, DMR 5.0 (CC BY 4.0), and AWS Terrain Tiles. Names and trails: © OpenStreetMap contributors; `places.tsv` and `land/*/map.json` are databases derived from OpenStreetMap and stay under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [`ATTRIBUTION.md`](../hikemaker-godot/assets/terrain/ATTRIBUTION.md). The code is under the GPL 3.0 or later like the rest of the project.
+Heights: ÚGKK SR, DMR 5.0 (CC BY 4.0), and AWS Terrain Tiles. Names and trails: © OpenStreetMap contributors; `places.tsv`, `assets/map/` and `land/*/map.json` are databases derived from OpenStreetMap and stay under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [`ATTRIBUTION.md`](../hikemaker-godot/assets/terrain/ATTRIBUTION.md). The code is under the GPL 3.0 or later like the rest of the project.

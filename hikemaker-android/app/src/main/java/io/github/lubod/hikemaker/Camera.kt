@@ -17,6 +17,7 @@ import kotlin.math.abs
 /** The picture of the back camera and the angle it shows. */
 class Camera(private val activity: ComponentActivity, private val screen: PreviewView) {
     private var camera: androidx.camera.core.Camera? = null
+    private var provider: ProcessCameraProvider? = null
     private var preview: Preview? = null
     private var focal = 0.0 // in pixels of the sensor
     private var arrayWidth = 0
@@ -32,12 +33,21 @@ class Camera(private val activity: ComponentActivity, private val screen: Previe
         on = true
         val asked = ProcessCameraProvider.getInstance(activity)
         asked.addListener({
+            if (!on) return@addListener // stopped in the meantime
             runCatching { bind(asked.get()) }.onFailure {
                 android.util.Log.w("HikeMaker", "No camera", it)
                 on = false
                 onFailure()
             }
         }, ContextCompat.getMainExecutor(activity))
+    }
+
+    /** The map does not need the camera, which takes the most of the battery. */
+    fun stop() {
+        on = false
+        provider?.unbindAll()
+        camera = null
+        preview = null
     }
 
     @OptIn(ExperimentalCamera2Interop::class)
@@ -47,6 +57,7 @@ class Camera(private val activity: ComponentActivity, private val screen: Previe
             .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build())
             .setPreviewStabilizationEnabled(false)
             .build()
+        this.provider = provider
         provider.unbindAll()
         val bound = provider.bindToLifecycle(activity, CameraSelector.DEFAULT_BACK_CAMERA, use)
         use.surfaceProvider = screen.surfaceProvider

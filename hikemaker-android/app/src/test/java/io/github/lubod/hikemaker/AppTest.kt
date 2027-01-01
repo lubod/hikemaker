@@ -8,6 +8,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Looper
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -17,6 +18,7 @@ import androidx.core.view.isVisible
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,10 +47,18 @@ class AppTest {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
     }
 
+    private var service: org.robolectric.android.controller.ServiceController<RecordService>? = null
+
+    /** What is being recorded is known to the whole app, so it must not stay for the next test. */
+    @After
+    fun noRecording() {
+        service?.destroy()
+    }
+
     private fun <T : View> find(id: Int): T = activity.findViewById(id)
 
     private fun waitFor(what: String, ready: () -> Boolean) {
-        val end = System.currentTimeMillis() + 30_000
+        val end = System.currentTimeMillis() + 15_000
         while (!ready()) {
             assertTrue("waited too long for $what", System.currentTimeMillis() < end)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
@@ -109,15 +119,187 @@ class AppTest {
         assertTrue(find<View>(R.id.start).isVisible)
     }
 
+    private fun click(id: Int) {
+        find<View>(id).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+    }
+
+    private fun press(which: Int) {
+        (ShadowDialog.getLatestDialog() as android.app.AlertDialog).getButton(which).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
+    private fun search(name: String) {
+        click(R.id.map_search)
+        val dialog = ShadowDialog.getLatestDialog()
+        dialog.findViewById<EditText>(R.id.search).setText(name)
+        shadowOf(dialog.findViewById<ListView>(R.id.list)).performItemClick(0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
+    /** One of the buttons that change with the page. */
+    private fun action(name: String) {
+        listOf(R.id.map_first, R.id.map_second, R.id.map_third, R.id.map_fourth).map { find<Button>(it) }.first { it.isVisible && it.text == name }.performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
+    private val title get() = find<TextView>(R.id.map_title).text.toString()
+    private val facts get() = find<TextView>(R.id.map_facts).text.toString()
+    private val map get() = find<MapView>(R.id.map)
+
+    /** The picture after all the squares of the map have been drawn. */
+    private fun mapPicture(name: String) {
+        val bitmap = Bitmap.createBitmap(activity.window.decorView.width, activity.window.decorView.height, Bitmap.Config.ARGB_8888)
+        waitFor("the squares") {
+            activity.window.decorView.draw(Canvas(bitmap))
+            map.complete
+        }
+        picture(name)
+    }
+
+    @Test
+    fun routeWithoutPosition() {
+        waitFor("the maps") { find<View>(R.id.start).isVisible }
+        click(R.id.start_map)
+        assertTrue(find<View>(R.id.map_page).isVisible && !find<View>(R.id.start).isVisible)
+        mapPicture("map_empty")
+        search("teryho chata")
+        assertEquals("⌂ Téryho chata", title)
+        mapPicture("map_place")
+        // The app does not know where the phone is
+        action("Trasa sem")
+        assertTrue(facts, facts.startsWith("Ešte neviem, kde si"))
+        search("hrebienok")
+        action("Začať tu")
+        assertEquals("Začiatok: Hrebienok. Teraz vyber cieľ.", title)
+        search("teryho chata")
+        action("Trasa sem")
+        waitFor("the route") { title == "Hrebienok – Téryho chata" }
+        assertTrue(facts, facts.startsWith("6,3\u00A0km · 2\u00A0h 35\u00A0min · ↑\u00A0750\u00A0m"))
+        assertTrue(find<View>(R.id.profile).isVisible)
+        mapPicture("map_route")
+        // The finger on the profile
+        find<ProfileView>(R.id.profile).let { p ->
+            val ev = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, p.width * 0.7f, 60f, 0)
+            p.dispatchTouchEvent(ev)
+            assertTrue(facts, facts.contains("od začiatku"))
+            assertTrue(map.pointer != null)
+            mapPicture("map_pointer")
+            p.dispatchTouchEvent(ev.apply { action = MotionEvent.ACTION_UP })
+            assertEquals(null, map.pointer)
+        }
+        action("Rozpis")
+        val rows = (ShadowDialog.getLatestDialog() as android.app.AlertDialog).listView.adapter
+        val names = (0 until rows.count).map { rows.getItem(it).toString() }
+        assertTrue(names.toString(), names.first().startsWith("0:00   Hrebienok") && names.any { "Zamkovského chata" in it && it.endsWith("ďalej zelená značka") } && names.last().startsWith("2:34   Téryho chata"))
+        press(android.app.AlertDialog.BUTTON_NEGATIVE)
+        // Further to the next hut and then the other way round
+        search("zbojnicka chata")
+        action("Pokračovať sem")
+        waitFor("the longer route") { title == "Hrebienok – Zbojnícka chata" }
+        mapPicture("map_further")
+        action("Naopak")
+        waitFor("the way back") { title == "Zbojnícka chata – Hrebienok" }
+
+        // The next start of the app still knows the route
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertTrue(find<View>(R.id.start).isVisible)
+        val next = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        waitFor("the maps again") { next.findViewById<View>(R.id.start).isVisible }
+        next.findViewById<View>(R.id.start_map).performClick()
+        waitFor("the route again") { next.findViewById<TextView>(R.id.map_title).text.toString() == "Zbojnícka chata – Hrebienok" }
+        next.finish()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w880dp-h400dp-land-xhdpi")
+    fun mapInALowWindow() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("hikemaker", Context.MODE_PRIVATE).edit()
+            .putString("route", "start\tPodlesok\t${RouteTest.place("Podlesok").e}\t${RouteTest.place("Podlesok").n}\t540\t\nsight\tKláštorisko\t${RouteTest.place("Kláštorisko").e}\t${RouteTest.place("Kláštorisko").n}\t760\t").commit()
+        waitFor("the maps") { find<View>(R.id.start).isVisible }
+        click(R.id.start_map)
+        waitFor("the route") { title == "Podlesok – Kláštorisko" }
+        mapPicture("map_low")
+        val panel = find<View>(R.id.map_panel)
+        assertTrue("${panel.width} ${panel.height}", panel.width < map.width * 0.6 && panel.height <= map.height)
+        // The place chosen in the picture of the mountains is found on the map
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertTrue(find<View>(R.id.start).isVisible)
+    }
+
+    @Test
+    fun hikeIsRecorded() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app.getSystemService(Context.LOCATION_SERVICE) as LocationManager).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        waitFor("the maps") { find<View>(R.id.start).isVisible }
+        val way = RouteTest.route(RouteTest.place("Hrebienok"), RouteTest.place("Zamkovského chata"))!!
+        fun walk(metres: Double, side: Double = 0.0) = way.spot(metres).let { Utm.toDegrees(it.e + side, it.n) }.let { (lat, lon) -> gps(lat, lon) }
+
+        click(R.id.start_map)
+        walk(0.0)
+        waitFor("the position") { map.me != null }
+        assertTrue(facts, facts.contains("Hrebienok"))
+        search("zamkovskeho chata")
+        action("Trasa sem")
+        waitFor("the route") { title == "Moja poloha – Zamkovského chata" }
+        click(R.id.map_record)
+        press(android.app.AlertDialog.BUTTON_NEGATIVE) // the advice about the battery
+        service = Robolectric.buildService(RecordService::class.java).create().startCommand(0, 1)
+        waitFor("the service") { RecordService.recorder != null }
+        for (i in 0..20) walk(i * 30.0)
+        waitFor("the points") { (RecordService.recorder?.sums()?.points ?: 0) >= 20 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        val sums = find<TextView>(R.id.map_recording).text
+        assertTrue(sums.toString(), Regex("● Nahrávam · (5[6-9]0|600)\u00A0m · 10\u00A0min.*").matches(sums))
+        assertTrue(facts, facts.startsWith("Ostáva 2,") && facts.contains("v cieli o") && facts.contains("Ďalej Rázcestie nad Rainerovou chatou: ") && facts.endsWith("červená značka"))
+        mapPicture("map_recording")
+        walk(600.0, 400.0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        assertTrue(facts, facts.startsWith("Si") && facts.contains("mimo trasy"))
+
+        // Android ends the app, the service starts again and goes on with the same hike
+        waitFor("the last point") { RecordService.recorder!!.sums().points >= 21 }
+        val before = RecordService.recorder!!.sums()
+        service!!.destroy()
+        assertEquals(null, RecordService.recorder)
+        service = Robolectric.buildService(RecordService::class.java).create().startCommand(0, 1)
+        waitFor("the old points") { (RecordService.recorder?.sums()?.points ?: 0) >= before.points }
+        assertEquals(before.metres, RecordService.recorder!!.sums().metres, 1.0)
+        for (i in 21..30) walk(i * 30.0)
+        waitFor("more points") { RecordService.recorder!!.sums().points >= before.points + 9 }
+
+        // The end saves it and shows it
+        click(R.id.map_record)
+        press(android.app.AlertDialog.BUTTON_POSITIVE)
+        service!!.destroy()
+        service = null
+        waitFor("the hike") { title.startsWith("Hrebienok") }
+        assertTrue(facts, facts.contains("v pohybe"))
+        mapPicture("map_hike")
+        val hikes = RecordService.hikes(app)
+        val saved = hikes.all().single()
+        assertFalse(hikes.current.exists())
+        val gpx = Hikes.gpx(saved.name, hikes.steps(saved.file))
+        assertTrue(gpx, gpx.contains("<trkpt lat=\"49.15") && gpx.contains("<ele>12") && Regex("<trkpt").findAll(gpx).count() >= 30)
+        javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(gpx.byteInputStream())
+        action("Zmazať")
+        press(android.app.AlertDialog.BUTTON_POSITIVE)
+        assertTrue(hikes.all().isEmpty())
+    }
+
+    private var clock = System.currentTimeMillis()
+
     private fun gps(latitude: Double, longitude: Double) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1200)) // more often Android does not tell the position
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2100)) // more often Android does not tell the position
         val manager = activity.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         shadowOf(manager).simulateLocation(Location(LocationManager.GPS_PROVIDER).apply {
             this.latitude = latitude
             this.longitude = longitude
             altitude = 1400.0
             accuracy = 6f
-            time = System.currentTimeMillis()
+            clock += 30_000 // a walk of some 30 m
+            time = clock
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         })
     }

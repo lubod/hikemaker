@@ -27,6 +27,16 @@
         android:textColor="@color/pale"
         android:textSize="16sp" />
 
+    <Button
+        android:id="@+id/open_map"
+        style="@style/Round"
+        android:layout_width="84dp"
+        android:layout_gravity="end|top"
+        android:layout_marginEnd="8dp"
+        android:text="@string/map"
+        android:textSize="16sp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/panel"
         android:layout_width="match_parent"
@@ -65,6 +75,13 @@
                 android:layout_height="wrap_content">
 
                 <Button
+                    android:id="@+id/card_map"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/on_map" />
+
+                <Button
                     android:id="@+id/card_look"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -99,7 +116,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:maxLines="3"
+                    android:maxLines="4"
                     android:textColor="@android:color/white"
                     android:textSize="15sp" />
 
@@ -185,6 +202,8 @@
         </LinearLayout>
     </LinearLayout>
 
+    <include layout="@layout/map" />
+
     <ScrollView
         android:id="@+id/start"
         android:layout_width="match_parent"
@@ -236,6 +255,13 @@
                 android:layout_width="300dp"
                 android:layout_height="60dp"
                 android:text="@string/start_place"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/start_map"
+                android:layout_width="300dp"
+                android:layout_height="60dp"
+                android:text="@string/start_map"
                 android:textSize="16sp" />
 
             <TextView

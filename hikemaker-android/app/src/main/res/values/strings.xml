@@ -3,6 +3,7 @@
     <string name="app_name">HikeMaker</string>
     <string name="welcome">Ktorý je to kopec?</string>
     <string name="welcome_text">Namier telefón na hory a uvidíš ich názvy, výšku a vzdialenosť. Funguje v Tatrách, Nízkych Tatrách, Slovenskom raji, Malých Karpatoch a v ich okolí, aj bez internetu.</string>
+    <string name="start_map">Mapa, trasy a nahrávanie túry</string>
     <string name="start_live">Kamera na mieste, kde som</string>
     <string name="start_place">Pozrieť sa z iného miesta</string>
     <string name="privacy">Aplikácia nemá prístup na internet. Obraz z kamery ani poloha neopustia telefón.</string>
@@ -12,7 +13,7 @@
     <string name="counting">Počítam výhľad…</string>
     <string name="outside">Tu ešte nemáme mapu. Ťukni na „Pozrieť sa z…“ a vyber si miesto.</string>
     <string name="poor_compass">Kompas je nepresný. Opíš telefónom vo vzduchu osmičku.</string>
-    <string name="refused">Bez presnej polohy neviem, ktoré hory máš pred sebou. Povoľ ju v nastaveniach, alebo sa pozri z vybraného miesta.</string>
+    <string name="refused">Bez presnej polohy neviem, kde si. Povoľ ju v nastaveniach, alebo si miesto vyber.</string>
     <string name="settings">Nastavenia</string>
     <string name="close">Zavrieť</string>
     <string name="done">Hotovo</string>
@@ -33,7 +34,73 @@
     <string name="above_sea">%1$s n. m.</string>
     <string name="higher">o %1$s vyššie</string>
     <string name="lower">o %1$s nižšie</string>
+    <string name="map">Mapa</string>
+    <string name="on_map">Na mape</string>
+    <string name="camera">Kamera</string>
+    <string name="profile">Výškový profil</string>
+    <string name="zoom_in">Priblížiť</string>
+    <string name="zoom_out">Oddialiť</string>
+    <string name="where_am_i">Kde som</string>
+    <string name="record">Nahrávať</string>
+    <string name="record_end">Ukončiť</string>
+    <string name="my_hikes">Moje túry</string>
+    <string name="recording">Nahrávanie túry</string>
+    <string name="recording_hike">Nahrávam túru</string>
+    <string name="recording_sums">● Nahrávam · %1$s</string>
+    <string name="recording_waits">● Nahrávam, čakám na presnú polohu. %1$s</string>
+    <string name="map_outside">Si mimo našich máp. Trasu si môžeš naplánovať dopredu: vyber miesto a ťukni na „Začať tu“.</string>
+    <string name="map_hint">Ťukni na názov alebo miesto vyhľadaj. Ľubovoľný bod vyberieš dlhým stlačením.</string>
+    <string name="point">Vybraný bod</string>
+    <string name="my_place">Moja poloha</string>
+    <string name="route_here">Trasa sem</string>
+    <string name="route_on">Pokračovať sem</string>
+    <string name="route_from">Začať tu</string>
+    <string name="view_from">Výhľad</string>
+    <string name="start_chosen">Začiatok: %1$s. Teraz vyber cieľ.</string>
+    <string name="no_start">Ešte neviem, kde si. Počkaj na polohu, alebo vyber iné miesto a ťukni na „Začať tu“.</string>
+    <string name="no_route">Po značených chodníkoch sa tam odtiaľto nedá prísť.</string>
+    <string name="route_counting">Hľadám trasu…</string>
+    <string name="route_facts">%1$s · %2$s · %3$s</string>
+    <string name="route_left">Ostáva %1$s · %2$s · %3$s</string>
+    <string name="route_left_short">Do cieľa %1$s: %2$s · %3$s</string>
+    <string name="route_off">Si %1$s mimo trasy.</string>
+    <string name="route_arrival">%1$s, v cieli o %2$s</string>
+    <string name="route_next">Ďalej %1$s: %2$s · %3$s, %4$s značka</string>
+    <string name="stop_next">%1$s · ďalej %2$s značka</string>
+    <string name="route_reached">Si v cieli.</string>
+    <string name="route_aids">Na trase sú %1$s.</string>
+    <string name="route_before">Začiatok je %1$s od značeného chodníka.</string>
+    <string name="route_after">Cieľ je %1$s od značeného chodníka.</string>
+    <string name="route_closed">Pozor, %1$s trasy je zavretých do %2$s</string>
+    <string name="route_around">Kratšia cesta je teraz zavretá, táto trvá o %1$s dlhšie.</string>
+    <string name="route_closes">Od %1$s do %2$s je %3$s trasy zavretých.</string>
+    <string name="route_closed_always">Pozor, %1$s trasy je pre peších zavretých.</string>
+    <string name="route_winter">Vysoko v horách môže byť sneh a hroziť lavíny, over si podmienky.</string>
+    <string name="plan">Rozpis</string>
+    <string name="turn_back">Naopak</string>
+    <string name="from_here">Odtiaľto</string>
+    <string name="profile_point">%1$s · %2$s od začiatku</string>
+    <string name="cancel">Zrušiť</string>
+    <string name="end_question">Ukončiť nahrávanie a uložiť túru?</string>
+    <string name="go_on">Pokračovať</string>
+    <string name="interrupted">Nahrávanie poslednej túry sa prerušilo. Chceš v nej pokračovať, alebo ju uložiť?</string>
+    <string name="save">Uložiť</string>
+    <string name="nothing_recorded">Nenahral sa žiadny pohyb, niet čo uložiť.</string>
+    <string name="no_hikes">Zatiaľ nemáš žiadnu nahranú túru.</string>
+    <string name="hike">Túra</string>
+    <string name="hike_facts">%1$s · %2$s · %3$s (v pohybe %4$s) · %5$s</string>
+    <string name="export">Uložiť GPX</string>
+    <string name="exported">Túra je uložená.</string>
+    <string name="not_exported">Súbor sa nepodarilo uložiť.</string>
+    <string name="delete">Zmazať</string>
+    <string name="delete_question">Naozaj zmazať túru „%1$s“?</string>
+    <string name="battery">Niektoré telefóny, napríklad Honor, vypínajú aplikácie na pozadí. Aby sa nahrávanie neprerušilo, povoľ HikeMakeru v nastaveniach batérie beh na pozadí bez obmedzenia.</string>
     <string name="sources">Výšky: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Miesta a chodníky: © prispievatelia OpenStreetMap.</string>
+    <string-array name="aids">
+        <item>reťaze</item>
+        <item>stúpačky</item>
+        <item>rebríky</item>
+    </string-array>
     <string-array name="kinds">
         <item>▲ Vrcholy</item>
         <item>⌂ Chaty</item>

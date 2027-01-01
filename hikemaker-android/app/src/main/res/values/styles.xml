@@ -21,6 +21,16 @@
         <item name="android:paddingEnd">10dp</item>
     </style>
 
+    <!-- Buttons over the picture or the map -->
+    <style name="Round" parent="Plain">
+        <item name="android:background">@drawable/button_round</item>
+        <item name="android:layout_width">54dp</item>
+        <item name="android:layout_height">54dp</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+    </style>
+
     <style name="Main" parent="Plain">
         <item name="android:background">@drawable/button_main</item>
         <item name="android:textColor">@color/night</item>

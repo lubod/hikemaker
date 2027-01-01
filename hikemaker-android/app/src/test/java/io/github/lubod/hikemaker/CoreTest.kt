@@ -17,10 +17,9 @@ import kotlin.math.sin
 
 /** The real data of the maps, read once for all tests. */
 object Data {
-    private val folders = listOf("terrain", "ownLand").map { File(System.getProperty(it)!!) }
-    val land by lazy { Land({ path -> folders.map { it.resolve(path) }.first { it.exists() }.readBytes() }) }
-    val places by lazy { Place.read(File("src/main/assets/places.tsv").readText()) }
-    val trails by lazy { land.areas.flatMap { it.trails } }
+    val maps by lazy { Maps { path -> listOf("src/main/assets", System.getProperty("land")).map { File(it, path) }.first { it.exists() }.readBytes() } }
+    val land get() = maps.land
+    val places get() = maps.places
     private val looks = HashMap<String, Panorama>()
 
     fun place(name: String) = places.first { it.name == name }
@@ -169,9 +168,11 @@ class CoreTest {
     @Test
     fun nearestTrail() {
         val p = Data.place("Chopok")
-        val (trail, away) = Trail.nearest(Data.trails, p.e, p.n, 2000.0)!!
-        assertTrue("${trail.name} $away", away < 60)
-        assertEquals(null, Trail.nearest(Data.trails, p.e + 60000, p.n - 40000, 2000.0))
+        val spot = Data.maps.network.nearest(p.e, p.n, 2000.0)!!
+        val trail = spot.edge
+        val away = spot.away
+        assertTrue("${Data.maps.network.name(trail)} $away", away < 60)
+        assertEquals(null, Data.maps.network.nearest(p.e + 60000, p.n - 40000, 2000.0))
     }
 
     @Test

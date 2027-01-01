@@ -1,3 +1,5 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import java.time.Duration
 
 plugins {
@@ -5,18 +7,27 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// The heights and the trails are those of the game; they are not kept twice in the repository
+// The heights are those of the game; they are not kept twice in the repository
 val terrain = rootDir.resolve("../hikemaker-godot/assets/terrain")
 val ownLand = rootDir.resolve("land") // areas the game does not have, made by tools/build_land.py
 val landAssets = layout.buildDirectory.dir("land")
 val copyLand = tasks.register<Sync>("copyLand") {
     from(terrain) {
         include("tatry/*", "nizke_tatry/*", "slovensky_raj/*")
-        exclude("**/cover.bin")
+        exclude("**/cover.bin", "**/map.json")
         into("land")
     }
-    from(ownLand) { into("land") }
+    from(ownLand) {
+        exclude("**/map.json")
+        into("land")
+    }
     into(landAssets)
+    // Trails and places of map.json are in the app in another form, see tools/build_map.py
+    val maps = (listOf("tatry", "nizke_tatry", "slovensky_raj").map(terrain::resolve) + ownLand.listFiles()!!.filter { it.isDirectory }).map { it.resolve("map.json") }
+    inputs.files(maps)
+    doLast {
+        for (map in maps) landAssets.get().file("land/${map.parentFile.name}/meta.json").asFile.writeText(JsonOutput.toJson((JsonSlurper().parse(map) as Map<*, *>)["meta"]))
+    }
 }
 
 android {
@@ -27,8 +38,8 @@ android {
         applicationId = "io.github.lubod.hikemaker"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
     }
 
     buildTypes {
@@ -54,9 +65,9 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "3g"
+                it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
                 it.timeout.set(Duration.ofMinutes(4))
-                it.systemProperty("terrain", terrain.canonicalPath)
-                it.systemProperty("ownLand", ownLand.path)
+                it.systemProperty("land", landAssets.get().asFile.path)
                 it.systemProperty("pictures", layout.buildDirectory.dir("pictures").get().asFile.path)
             }
         }
