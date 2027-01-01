@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the land of the app that is not a map of the game: land/<area>/{map.json, dem_*.bin, horizon_*.bin}.
 
-Usage: build_land.py [area ...]
+Usage: build_land.py [--content-only] [area ...]      (--content-only keeps the heights)
 
 Heights: ÚGKK SR DMR 5.0 (LiDAR, CC BY 4.0) in Slovakia, read by dmr_zip.py, and AWS Terrain Tiles abroad and around; in the format
 of the game (hikemaker-godot/tools/range_dem.py). Marked trails and places: OpenStreetMap. The downloads stay in ~/.cache/hikemaker.
@@ -16,8 +16,6 @@ import math
 import re
 import sys
 import time
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,11 +24,13 @@ sys.path.insert(0, str(ROOT / "hikemaker-godot" / "tools"))
 
 import build_tatry_route as btr  # noqa: E402
 import dmr_zip  # noqa: E402
+import overpass  # noqa: E402
 import range_dem  # noqa: E402
 
 # South-west corner (EPSG:3046), tiles of 1024 x 1024 heights, metres between heights
+# The first one has the trails of both, so that they make one network
 AREAS = {
-    "male_karpaty": {"title": "Malé Karpaty", "e_min": 198000.0, "n_min": 5342500.0, "tiles": (4, 4), "spacing": 10.0},
+    "male_karpaty": {"title": "Malé Karpaty", "e_min": 198000.0, "n_min": 5342500.0, "tiles": (4, 4), "spacing": 10.0, "trails": ("male_karpaty", "male_karpaty_sever")},
     "male_karpaty_sever": {"title": "Malé Karpaty, sever", "e_min": 228720.0, "n_min": 5373220.0, "tiles": (4, 4), "spacing": 10.0},
 }
 BBOX = (48.05, 16.60, 48.95, 18.15)
@@ -38,36 +38,18 @@ LEVEL = 1  # overview of DMR 5.0 with a height every 4 metres
 HALF = 10.0 / 4.0 / 2.0  # half a cell of the map in cells of the overview
 GEOID = 43.9  # height of the sea level above the ellipsoid, from the summits
 NAN = float("nan")
+EDGE = 50.0  # metres at the edge of the map without trails
 COLORS = ("red", "blue", "green", "yellow")
 QUERIES = {
-    "trails": '[out:json][timeout:170];relation["route"~"^(hiking|foot)$"]({b});out body;way(r);out body;>;out skel qt;',
-    "places": """[out:json][timeout:170];(
+    "trails": 'relation["route"~"^(hiking|foot)$"]({b});out body;way(r);out body;>;out skel qt;',
+    "places": """(
 node["natural"="saddle"]["name"]({b});node["mountain_pass"="yes"]["name"]({b});
 nwr["tourism"~"^(alpine_hut|wilderness_hut|viewpoint)$"]["name"]({b});
 nwr["historic"~"^(castle|ruins|monastery)$"]["name"]({b});
 nwr["man_made"="tower"]["tower:type"="observation"]["name"]({b});
 node["place"~"^(village|town|suburb)$"]["name"]({b});
 nwr["natural"="cave_entrance"]["name"]({b}););out center tags;""",
-    "peaks": '[out:json][timeout:170];node["natural"="peak"]["name"]({b});out body;',
 }
-
-
-def fetch(name: str) -> list[dict]:
-    path = range_dem.CACHE_DIR / f"overpass_male_karpaty_{name}.json"
-    for attempt in range(6):
-        if path.exists():
-            break
-        url = btr.OVERPASS_URLS[attempt % len(btr.OVERPASS_URLS)]
-        body = urllib.parse.urlencode({"data": QUERIES[name].format(b=",".join(map(str, BBOX)))}).encode()
-        try:
-            raw = urllib.request.urlopen(urllib.request.Request(url, data=body, headers={"User-Agent": "trail-map-builder/1.0"}), timeout=190).read()
-            if json.loads(raw).get("remark") or not json.loads(raw)["elements"]:
-                raise ValueError("incomplete answer")
-            path.write_bytes(raw)
-        except Exception as exc:
-            print(f"[OSM] {url}: {exc}", flush=True)
-            time.sleep(5 * (attempt + 1))
-    return json.loads(path.read_text(encoding="utf-8"))["elements"]
 
 
 def window(at: float, count: int) -> tuple[int, list[float]]:
@@ -125,12 +107,15 @@ def heights(grid: range_dem.Grid) -> array.array:
     return dem
 
 
-def trails(grid: range_dem.Grid) -> list[dict]:
-    """Marked trails on the map, one line per trail and connected part; a way with more marks belongs to the most important one."""
-    elements = fetch("trails")
-    nodes = {el["id"]: (el["lat"], el["lon"]) for el in elements if el["type"] == "node"}
-    ways = {el["id"]: el["nodes"] for el in elements if el["type"] == "way" and el.get("nodes")}
-    best: dict[int, tuple[int, str, str]] = {}
+def trails(grid: range_dem.Grid, areas: list[range_dem.Grid]) -> list[dict]:
+    """Marked trails inside the areas in the coordinates of `grid`. A way with more marks is there once with all its colours.
+
+    The points are about 11 m apart; those where trails meet stay, so that the app can look for a way over them.
+    """
+    elements = overpass.fetch("male_karpaty_trails", QUERIES["trails"], BBOX)
+    at = {el["id"]: btr.latlon_to_utm34n(el["lat"], el["lon"]) for el in elements if el["type"] == "node"}
+    ways = {el["id"]: el for el in elements if el["type"] == "way" and el.get("nodes")}
+    marks: dict[int, list[tuple[int, str, str]]] = {}
     for rel in elements:
         if rel["type"] != "relation":
             continue
@@ -139,32 +124,45 @@ def trails(grid: range_dem.Grid) -> list[dict]:
         if color not in COLORS:
             continue
         name = re.sub(r"^\[.*?\]\s*", "", " ".join(tags.get("name", "").split())) or btr.COLOR_NAMES[color]
-        rank = ({"nwn": 0, "rwn": 1}.get(tags.get("network", ""), 2), color, name)
         for m in rel["members"]:
             if m["type"] == "way" and m["ref"] in ways:
-                best[m["ref"]] = min(best.get(m["ref"], (9, "", "")), rank)
-    groups: dict[tuple[str, str], list[list[int]]] = {}
-    for ref, (_, color, name) in best.items():
-        groups.setdefault((name, color), []).append(ways[ref])
+                marks.setdefault(m["ref"], []).append(({"nwn": 0, "rwn": 1}.get(tags.get("network", ""), 2), color, name))
+    groups: dict[tuple, list[list[int]]] = {}
+    links: dict[int, set[int]] = {}
+    for ref, found in marks.items():
+        _, color, name = min(found)
+        colors = tuple(c for c in COLORS if c in {f[1] for f in found})
+        run: list[int] = []
+        for node in [*ways[ref]["nodes"], None]:
+            if node in at and any(EDGE < at[node][0] - a.e_min < a.size_x - EDGE and EDGE < at[node][1] - a.n_min < a.size_z - EDGE for a in areas):
+                run.append(node)
+                continue
+            if len(run) > 1:
+                groups.setdefault((name, color, colors, ways[ref].get("tags", {}).get("oneway:foot") == "yes"), []).append(run)
+                for a, b in zip(run, run[1:]):
+                    links.setdefault(a, set()).add(b)
+                    links.setdefault(b, set()).add(a)
+            run = []
     out = []
-    for (name, color), lists in sorted(groups.items()):
-        for chain in btr.chain_ways(lists):
-            part: list[list[float]] = []
-            for node in [*chain, None]:
-                x, z = grid.to_world(*btr.latlon_to_utm34n(*nodes[node])) if node in nodes else (math.inf, math.inf)
-                if abs(x) < grid.size_x / 2 and abs(z) < grid.size_z / 2:
-                    if not part or node == chain[-1] or math.hypot(x - part[-1][0], z - part[-1][1]) >= 11.0:
-                        part.append([round(x, 1), round(z, 1)])
-                    continue
-                if len(part) > 1:
-                    out.append({"name": name, "color": color, "points": part})
-                part = []
+    for (name, color, colors, oneway), lists in sorted(groups.items()):
+        for chain in lists if oneway else btr.chain_ways(lists):
+            points: list[list[float]] = []
+            for node in chain:
+                x, z = grid.to_world(*at[node])
+                if not points or node == chain[-1] or len(links[node]) > 2 or math.hypot(x - points[-1][0], z - points[-1][1]) >= 11.0:
+                    points.append([round(x, 1), round(z, 1)])
+            trail = {"name": name, "color": color, "points": points}
+            if len(colors) > 1:
+                trail["colors"] = list(colors)
+            if oneway:
+                trail["oneway"] = True
+            out.append(trail)
     return out
 
 
 def landmarks(grid: range_dem.Grid) -> list[dict]:
     out: list[dict] = []
-    for el in fetch("places"):
+    for el in overpass.fetch("male_karpaty_places", QUERIES["places"], BBOX):
         tags, at = el["tags"], el.get("center", el)
         x, z = grid.to_world(*btr.latlon_to_utm34n(at["lat"], at["lon"]))
         if abs(x) > grid.size_x / 2 - 50 or abs(z) > grid.size_z / 2 - 50:
@@ -189,27 +187,35 @@ def landmarks(grid: range_dem.Grid) -> list[dict]:
     return out
 
 
-def build(name: str) -> None:
+def grid_of(name: str) -> range_dem.Grid:
     cfg = AREAS[name]
-    grid = range_dem.Grid(cfg["e_min"], cfg["n_min"], *cfg["tiles"], cfg["spacing"])
+    return range_dem.Grid(cfg["e_min"], cfg["n_min"], *cfg["tiles"], cfg["spacing"])
+
+
+def build(name: str, content_only: bool) -> None:
+    cfg, grid = AREAS[name], grid_of(name)
     out = OUT / name
     out.mkdir(parents=True, exist_ok=True)
-    dem = heights(grid)
-    base = math.floor(min(dem)) - 1.0
-    size = range_dem.write_tiles(grid, dem, base, out)
-    meta = {
-        "route_id": name, "region_name": cfg["title"], "source_dem": "ÚGKK SR DMR 5.0 (CC BY 4.0), AWS Terrain Tiles", "source_osm": "OpenStreetMap contributors (ODbL)", "crs": "EPSG:3046",
-        "tiles": [grid.tiles_x, grid.tiles_z], "tile_size": range_dem.TILE_N, "vertex_spacing": grid.spacing, "elevation_offset_m": 0.0, "e0": grid.e0, "n0": grid.n0,
-        "height_base": round(base - GEOID, 3), "height_step": range_dem.QUANT, "horizon": range_dem.write_horizon(grid, out),
-    }
-    content = {"trails": trails(grid), "landmarks": landmarks(grid)}
+    if content_only:
+        meta = json.loads((out / "map.json").read_text(encoding="utf-8"))["meta"]
+    else:
+        dem = heights(grid)
+        base = math.floor(min(dem)) - 1.0
+        print(f"[DEM] {range_dem.write_tiles(grid, dem, base, out) / 1e6:.1f} MB")
+        meta = {
+            "route_id": name, "region_name": cfg["title"], "source_dem": "ÚGKK SR DMR 5.0 (CC BY 4.0), AWS Terrain Tiles", "source_osm": "OpenStreetMap contributors (ODbL)", "crs": "EPSG:3046",
+            "tiles": [grid.tiles_x, grid.tiles_z], "tile_size": range_dem.TILE_N, "vertex_spacing": grid.spacing, "elevation_offset_m": 0.0, "e0": grid.e0, "n0": grid.n0,
+            "height_base": round(base - GEOID, 3), "height_step": range_dem.QUANT, "horizon": range_dem.write_horizon(grid, out),
+        }
+    content = {"trails": trails(grid, [grid_of(a) for a in cfg.get("trails", ())]), "landmarks": landmarks(grid)}
     parts = [f'"meta": {json.dumps(meta, ensure_ascii=False)}']
     for key, items in content.items():
         parts.append(f'"{key}": [\n' + ",\n".join(json.dumps(i, ensure_ascii=False, separators=(",", ":")) for i in items) + "\n]")
     (out / "map.json").write_text("{\n" + ",\n".join(parts) + "\n}\n", encoding="utf-8")
-    print(f"[OK] {name}: {size / 1e6:.1f} MB of heights, {len(content['trails'])} trails, {len(content['landmarks'])} places")
+    print(f"[OK] {name}: {len(content['trails'])} trails, {len(content['landmarks'])} places")
 
 
 if __name__ == "__main__":
-    for area in sys.argv[1:] or AREAS:
-        build(area)
+    only = "--content-only" in sys.argv
+    for area in [a for a in sys.argv[1:] if a != "--content-only"] or AREAS:
+        build(area, only)

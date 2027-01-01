@@ -19,9 +19,6 @@ import json
 import math
 import re
 import sys
-import time
-import urllib.parse
-import urllib.request
 import zlib
 from functools import lru_cache
 from pathlib import Path
@@ -29,17 +26,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TERRAIN = ROOT / "hikemaker-godot" / "assets" / "terrain"
 OUT = ROOT / "hikemaker-android" / "app" / "src" / "main" / "assets" / "places.tsv"
-CACHE = Path.home() / ".cache" / "hikemaker"
 APP_LAND = ROOT / "hikemaker-android" / "land"
 sys.path.insert(0, str(ROOT / "hikemaker-godot" / "tools"))
 
 import build_tatry_route as btr  # noqa: E402
+import overpass  # noqa: E402
 
 MAPS = ("slovensky_raj", "tatry", "nizke_tatry", "male_karpaty", "male_karpaty_sever")  # the finest one first
-BBOXES = {"overpass_android_peaks.json": (48.4, 18.5, 49.75, 21.2), "overpass_male_karpaty_peaks.json": (47.55, 16.15, 49.25, 18.75)}
+BBOXES = {"android_peaks": (48.4, 18.5, 49.75, 21.2), "male_karpaty_peaks": (47.55, 16.15, 49.25, 18.75)}
 TILE_N = 1024
-QUERY = """[out:json][timeout:170];
-node["natural"~"^(peak|volcano)$"]["name"]({b});
+QUERY = """node["natural"~"^(peak|volcano)$"]["name"]({b});
 out body;
 """
 
@@ -111,27 +107,6 @@ def highest(height, step: float, count: tuple[int, int], a: Area, x: float, z: f
     return a.meta["e0"] + best[1] * step - size[0] / 2, a.meta["n0"] - best[2] * step + size[1] / 2, best[0]
 
 
-def download(file: str) -> list[dict]:
-    cache = CACHE / file
-    if not cache.exists():
-        body = urllib.parse.urlencode({"data": QUERY.format(b=",".join(map(str, BBOXES[file])))}).encode()
-        for attempt in range(6):
-            url = btr.OVERPASS_URLS[attempt % len(btr.OVERPASS_URLS)]
-            try:
-                raw = urllib.request.urlopen(urllib.request.Request(url, data=body, headers={"User-Agent": "trail-map-builder/1.0"}), timeout=190).read()
-                if json.loads(raw).get("remark") or not json.loads(raw)["elements"]:
-                    raise ValueError("incomplete answer")
-                CACHE.mkdir(parents=True, exist_ok=True)
-                cache.write_bytes(raw)
-                break
-            except Exception as exc:
-                print(f"[OSM] {url}: {exc}", flush=True)
-                time.sleep(5 * (attempt + 1))
-        else:
-            raise RuntimeError("Overpass failed")
-    return json.loads(cache.read_text(encoding="utf-8"))["elements"]
-
-
 def metres(text: str | None) -> float | None:
     try:
         v = float(str(text).replace(",", ".").replace("m", "").strip())
@@ -165,7 +140,7 @@ def main() -> int:
     near: dict[tuple[int, int], list[dict]] = {}
     for p in peaks:
         near.setdefault((int(p["e"] // 200), int(p["n"] // 200)), []).append(p)
-    for el in {el["id"]: el for file in BBOXES for el in download(file)}.values():
+    for el in {el["id"]: el for name, box in BBOXES.items() for el in overpass.fetch(name, QUERY, box)}.values():
         tags = el["tags"]
         e, n = btr.latlon_to_utm34n(el["lat"], el["lon"])
         item = {"cat": "peak", "name": clean(tags.get("name:sk") or tags["name"]), "e": e, "n": n, "ele": metres(tags.get("ele")), "note": ""}
