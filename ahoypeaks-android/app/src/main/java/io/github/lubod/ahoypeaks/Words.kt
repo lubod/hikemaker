@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 
 /** Numbers, directions and marks as they are written in the language of the app. */
 object Words {
-    private const val GAP = '\u00A0'
+    const val GAP = '\u00A0'
 
     @Volatile var tongue: Tongue = English
         private set
@@ -39,6 +39,12 @@ object Words {
     fun climb(up: Double, down: Double): String = "${up(up)}$GAP↓$GAP${metres((down / 10).roundToInt() * 10)}"
 
     fun sums(s: Recorder.Sums): String = "${distance(s.metres)} · ${time(s.seconds / 60.0)} · ${climb(s.up, s.down)}"
+
+    /** "−6 °C" */
+    fun warmth(v: Double): String = v.roundToInt().let { (if (it < 0) "−" else "") + abs(it) + GAP + "°C" }
+
+    /** A speed of the wind in steps of five, it is not known better. */
+    fun tens(v: Double): Int = (v / 5).roundToInt() * 5
 
     fun degrees(azimuth: Double): Int = ((azimuth * 180 / PI).roundToInt() % 360 + 360) % 360
 

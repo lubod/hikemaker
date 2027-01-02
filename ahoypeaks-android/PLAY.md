@@ -15,7 +15,7 @@ What the shop needs and what to answer in Play Console. The rules were read on 1
 - Raise `versionCode` in `app/build.gradle.kts` for every bundle that is sent.
 - English is the main language of the page, Slovak its translation. Texts are in `store/en-US/` and `store/sk-SK/`, pictures in `build/store/en` and `build/store/sk`, the privacy policy is [`PRIVACY.md`](PRIVACY.md).
 
-The download has about 187 MB. From 200 MB Google Play warns people on mobile data, so another region means thinking about asset packs; the limit of the base module is 500 MB.
+The download has about 18 MB. The detailed maps come later from `ahoypeaks.org`, so the website has to be published before the app (see [`site/README.md`](../site/README.md)).
 
 ## Answers in Play Console
 
@@ -24,7 +24,7 @@ The download has about 187 MB. From 200 MB Google Play warns people on mobile da
 | App or game, price | App, free, no ads, category Maps & Navigation |
 | Privacy policy | `https://github.com/lubod/ahoypeaks/blob/main/ahoypeaks-android/PRIVACY.md` |
 | App access | Everything is available without an account. Note for the reviewer below. |
-| Data safety | No data collected, no data shared. What stays in the phone does not count as collected. The app does not have the internet permission. |
+| Data safety | No data collected, no data shared. What stays in the phone does not count as collected. The app only downloads the same files for everybody over HTTPS; the request has no position and no identifier ⚠. |
 | Content rating | Reference or utility app; no violence, no contact between users, no sharing of position with others, no purchases |
 | Target audience | 13 and older, not made for children |
 | Advertising ID, news, government, financial features | No |
@@ -33,11 +33,11 @@ The download has about 187 MB. From 200 MB Google Play warns people on mobile da
 
 **Note for the reviewer (App access)**
 
-> The maps cover mountains of Slovakia. Outside them the app says that it has no map of the place; everything except the live position can be tested anywhere. On the first start choose "High and Western Tatras". Tap the search line, write Téryho and choose Téryho chata: "View from there" shows the drawn view with names, "Route here" finds the way from the nearest trailhead and "Walk in 3D" walks along it. To test the navigation, simulate the position 49.1588, 20.2250 (Hrebienok), make the same route and tap "Set off"; "End" finishes the navigation and the recording.
+> The maps cover mountains of Slovakia. Outside them the app says that it has no map of the place; everything except the live position can be tested anywhere. On the first start choose "High and Western Tatras" and wait until the detailed map (27 MB) is downloaded. Tap the search line, write Téryho and choose Téryho chata: "View from there" shows the drawn view with names, "Route here" finds the way from the nearest trailhead and "Walk in 3D" walks along it. To test the navigation, simulate the position 49.1588, 20.2250 (Hrebienok), make the same route and tap "Set off"; "End" finishes the navigation and the recording.
 
 **Foreground service, type location**
 
-> Use: navigation. The user starts it by tapping "Set off" (leads along the route and records the hike) and ends it by "End" in the app. The app speaks the turns of hiking trails and records the hike while the phone is locked in a pocket. If the task were deferred or interrupted, the hiker would miss a turn in the mountains and the record of the hike would have gaps. An ongoing notification with the next turn is visible all the time. Before the first use the app explains it and asks for an agreement. The position is not sent anywhere, the app has no internet permission.
+> Use: navigation. The user starts it by tapping "Set off" (leads along the route and records the hike) and ends it by "End" in the app. The app speaks the turns of hiking trails and records the hike while the phone is locked in a pocket. If the task were deferred or interrupted, the hiker would miss a turn in the mountains and the record of the hike would have gaps. An ongoing notification with the next turn is visible all the time. Before the first use the app explains it and asks for an agreement. The position is not sent anywhere, the internet serves only for downloading maps and the weather.
 
 The form wants a link to a video (an unlisted one on YouTube is enough), about 30 seconds:
 

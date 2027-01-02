@@ -17,7 +17,14 @@ import kotlin.math.sin
 
 /** The real data of the maps, read once for all tests. */
 object Data {
-    val maps by lazy { Maps { path -> listOf("src/main/assets", System.getProperty("land")).map { File(it, path) }.first { it.exists() }.readBytes() } }
+    private val files = Files { path -> listOf("src/main/assets", System.getProperty("land")).map { File(it, path) }.first { it.exists() }.readBytes() }
+    /** All the detailed heights, as if they had been downloaded. */
+    val packs by lazy { packs(File(System.getProperty("packs")!!)) }
+    val maps by lazy { Maps(files, packs::read) }
+    /** As in a phone where nothing has been downloaded. */
+    val bare by lazy { Maps(files) { _, _ -> null } }
+
+    fun packs(folder: File, server: String = "http://localhost:1") = Packs(folder, files.read("packs.json").toString(Charsets.UTF_8), server)
     val land get() = maps.land
     val places get() = maps.places
     private val looks = HashMap<String, Panorama>()

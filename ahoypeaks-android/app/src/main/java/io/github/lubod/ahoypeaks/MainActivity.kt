@@ -62,7 +62,14 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
     private var page: MapPage? = null
     private lateinit var search: SearchPage
     private lateinit var hikesPage: HikesPage
+    private lateinit var paper: Paper
     private lateinit var menu: MenuPage
+    private lateinit var packsPage: PacksPage
+    private lateinit var weatherPage: WeatherPage
+    private val packs by lazy { Packs.of(this) }
+    private val weather by lazy { Weather.of(this) }
+    private val onPack: (Range?) -> Unit = ::packed
+    private val onWeather: () -> Unit = ::forecast
 
     private enum class Screen { MAP, CAMERA, HIKES }
 
@@ -73,6 +80,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
     private var from: Place? = null
     private var asked = 0 // number of the last panorama asked for
     private var askedAt: Utm.Point? = null
+    private var rough = false // the heights around it are only the rough ones
     private var took = 0L
     private var lift = 0.0 // correction of the camera's tilt in radians
     private var byFinger = false
@@ -167,8 +175,13 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
             show(Screen.MAP)
             page?.load(hike)
         }
-        menu = MenuPage(this, prefs, this)
-        page = MapPage(this, read, prefs, this)
+        paper = Paper(this)
+        menu = MenuPage(this, paper, prefs, this)
+        packsPage = PacksPage(this, paper, packs, ::fetch)
+        weatherPage = WeatherPage(this, paper, weather)
+        packs.onChange = onPack
+        weather.onChange = onWeather
+        page = MapPage(this, read, prefs, packs, this)
         show(Screen.MAP)
         locate()
     }
@@ -177,7 +190,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         when {
             page == null -> finish()
             search.open -> search.close()
-            menu.open -> menu.close()
+            paper.open -> paper.back()
             screen == Screen.CAMERA -> if (findViewById<View>(R.id.aligning).isVisible) align(false) else if (tapped != null) showPlace(null) else closeCamera()
             page?.back() == true -> Unit
             screen == Screen.HIKES -> show(Screen.MAP)
@@ -218,6 +231,11 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
     }
 
     override fun onDestroy() {
+        // The next activity may be open already
+        if (page != null) {
+            if (packs.onChange === onPack) packs.onChange = {}
+            if (weather.onChange === onWeather) weather.onChange = {}
+        }
         page?.close()
         worker.shutdownNow()
         super.onDestroy()
@@ -306,7 +324,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         val map = page ?: return
         // The clock of the phone is dark over the light map and white over everything else
         WindowCompat.getInsetsController(window, window.decorView).let {
-            val light = screen == Screen.MAP && !map.walk.open && !search.open && !menu.open
+            val light = screen == Screen.MAP && !map.walk.open && !search.open && !paper.open
             if (it.isAppearanceLightStatusBars != light) it.isAppearanceLightStatusBars = light
         }
         val live = screen == Screen.CAMERA && from == null && tapped == null && !sky.aligning
@@ -345,6 +363,40 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         }
     }
 
+    // --- detailed maps and the weather ---
+
+    private fun packed(range: Range?) {
+        if (range != null) {
+            maps.changed(range)
+            page?.map?.anew()
+            if (screen == Screen.CAMERA) askedAt?.let { ask(it.e, it.n) }
+        }
+        packsPage.refresh()
+        page?.refresh()
+    }
+
+    private fun forecast() {
+        weatherPage.refresh()
+        page?.refresh()
+    }
+
+    override fun fetch(range: Range) {
+        if (!Packs.paid(this)) return packs.download(range)
+        AlertDialog.Builder(this).setTitle(R.string.paid_title).setMessage(getString(R.string.paid_text, getString(range.title), packs[range].megabytes))
+            .setPositiveButton(R.string.download) { _, _ -> packs.download(range) }.setNegativeButton(R.string.not_now, null).show()
+    }
+
+    override fun offer(range: Range): Row? = packsPage.offer(range)
+
+    override fun weather(range: Range): Row? = weatherPage.now(range) {
+        weatherPage.show(range, null)
+        changed()
+    }
+
+    override fun packs(leave: () -> Unit) = packsPage.show(leave)
+
+    override fun weather(leave: () -> Unit) = weatherPage.show(page!!.map.middle.let { Range.at(land, it.e, it.n) }, leave)
+
     // --- the camera and the view from a place ---
 
     /** The position is found out while somebody looks at it. */
@@ -357,9 +409,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         AlertDialog.Builder(this).setTitle(R.string.app_name)
             .setMessage(getString(R.string.about_text, packageManager.getPackageInfo(packageName, 0).versionName))
             .setPositiveButton(R.string.close, null)
-            .setNegativeButton(R.string.about_privacy) { _, _ ->
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.privacy_link)))) }.onFailure { Toast.makeText(this, R.string.no_browser, Toast.LENGTH_LONG).show() }
-            }.show()
+            .setNegativeButton(R.string.about_privacy) { _, _ -> WeatherPage.browse(this, getString(R.string.privacy_link)) }.show()
     }
 
     private fun startCamera() {
@@ -401,7 +451,6 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         pitch = 0.0
         byFinger = !heading.ready
         text(R.id.view_title, getString(R.string.view_title, place.name))
-        text(R.id.view_facts, getString(R.string.view_text, Words.metres(place.height)))
         sky.panorama = null
         ask(place.e, place.n)
     }
@@ -426,6 +475,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
     private fun ask(e: Double, n: Double) {
         val number = ++asked
         askedAt = Utm.Point(e, n)
+        rough = land.mapped(e, n) && !packs.has(Range.at(land, e, n))
         turnToGrid(e, n)
         val picture = drawn()
         sky.landscape = picture
@@ -549,6 +599,8 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         val here = from
         val fix = position.fix
         sky.landscape = drawn()
+        if (here != null) text(R.id.view_facts, getString(R.string.view_text, Words.metres(here.height)) + if (rough) "\n" + getString(R.string.rough_view) else "")
+        else text(R.id.camera_hint, getString(if (rough) R.string.rough_view else R.string.tap_name))
         changed()
         message(
             when {

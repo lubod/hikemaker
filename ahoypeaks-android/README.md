@@ -2,7 +2,7 @@
 
 *Walk it ahead in 3D, see what is ahead of you outside.*
 
-Point the phone at the mountains and the app writes their names, heights and distances over the camera picture. A hiking map finds the way over marked trails, shows its profile and records the hike, and every route can be walked through in 3D as in a game. All this works in the Western and High Tatras, the Low Tatras, the Slovak Paradise, the Little Carpathians (from Devín to Nové Mesto nad Váhom) and up to 40 km around them, without the internet. The app does not even ask Android for the internet permission, so neither the picture nor the position can leave the phone. Hikes and settings are also left out of the cloud backup of Android.
+Point the phone at the mountains and the app writes their names, heights and distances over the camera picture. A hiking map finds the way over marked trails, shows its profile and records the hike, and every route can be walked through in 3D as in a game. All this works in the Western and High Tatras, the Low Tatras, the Slovak Paradise, the Little Carpathians (from Devín to Nové Mesto nad Váhom) and up to 40 km around them, without a signal. The internet serves only for downloading the detailed map of a range and the weather from `ahoypeaks.org`; the files are the same for everybody and neither the picture nor the position leaves the phone. Hikes and settings are also left out of the cloud backup of Android.
 
 It is a native app (Kotlin, CameraX) and not a part of the Godot game, but it uses the same heights and trails: Gradle takes them from `ahoypeaks-godot/assets/terrain` when it builds the app. Only the Little Carpathians, which the game does not have, are kept here in `land/`, with a height every 10 m.
 
@@ -12,6 +12,8 @@ The app is in English and in Slovak. It follows the language of the phone; since
 
 The app opens in the map. Three tabs lead to the **map**, the **camera** and the recorded **hikes**; settings and help are behind the three dots. The first start asks only which mountains somebody goes to, the position and the camera are asked for when they are needed.
 
+- **Detailed maps:** trails, places, stories, routes and the navigation are always in the app, with rough heights every 40 m. The exact shape of the land (15 to 44 MB for a range) is downloaded once: at the first start for the chosen mountains, later from the line under the map or in the menu. Without it everything works too, only the map from near, the 3D and the names in the camera are less exact. An interrupted download goes on where it ended, and over mobile data the app asks first.
+- **Weather:** the forecast of MET Norway for four days on the summits and under them, with the wind and the temperature it feels like. The last one stays for the time without a signal.
 - **Ideas for hikes:** at the lower edge of the map there are hikes to huts, tarns, castles and summits, with their real times: from where the phone is, or at home from the nearest trailheads of the chosen mountains. Some of them change every day. In winter they leave out trails that are closed, have chains or lead above 1,500 m.
 - **Search:** summits, huts, waters and places with a story, each with its height and distance, because there are four Kriváň.
 - **Place:** a tap on a name, in the map or in the camera, opens the same card: height, distance, trail, story and two things to do, *Route here* and *View from there*. A finger held on the map chooses any point.
@@ -26,7 +28,7 @@ The app opens in the map. Three tabs lead to the **map**, the **camera** and the
 
 Not done yet: the release in Google Play. What is ready for it and what is left is in [`PLAY.md`](PLAY.md), the privacy policy in [`PRIVACY.md`](PRIVACY.md).
 
-The routes follow data from OpenStreetMap. The app knows the trails that are closed in winter with their dates, goes around them when it can and warns when it cannot. It knows nothing about snow, the weather and closures of the last days. The turns are those of marked trails; paths without marks that branch off are on the map, but the voice does not mention them. On the Polish side there are no trails on the map.
+The routes follow data from OpenStreetMap. The app knows the trails that are closed in winter with their dates, goes around them when it can and warns when it cannot. It knows nothing about snow and closures of the last days. The turns are those of marked trails; paths without marks that branch off are on the map, but the voice does not mention them. On the Polish side there are no trails on the map.
 
 ## Build
 
@@ -34,10 +36,12 @@ Needs JDK 17 and the Android SDK (platform 36, its path in `local.properties` or
 
 ```bash
 cd ahoypeaks-android
-./gradlew testReleaseUnitTest   # 73 tests; pictures of the screens and of the 3D walk are in app/build/pictures
-./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 190 MB with all the maps
+./gradlew testReleaseUnitTest   # 90 tests; pictures of the screens and of the 3D walk are in app/build/pictures
+./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 18 MB
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
+
+The detailed maps are not in the APK. `./gradlew :app:packLand` makes them in `app/build/packs`; the app knows them by their checksums in `assets/packs.json`. After a change of the heights run it with `-Ppin`, which writes that list anew, and publish the files before the app. The website with the maps and the weather is in [`site/`](../site/README.md). To try another server: `./gradlew assembleRelease -Pserver=http://10.0.2.2:8000`.
 
 The APK is signed with the debug key of the computer that builds it, the bundle for Google Play with a key of its own (see `PLAY.md`). Android 10 or newer is needed. The tests draw the 3D walk really, with the OpenGL ES of this computer (Mesa on Linux, also without a graphics card).
 
@@ -47,6 +51,8 @@ The APK is signed with the debug key of the computer that builds it, the bundle 
 | --- | --- |
 | `Utm.kt` | GPS position to the grid of the maps (EPSG:3046) |
 | `Land.kt` | Heights: 2.5 m or 5 m near the hiker, 10 m in the distance, 80 m and 160 m around the maps |
+| `Packs.kt`, `buildSrc/PackLand.java` | The files with detailed heights: how they are made, downloaded, checked and kept |
+| `Weather.kt`, `Papers.kt` | The forecast; the pages with the maps of the mountains and with the weather |
 | `Panorama.kt` | What is seen from a point: 7200 directions up to 80 km far, with the curvature of the Earth |
 | `Gaze.kt` | Direction of the phone from the gyroscope and the compass, and the angle of the lens |
 | `SkyView.kt` | Draws the outlines, the names and the drawn land |
@@ -75,4 +81,4 @@ The APK is signed with the debug key of the computer that builds it, the bundle 
 
 ## Data
 
-Heights: ÚGKK SR, DMR 5.0 (CC BY 4.0), and AWS Terrain Tiles. Names and trails: © OpenStreetMap contributors; `places.tsv`, `assets/map/` and `land/*/map.json` are databases derived from OpenStreetMap and stay under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [`ATTRIBUTION.md`](../ahoypeaks-godot/assets/terrain/ATTRIBUTION.md). The stories in `facts.tsv` are shortened articles of the [Slovak Wikipedia](https://sk.wikipedia.org) (dump of 1 January 2027), those in `facts_en.tsv` of the [English Wikipedia](https://en.wikipedia.org) (2 January 2027); `facts_translated.tsv` is the English translation of the rest of `facts.tsv`, made by Claude and not checked by a person. All are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the app names the article under every story and leads to it, its authors are in the history of the article. `sights.tsv` comes from Wikidata (CC0). `assets/walk/` is made from the textures of the game (Poly Haven, CC0, and those made by `tools/generate_pbr_assets.gd`) and from its visitor (Quaternius, CC0). The code is under the GPL 3.0 or later like the rest of the project.
+Weather: MET Norway (CC BY 4.0). Heights: ÚGKK SR, DMR 5.0 (CC BY 4.0), and AWS Terrain Tiles. Names and trails: © OpenStreetMap contributors; `places.tsv`, `assets/map/` and `land/*/map.json` are databases derived from OpenStreetMap and stay under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [`ATTRIBUTION.md`](../ahoypeaks-godot/assets/terrain/ATTRIBUTION.md). The stories in `facts.tsv` are shortened articles of the [Slovak Wikipedia](https://sk.wikipedia.org) (dump of 1 January 2027), those in `facts_en.tsv` of the [English Wikipedia](https://en.wikipedia.org) (2 January 2027); `facts_translated.tsv` is the English translation of the rest of `facts.tsv`, made by Claude and not checked by a person. All are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the app names the article under every story and leads to it, its authors are in the history of the article. `sights.tsv` comes from Wikidata (CC0). `assets/walk/` is made from the textures of the game (Poly Haven, CC0, and those made by `tools/generate_pbr_assets.gd`) and from its visitor (Quaternius, CC0). The code is under the GPL 3.0 or later like the rest of the project.

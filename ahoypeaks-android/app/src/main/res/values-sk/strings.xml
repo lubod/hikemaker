@@ -2,7 +2,7 @@
 <resources>
     <string name="language">sk</string>
     <string name="about">O aplikácii a súkromí</string>
-    <string name="about_text">Verzia %1$s\n\nSÚKROMIE\nAplikácia nemá prístup na internet, nič nezbiera a nikomu nič neposiela. Nemá účty ani reklamy.\n• Kamera: obraz iba zobrazuje, neukladá ho.\n• Poloha: ukáže, kde si, a pri nahrávaní a navigácii ju aplikácia používa aj so zhasnutou obrazovkou.\n• Nahrané túry sú len v tomto telefóne, kým ich nezmažeš. Do cloudovej zálohy sa neukladajú. Keď si telefón stratíš, prídeš o ne, dôležité si preto ulož ako GPX.\n\nV HORÁCH\nMapa a navigácia sú len pomôcka. Nepoznajú počasie, sneh, lavíny ani uzávery z posledných dní. Riaď sa značením a pokynmi Horskej záchrannej služby, tiesňová linka je 18\u00A0300 alebo 112.\n\nZDROJE\nVýšky: ÚGKK SR, DMR 5.0 (CC BY 4.0), upravené. Okolie a Poľsko: AWS Terrain Tiles – EU-DEM vytvorený z údajov programu Copernicus financovaného Európskou úniou, SRTM a GMTED2010 od U.S. Geological Survey.\nChodníky, miesta a mapa: © prispievatelia OpenStreetMap, licencia ODbL, openstreetmap.org/copyright.\nZaujímavosti: slovenská Wikipédia, CC BY-SA 4.0, skrátené. Autori sú v histórii článkov.\nStromy, povrchy a postava v 3D: Poly Haven a Quaternius (CC0).\nKnižnice AndroidX, CameraX a Kotlin: Apache License 2.0.\nProgram: GNU GPL 3.0 alebo novšia, bez záruky. Zdrojový kód: github.com/lubod/ahoypeaks.</string>
+    <string name="about_text">Verzia %1$s\n\nSÚKROMIE\nAplikácia nič nezbiera a nikomu o tebe nič neposiela. Nemá účty ani reklamy.\n• Internet: aplikácia si z ahoypeaks.org iba sťahuje podrobné mapy a počasie. Súbory sú pre všetkých rovnaké a tvoja poloha v požiadavke nie je.\n• Kamera: obraz iba zobrazuje, neukladá ho.\n• Poloha: ukáže, kde si, a pri nahrávaní a navigácii ju aplikácia používa aj so zhasnutou obrazovkou.\n• Nahrané túry sú len v tomto telefóne, kým ich nezmažeš. Do cloudovej zálohy sa neukladajú. Keď si telefón stratíš, prídeš o ne, dôležité si preto ulož ako GPX.\n\nV HORÁCH\nMapa a navigácia sú len pomôcka. Nepoznajú sneh, lavíny ani uzávery z posledných dní a počasie je len predpoveď. Riaď sa značením a pokynmi Horskej záchrannej služby, tiesňová linka je 18\u00A0300 alebo 112.\n\nZDROJE\nVýšky: ÚGKK SR, DMR 5.0 (CC BY 4.0), upravené. Okolie a Poľsko: AWS Terrain Tiles – EU-DEM vytvorený z údajov programu Copernicus financovaného Európskou úniou, SRTM a GMTED2010 od U.S. Geological Survey.\nChodníky, miesta a mapa: © prispievatelia OpenStreetMap, licencia ODbL, openstreetmap.org/copyright.\nZaujímavosti: slovenská Wikipédia, CC BY-SA 4.0, skrátené. Autori sú v histórii článkov.\nPočasie: MET Norway, CC BY 4.0.\nStromy, povrchy a postava v 3D: Poly Haven a Quaternius (CC0).\nKnižnice AndroidX, CameraX a Kotlin: Apache License 2.0.\nProgram: GNU GPL 3.0 alebo novšia, bez záruky. Zdrojový kód: github.com/lubod/ahoypeaks.</string>
     <string name="about_privacy">Zásady súkromia</string>
     <string name="loading">Načítavam mapy…</string>
     <string name="searching">Hľadám polohu. Pod holým nebom to ide rýchlejšie.</string>
@@ -109,7 +109,7 @@
     <string name="sources">Výšky: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Miesta a chodníky: © prispievatelia OpenStreetMap. Zaujímavosti: Wikipédia, CC BY-SA 4.0.</string>
     <string name="hikes">Túry</string>
     <string name="first_title">Kam chodíš do hôr?</string>
-    <string name="first_text">Mapy, trasy aj 3D máš v telefóne a fungujú bez internetu. Obraz z kamery ani poloha ho neopustia.</string>
+    <string name="first_text">Stiahnem ti k nim podrobnú mapu (15 až 44 MB), potom bude všetko fungovať aj bez signálu. Obraz z kamery ani poloha telefón neopustia.</string>
     <string name="my_range">Hory, kde som</string>
     <string name="range_tatry">Vysoké a Západné Tatry</string>
     <string name="range_nizke_tatry">Nízke Tatry</string>
@@ -175,6 +175,56 @@
     <string name="howto_text">TRASA\nŤukni na hľadanie a vyber, kam chceš ísť. Trasa sa začne tam, kde stojíš, alebo na najbližšom východisku, keď si ďaleko. Zmeníš to ťuknutím na riadok Odkiaľ.\n\nDOMA\nPrejdi si trasu v 3D: vlastnými očami, zozadu alebo z dronu. Prstom sa otáčaš, krúžkom vľavo zídeš z trasy.\n\nNA CHODNÍKU\nVyraz: mapa ťa vedie, hlas povie, kde odbočiť, a túra sa nahráva sama, aj so zhasnutou obrazovkou. Jedno tlačidlo všetko ukončí a túru uloží.\n\nKTORÝ JE TO KOPEC?\nOtvor kameru a namier ju na hory. Keď sú názvy vedľa vrchov, ťukni na „Názvy nesedia?“ a potiahni ich na miesto.\n\nHOCIJAKÉ MIESTO\nPrst podržaný na mape vyberie ľubovoľný bod.</string>
     <string name="accuracy">Presnosť a zdroje</string>
     <string name="accuracy_none">Poloha teraz nie je známa.</string>
+    <string name="packs_title">Podrobné mapy pohorí</string>
+    <string name="packs_small">stiahnuť, aktualizovať, zmazať</string>
+    <string name="packs_text">Chodníky, miesta, trasy a navigáciu máš v aplikácii vždy. Podrobná mapa pridá presný tvar krajiny: na mapu zblízka, do 3D a pre názvy v kamere. Stiahnutá funguje aj bez signálu.</string>
+    <string name="pack_offer">Podrobná mapa: %1$s</string>
+    <string name="pack_size">%1$d MB</string>
+    <string name="pack_here">v telefóne, %1$d MB</string>
+    <string name="pack_old">je novšia, %1$d MB</string>
+    <string name="pack_going">sťahujem: %1$d z %2$d MB</string>
+    <string name="pack_waits">čaká, kým sa stiahne predošlá</string>
+    <string name="pack_offline">Spojenie vypadlo. Čo sa stiahlo, ostáva.</string>
+    <string name="pack_server">Server ju teraz nevie poslať. Skús to neskôr.</string>
+    <string name="pack_space">V telefóne je málo miesta.</string>
+    <string name="pack_delete">Zmazať podrobnú mapu „%1$s“ z telefónu? Trasy budú fungovať ďalej.</string>
+    <string name="download">Stiahnuť</string>
+    <string name="update">Aktualizovať</string>
+    <string name="stop">Zastaviť</string>
+    <string name="not_now">Teraz nie</string>
+    <string name="paid_title">Stiahnuť cez mobilné dáta?</string>
+    <string name="paid_text">Podrobná mapa „%1$s“ má %2$d MB a telefón nie je na Wi-Fi.</string>
+    <string name="smooth_title">Chýba podrobná mapa</string>
+    <string name="smooth_text">Bez podrobnej mapy „%1$s“ (%2$d MB) budú kopce v 3D len hladké.</string>
+    <string name="open_anyway">Otvoriť aj tak</string>
+    <string name="rough_view">Chýba tu podrobná mapa, názvy sú menej presné.</string>
+    <string name="weather">Počasie</string>
+    <string name="weather_small">na vrcholoch aj pod nimi, na štyri dni dopredu</string>
+    <string name="weather_title">Počasie: %1$s</string>
+    <string name="weather_none">Predpoveď tu ešte nie je. Treba na ňu internet, potom ostane v telefóne.</string>
+    <string name="weather_source">Predpoveď: MET Norway (CC BY 4.0), do slov ju prepísala aplikácia. Vznikla %1$s o %2$s. Je to výpočet: v horách sa počasie mení rýchlo a na hrebeňoch fúka často viac.</string>
+    <string name="forecast">Predpoveď ›</string>
+    <string name="wind">vietor %1$d km/h</string>
+    <string name="water">%1$d mm</string>
+    <string name="little_water">do 1 mm</string>
+    <string name="feels">pocitovo\u00A0%1$s</string>
+    <string name="from_to">%1$s až %2$s</string>
+    <string name="today">Dnes</string>
+    <string name="tomorrow">Zajtra</string>
+    <string name="avalanches">Lavínová predpoveď</string>
+    <string name="avalanches_small">laviny.sk, stránka horskej záchrannej služby</string>
+    <!-- In the order of Sky in Weather.kt -->
+    <string-array name="skies">
+        <item>jasno</item>
+        <item>takmer jasno</item>
+        <item>polooblačno</item>
+        <item>zamračené</item>
+        <item>hmla</item>
+        <item>dážď</item>
+        <item>dážď so snehom</item>
+        <item>sneženie</item>
+        <item>búrky</item>
+    </string-array>
     <string-array name="aids">
         <item>reťaze</item>
         <item>stúpačky</item>

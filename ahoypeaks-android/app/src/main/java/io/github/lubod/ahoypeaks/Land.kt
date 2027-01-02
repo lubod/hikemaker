@@ -1,16 +1,23 @@
 package io.github.lubod.ahoypeaks
 
 import org.json.JSONObject
+import java.nio.ByteBuffer
 import java.util.stream.IntStream
 import java.util.zip.Inflater
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Gives the content of a file of the app, for example "land/tatry/meta.json". */
 fun interface Files {
     fun read(path: String): ByteArray
+}
+
+/** Gives a tile of detailed heights, for example "tatry" and "dem_0_0.bin"; null when it is not in the phone. */
+fun interface Tiles {
+    fun read(area: String, tile: String): ByteArray?
 }
 
 /** Heights in a regular grid, row by row from the north-west corner, kept in square tiles that need not be all loaded. */
@@ -49,14 +56,20 @@ class Grid(
         return base + unit * (a * (1 - fv) + b * fv)
     }
 
+    /** The height of the nearest point that the grid covers. */
+    fun clamped(e: Double, n: Double): Double = height(e.coerceIn(west, west + (cols - 1) * step - 0.01), n.coerceIn(north - (rows - 1) * step + 0.01, north))
+
     private fun raw(c: Int, r: Int): Double {
         val t = tiles[r / side * across + c / side] ?: return Double.NaN
         return (t[r % side * side + c % side].toInt() and 0xFFFF).toDouble()
     }
 }
 
-/** One map of the game or of tools/build_land.py: its heights, coarser heights for distant looks, and two rings of coarse land around it. */
-class Area(val name: String, private val files: Files) {
+/**
+ * One map of the game or of tools/build_land.py: its heights, coarser heights for distant looks, and two rings of coarse land around it.
+ * The detailed heights are there only when somebody has downloaded them, without them the rough ones of the small map serve.
+ */
+class Area(val name: String, private val files: Files, private val tiles: Tiles) {
     private val meta = JSONObject(String(files.read("land/$name/meta.json"), Charsets.UTF_8))
     val e0 = meta.getDouble("e0")
     val n0 = meta.getDouble("n0")
@@ -77,7 +90,25 @@ class Area(val name: String, private val files: Files) {
     /** The finest heights without any tile loaded. */
     fun grid() = Grid(west, north, spacing, tilesX * TILE, tilesZ * TILE, TILE, base, unit)
 
-    fun tile(i: Int): ShortArray = unpack(files.read("land/$name/dem_${i % tilesX}_${i / tilesX}.bin"), TILE, TILE * TILE)
+    fun tile(i: Int): ShortArray? = tiles.read(name, "dem_${i % tilesX}_${i / tilesX}.bin")?.let(::detailed)
+
+    /** Heights every 40 m, always there. They are at the beginning of the file with the small map, see tools/build_map.py. */
+    val rough: Grid by lazy {
+        val b = ByteBuffer.wrap(files.read("map/$name.dat"))
+        val w = b.int
+        val h = b.int
+        check(w >= h) { "an overview has to be at least as wide as high" }
+        val packed = ByteArray(b.int)
+        b.int
+        b.get(packed)
+        Grid(west, north, ROUGH, w, h, w, 0.0, 0.1).also { it.tiles[0] = unpack(packed, w, w * h) }
+    }
+
+    /** The detailed heights were downloaded or deleted. */
+    fun forget() {
+        fine.tiles.fill(null)
+        coarse.tiles.fill(null)
+    }
 
     // A coarse height is the highest of thin x thin heights and stands in the middle of them
     val coarse = Grid(
@@ -110,7 +141,7 @@ class Area(val name: String, private val files: Files) {
         val needFine = far < Land.FINE + 100 && fine.tiles[i] == null
         val needCoarse = far < Land.REACH && coarse.tiles[i] == null
         if (!needFine && !needCoarse) null else Runnable {
-            val heights = tile(i)
+            val heights = tile(i) ?: return@Runnable
             if (needCoarse) coarse.tiles[i] = if (thin == 1) heights else highest(heights, thin) // the same array serves both
             if (needFine) fine.tiles[i] = heights
         }
@@ -119,19 +150,46 @@ class Area(val name: String, private val files: Files) {
     companion object {
         const val TILE = 1024
         private const val COARSE = 10.0
+        const val ROUGH = 40.0
 
-        /** Inverse of pack_u16 in ahoypeaks-godot/tools/range_dem.py. */
-        fun unpack(packed: ByteArray, width: Int, count: Int): ShortArray {
-            val raw = ByteArray(count * 2)
+        /** Inverse of pack() in buildSrc/PackLand.java. */
+        fun detailed(packed: ByteArray): ShortArray {
+            val count = TILE * TILE
+            val raw = inflate(packed, count * 2)
+            val out = ShortArray(count)
+            var i = 0
+            for (r in 0 until TILE) {
+                var west = 0
+                var corner = 0
+                for (c in 0 until TILE) {
+                    val north = if (r == 0) west else out[i - TILE].toInt() and 0xFFFF
+                    val guess = if (r == 0) west else if (c == 0) north else if (corner >= max(west, north)) min(west, north) else if (corner <= min(west, north)) max(west, north) else west + north - corner
+                    val z = (raw[i].toInt() and 0xFF) or ((raw[count + i].toInt() and 0xFF) shl 8)
+                    west = guess + ((z ushr 1) xor -(z and 1))
+                    out[i++] = west.toShort()
+                    corner = north
+                }
+            }
+            return out
+        }
+
+        private fun inflate(packed: ByteArray, size: Int): ByteArray {
+            val raw = ByteArray(size)
             val inflater = Inflater()
             inflater.setInput(packed)
             var got = 0
-            while (got < raw.size) {
-                val n = inflater.inflate(raw, got, raw.size - got)
+            while (got < size) {
+                val n = inflater.inflate(raw, got, size - got)
                 check(n > 0) { "damaged height file" }
                 got += n
             }
             inflater.end()
+            return raw
+        }
+
+        /** Inverse of pack_u16 in ahoypeaks-godot/tools/range_dem.py. */
+        fun unpack(packed: ByteArray, width: Int, count: Int): ShortArray {
+            val raw = inflate(packed, count * 2)
             val out = ShortArray(count)
             var first = 0
             for (row in 0 until count step width) {
@@ -162,8 +220,8 @@ class Area(val name: String, private val files: Files) {
 }
 
 /** The land of all maps together. */
-class Land(files: Files, names: List<String> = MAPS) {
-    val areas = names.map { Area(it, files) }.toTypedArray() // an array, height() is called millions of times
+class Land(files: Files, tiles: Tiles, names: List<String> = MAPS) {
+    val areas = names.map { Area(it, files, tiles) }.toTypedArray() // an array, height() is called millions of times
 
     /** Loads what a look from this point needs. Call it before height(), never at the same time. */
     fun prepare(e: Double, n: Double) {
@@ -177,7 +235,7 @@ class Land(files: Files, names: List<String> = MAPS) {
             val g = if (far) a.coarse else a.fine
             if (g.covers(e, n)) {
                 val h = g.height(e, n)
-                if (!h.isNaN()) return h
+                return if (h.isNaN()) a.rough.clamped(e, n) else h
             }
         }
         for (ring in 0..1) for (a in areas) {

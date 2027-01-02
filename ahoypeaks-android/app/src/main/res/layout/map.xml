@@ -234,6 +234,10 @@
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
+                <include
+                    android:id="@+id/map_weather"
+                    layout="@layout/row" />
+
                 <HorizontalScrollView
                     android:id="@+id/map_tips"
                     android:layout_width="match_parent"
@@ -247,6 +251,10 @@
                         android:layout_height="68dp"
                         android:orientation="horizontal" />
                 </HorizontalScrollView>
+
+                <include
+                    android:id="@+id/map_offer"
+                    layout="@layout/row" />
 
                 <LinearLayout
                     android:id="@+id/map_ranges"

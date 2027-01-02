@@ -4,7 +4,7 @@
     <!-- Which words Tongue.kt uses with these texts -->
     <string name="language">en</string>
     <string name="about">About and privacy</string>
-    <string name="about_text">Version %1$s\n\nPRIVACY\nThe app has no access to the internet, collects nothing and sends nothing to anybody. It has no accounts and no ads.\n• Camera: the picture is only shown, never saved.\n• Position: it shows where you are; while recording and navigating the app uses it also with the screen off.\n• Recorded hikes stay in this phone until you delete them. They are not in the cloud backup. If you lose the phone, you lose them, so save the important ones as GPX.\n\nIN THE MOUNTAINS\nThe map and the navigation are only an aid. They know nothing about the weather, snow, avalanches or closures of the last days. Follow the signs and the Mountain Rescue Service; the emergency number is 18\u00A0300 or 112.\n\nSOURCES\nHeights: ÚGKK SR, DMR 5.0 (CC BY 4.0), modified. Surroundings and Poland: AWS Terrain Tiles – EU-DEM produced using Copernicus data funded by the European Union, SRTM and GMTED2010 (U.S. Geological Survey).\nPlaces, trails and forests: © OpenStreetMap contributors, ODbL.\nStories: Wikipedia, CC BY-SA 4.0, shortened.\n\nThe app is free software under GPL 3.0 or later, without any warranty. Source code: github.com/lubod/ahoypeaks.</string>
+    <string name="about_text">Version %1$s\n\nPRIVACY\nThe app collects nothing and sends nothing about you to anybody. It has no accounts and no ads.\n• Internet: the app only downloads detailed maps and the weather from ahoypeaks.org. The files are the same for everybody and your position is not in the request.\n• Camera: the picture is only shown, never saved.\n• Position: it shows where you are; while recording and navigating the app uses it also with the screen off.\n• Recorded hikes stay in this phone until you delete them. They are not in the cloud backup. If you lose the phone, you lose them, so save the important ones as GPX.\n\nIN THE MOUNTAINS\nThe map and the navigation are only an aid. They know nothing about snow, avalanches or closures of the last days, and the weather is only a forecast. Follow the signs and the Mountain Rescue Service; the emergency number is 18\u00A0300 or 112.\n\nSOURCES\nHeights: ÚGKK SR, DMR 5.0 (CC BY 4.0), modified. Surroundings and Poland: AWS Terrain Tiles – EU-DEM produced using Copernicus data funded by the European Union, SRTM and GMTED2010 (U.S. Geological Survey).\nPlaces, trails and forests: © OpenStreetMap contributors, ODbL.\nStories: Wikipedia, CC BY-SA 4.0, shortened.\nWeather: MET Norway, CC BY 4.0.\n\nThe app is free software under GPL 3.0 or later, without any warranty. Source code: github.com/lubod/ahoypeaks.</string>
     <string name="about_privacy">Privacy policy</string>
     <string name="privacy_link" translatable="false">https://github.com/lubod/ahoypeaks/blob/main/ahoypeaks-android/PRIVACY.md</string>
     <string name="loading">Loading the maps…</string>
@@ -112,7 +112,7 @@
     <string name="sources">Heights: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Places and trails: © OpenStreetMap contributors. Stories: Wikipedia, CC BY-SA 4.0.</string>
     <string name="hikes">Hikes</string>
     <string name="first_title">Where do you go hiking?</string>
-    <string name="first_text">Maps, routes and 3D are in the phone and work without the internet. Neither the picture from the camera nor your position leaves it.</string>
+    <string name="first_text">The app downloads a detailed map of them (15 to 44 MB), then everything works without a signal. Neither the picture from the camera nor your position leaves the phone.</string>
     <string name="my_range">The mountains where I am</string>
     <string name="range_tatry">High and Western Tatras</string>
     <string name="range_nizke_tatry">Low Tatras</string>
@@ -178,6 +178,56 @@
     <string name="howto_text">ROUTE\nTap the search and choose where you want to go. The route begins where you stand, or at the nearest trailhead when you are far away. Tap the line From to change it.\n\nAT HOME\nWalk the route in 3D: with your own eyes, from behind or from a drone. A finger turns the view, the circle on the left walks off the route.\n\nON THE TRAIL\nSet off: the map leads you, the voice tells you where to turn and the hike records itself, also with the screen off. One button ends everything and saves the hike.\n\nWHICH PEAK IS THAT?\nOpen the camera and point it at the mountains. When the names are beside the peaks, tap “Names do not fit?” and drag them where they belong.\n\nANY PLACE\nA finger held on the map chooses any point.</string>
     <string name="accuracy">Accuracy and sources</string>
     <string name="accuracy_none">The position is not known now.</string>
+    <string name="packs_title">Detailed maps of the mountains</string>
+    <string name="packs_small">download, update, delete</string>
+    <string name="packs_text">Trails, places, routes and the navigation are always in the app. A detailed map adds the exact shape of the land: for the map up close, the 3D and the names in the camera. Once downloaded it works without a signal.</string>
+    <string name="pack_offer">Detailed map: %1$s</string>
+    <string name="pack_size">%1$d MB</string>
+    <string name="pack_here">in the phone, %1$d MB</string>
+    <string name="pack_old">there is a newer one, %1$d MB</string>
+    <string name="pack_going">downloading: %1$d of %2$d MB</string>
+    <string name="pack_waits">waits for the one before it</string>
+    <string name="pack_offline">The connection was lost. What has come stays here.</string>
+    <string name="pack_server">The server cannot send it now. Try it later.</string>
+    <string name="pack_space">There is not enough space in the phone.</string>
+    <string name="pack_delete">Delete the detailed map “%1$s” from the phone? Routes will still work.</string>
+    <string name="download">Download</string>
+    <string name="update">Update</string>
+    <string name="stop">Stop</string>
+    <string name="not_now">Not now</string>
+    <string name="paid_title">Download over mobile data?</string>
+    <string name="paid_text">The detailed map “%1$s” has %2$d MB and the phone is not on Wi-Fi.</string>
+    <string name="smooth_title">The detailed map is missing</string>
+    <string name="smooth_text">Without the detailed map “%1$s” (%2$d MB) the hills in 3D are only smooth.</string>
+    <string name="open_anyway">Open anyway</string>
+    <string name="rough_view">The detailed map is missing here, the names are less exact.</string>
+    <string name="weather">Weather</string>
+    <string name="weather_small">on the summits and under them, four days ahead</string>
+    <string name="weather_title">Weather: %1$s</string>
+    <string name="weather_none">The forecast is not here yet. It needs the internet, then it stays in the phone.</string>
+    <string name="weather_source">Forecast by MET Norway (CC BY 4.0), put into words by the app. Made %1$s at %2$s. It is a calculation: in the mountains the weather changes quickly and the wind on the ridges is often stronger.</string>
+    <string name="forecast">Forecast ›</string>
+    <string name="wind">wind %1$d km/h</string>
+    <string name="water">%1$d mm</string>
+    <string name="little_water">under 1 mm</string>
+    <string name="feels">feels like\u00A0%1$s</string>
+    <string name="from_to">%1$s to %2$s</string>
+    <string name="today">Today</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="avalanches">Avalanche forecast</string>
+    <string name="avalanches_small">laviny.sk, the page of the mountain rescue</string>
+    <!-- In the order of Sky in Weather.kt -->
+    <string-array name="skies">
+        <item>clear</item>
+        <item>mostly clear</item>
+        <item>partly cloudy</item>
+        <item>cloudy</item>
+        <item>fog</item>
+        <item>rain</item>
+        <item>sleet</item>
+        <item>snow</item>
+        <item>thunderstorms</item>
+    </string-array>
     <string-array name="aids">
         <item>chains</item>
         <item>rungs</item>

@@ -132,11 +132,11 @@
                     android:src="@drawable/sign_back" />
 
                 <TextView
+                    android:id="@+id/menu_name"
                     style="@style/Title"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/menu_title" />
+                    android:layout_weight="1" />
             </LinearLayout>
 
             <LinearLayout

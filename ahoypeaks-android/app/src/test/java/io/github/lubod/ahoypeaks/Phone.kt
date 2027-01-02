@@ -35,6 +35,13 @@ abstract class Phone {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
     }
 
+    /** Nothing in the tests goes to the internet. */
+    @Before
+    fun server() {
+        Packs.shared = Data.packs
+        Weather.shared = Weather(File(org.robolectric.RuntimeEnvironment.getApplication().cacheDir, "weather"), Spot.read(File("src/main/assets/weather.tsv").readText()), "http://localhost:1")
+    }
+
     protected var service: org.robolectric.android.controller.ServiceController<RecordService>? = null
 
     /** What is being recorded is known to the whole app, so it must not stay for the next test. */

@@ -1,0 +1,6 @@
+[
+  {"range": "tatry", "bytes": 26812398, "sha256": "da3717733b6c27fc5c9c73368dd0b311453c13200dc0bc9279e7be50ae6e2c78"},
+  {"range": "nizke_tatry", "bytes": 43868505, "sha256": "3bdc6956735f3d696b1d92177d0626a575a8a2473658f7a13a093fb2611b0020"},
+  {"range": "slovensky_raj", "bytes": 22173384, "sha256": "16e0a4740756de35f1898a8326626aea294db949588b96fa616ce8e7ad08955f"},
+  {"range": "male_karpaty", "bytes": 15261670, "sha256": "000ba88953693720f055f53ed0385390f902835e5942434341a2ac7baa2c9a0c"}
+]

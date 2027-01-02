@@ -34,7 +34,7 @@ import kotlin.math.hypot
 import kotlin.math.min
 
 /** The home of the app: the map with tips, a place, the route, the hike on the way and the recorded ones. */
-class MapPage(private val activity: ComponentActivity, private val maps: Maps, private val prefs: SharedPreferences, private val host: Host) {
+class MapPage(private val activity: ComponentActivity, private val maps: Maps, private val prefs: SharedPreferences, private val packs: Packs, private val host: Host) {
     interface Host {
         /** The last position, null when it is not known. */
         val fix: Location?
@@ -51,6 +51,12 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         /** The page with the recorded hikes. */
         fun hikes()
         fun export(hike: Hikes.Saved)
+        /** Downloads the detailed map of a range, after a question when it may cost money. */
+        fun fetch(range: Range)
+        /** The line that offers the detailed map, null when it is in the phone. */
+        fun offer(range: Range): Row?
+        /** The line with the weather, null when it is not known. */
+        fun weather(range: Range): Row?
         fun batterySettings()
         fun voiceSettings()
         /** The page may look different now, for example without the tabs. */
@@ -139,6 +145,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         click(R.id.route_to) { host.search(R.string.search_hint) { plan(start, listOf(it)) } }
         click(R.id.route_close) { cancelRoute() }
         click(R.id.route_swap) { turnBack() }
+        for (id in intArrayOf(R.id.map_offer, R.id.map_weather)) activity.findViewById<View>(id).findViewById<TextView>(R.id.row_right).setTextColor(activity.getColor(R.color.gold))
         click(R.id.map_facts) { if (leading && chosen == null) unfold() }
         if (prefs.contains("map_mpp")) {
             map.centre(prefs.getFloat("map_e", 0f) + Network.EAST, prefs.getFloat("map_n", 0f) + Network.NORTH, prefs.getFloat("map_mpp", 100f).toDouble())
@@ -217,6 +224,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
                 val areas = r.of(maps.land)
                 map.show(areas) // at once for the tips, and again when the panel is smaller
                 known(r)
+                if (!packs.has(r)) host.fetch(r)
                 refresh()
                 settled { map.show(areas) }
             }
@@ -276,7 +284,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     // --- 3D walk ---
 
     /** Through the shown hike, the route or from where the phone is. */
-    private fun walk() {
+    private fun walk() = detailed(viewedLine?.spot(0.0)?.let { Utm.Point(it.e, it.n) } ?: route?.spot(0.0)?.let { Utm.Point(it.e, it.n) } ?: me?.let { Utm.Point(it.e, it.n) } ?: Utm.Point(map.e, map.n)) {
         val hike = viewed
         val p = plan
         val here = me
@@ -286,15 +294,28 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             p != null -> walk.start("${p.from.name} – ${p.goals.last().name}", p.route, guide, 0.0, 0.0, leading && here != null, map.azimuth ?: 0.0)
             here != null -> walk.start(activity.getString(R.string.my_place), recorded, null, here.e, here.n, true, map.azimuth ?: 0.0)
             maps.land.covers(map.e, map.n) -> walk.start("", null, null, map.e, map.n, false)
-            else -> return say(activity.getString(R.string.walk_outside))
+            else -> {
+                say(activity.getString(R.string.walk_outside))
+                return@detailed
+            }
         }
         walking()
     }
 
     /** Around a place, without a route. */
-    fun walk(place: Place) {
+    fun walk(place: Place) = detailed(Utm.Point(place.e, place.n)) {
         walk.start(place.name, null, null, place.e, place.n, false)
         walking()
+    }
+
+    private val told = HashSet<Range>()
+
+    /** Says once that the land will be smooth without the detailed map, which most people will want to have for the 3D. */
+    private fun detailed(at: Utm.Point, then: () -> Unit) {
+        val range = Range.at(maps.land, at.e, at.n)
+        if (packs.has(range) || !maps.land.mapped(at.e, at.n) || !told.add(range)) return then()
+        AlertDialog.Builder(activity).setTitle(R.string.smooth_title).setMessage(activity.getString(R.string.smooth_text, activity.getString(range.title), packs[range].megabytes))
+            .setPositiveButton(R.string.download) { _, _ -> host.fetch(range) }.setNegativeButton(R.string.open_anyway) { _, _ -> then() }.show()
     }
 
     private fun walking() {
@@ -686,6 +707,9 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         shown(R.id.map_back, now == State.HIKE)
         activity.findViewById<View>(R.id.map_turn).turn(if (now == State.GOING || now == State.PLACE) next() else null)
         shown(R.id.map_ranges, now == State.FIRST)
+        val range = if (now == State.HOME) map.middle.let { Range.at(maps.land, it.e, it.n) } else null
+        row(R.id.map_weather, range?.let(host::weather))
+        row(R.id.map_offer, range?.let(host::offer))
         shown(R.id.map_tips, now == State.HOME && tipsShown.isNotEmpty())
         shown(R.id.map_stops, unfolded && (now == State.ROUTE || now == State.GOING) && led != null)
         text(R.id.map_warning, if (now == State.ROUTE) warnings else "")
@@ -866,6 +890,12 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             val gap = (8 * density()).toInt()
             b.setPaddingRelative(gap, if (a.sign != 0) gap else 0, gap, if (a.sign != 0) gap / 2 else 0)
         }
+    }
+
+    private fun row(id: Int, row: Row?) = activity.findViewById<View>(id).let { v ->
+        if (v.isVisible != (row != null)) v.isVisible = row != null
+        row?.fill(v)
+        v.setOnClickListener { row?.go?.invoke() }
     }
 
     private fun shown(id: Int, on: Boolean) = activity.findViewById<View>(id).let { if (it.isVisible != on) it.isVisible = on }

@@ -1,8 +1,8 @@
 # Privacy policy of the AhoyPeaks app
 
-Effective from 1 January 2027. *(Po slovensky nižšie.)*
+Effective from 2 January 2027. *(Po slovensky nižšie.)*
 
-**AhoyPeaks does not collect, send or sell any data.** The app has no permission to use the internet, no accounts, no advertisements, no analytics and no trackers.
+**AhoyPeaks does not collect, send or sell any data.** The app has no accounts, no advertisements, no analytics and no trackers. It uses the internet only to download maps and the weather.
 
 | What the app uses | What for | Where it stays |
 | --- | --- | --- |
@@ -11,10 +11,13 @@ Effective from 1 January 2027. *(Po slovensky nižšie.)*
 | **Camera** | Writes the names of the mountains over the live picture | Nowhere, the picture is not saved |
 | **Compass, gyroscope** | Tell where the phone points | Nowhere |
 | **Notifications** | Show the recording and the next turn | Only in the phone |
+| **Internet** | Downloads detailed maps when you ask for them, and the weather for the mountains on the map | The files stay in the phone |
 
 **Recorded hikes, the planned route and the settings** are in the internal storage of the app. They are not saved in the cloud backup of Android and move only when you copy your old phone directly to a new one. Delete a hike in "Hikes", or everything at once by uninstalling the app.
 
-**When data can leave the app:** only when you do it yourself. You can save a hike as a GPX file where you choose. The buttons "Whole article" and "Privacy policy" open a page in your browser, where the rules of that page apply. Directions are read by the voice in your phone; the app chooses only a voice that does not need the internet.
+**What the server learns:** the app downloads files from `ahoypeaks.org`. They are the same for everybody and the request says only which file it is, for example the map of the Low Tatras or the weather on Chopok, never your position. Like every web server, it sees the internet address (IP) of the phone, which may stay for a limited time in its technical logs and is used only to keep it running. It asks [MET Norway](https://www.met.no/en) for the forecast by itself, without anything about you.
+
+**When your data can leave the app:** only when you do it yourself. You can save a hike as a GPX file where you choose. The buttons "Whole article", "Avalanche forecast" and "Privacy policy" open a page in your browser, where the rules of that page apply. Directions are read by the voice in your phone; the app chooses only a voice that does not need the internet.
 
 **Google Play** may give the developer summary statistics about installations and crashes, depending on the settings of your phone. Google does this under [its own policy](https://policies.google.com/privacy), not the app.
 
@@ -26,9 +29,9 @@ Effective from 1 January 2027. *(Po slovensky nižšie.)*
 
 # Zásady ochrany súkromia aplikácie AhoyPeaks
 
-Platné od 1. januára 2027.
+Platné od 2. januára 2027.
 
-**AhoyPeaks nezbiera, neposiela ani nepredáva žiadne údaje.** Aplikácia nemá povolenie na prístup k internetu, nemá účty, reklamy, analytiku ani sledovacie nástroje.
+**AhoyPeaks nezbiera, neposiela ani nepredáva žiadne údaje.** Aplikácia nemá účty, reklamy, analytiku ani sledovacie nástroje. Internet používa len na stiahnutie máp a počasia.
 
 | Čo aplikácia používa | Na čo | Kde to ostáva |
 | --- | --- | --- |
@@ -37,10 +40,13 @@ Platné od 1. januára 2027.
 | **Kamera** | Kreslí názvy kopcov cez živý obraz | Nikde, obraz sa neukladá |
 | **Kompas, gyroskop** | Zistia, kam je telefón otočený | Nikde |
 | **Oznámenia** | Ukazujú nahrávanie a najbližšiu odbočku | Len v telefóne |
+| **Internet** | Stiahne podrobné mapy, keď o ne požiadaš, a počasie pre hory na mape | Súbory ostávajú v telefóne |
 
 **Nahrané túry, naplánovaná trasa a nastavenia** sú v internej pamäti aplikácie. Do cloudovej zálohy Androidu sa neukladajú, prenesú sa iba pri priamom prechode na nový telefón. Túru zmažeš v časti Túry, všetko naraz zmažeš odinštalovaním aplikácie.
 
-**Kedy môže údaj opustiť aplikáciu:** iba keď to sám urobíš. Túru si môžeš uložiť ako súbor GPX na miesto, ktoré si vyberieš. Tlačidlá „Celý článok“ a „Zásady súkromia“ otvoria stránku vo tvojom prehliadači a tam platia pravidlá danej stránky. Pokyny číta hlas, ktorý je v telefóne; aplikácia si vyberá len taký, ktorý nepotrebuje internet.
+**Čo sa dozvie server:** aplikácia sťahuje súbory z `ahoypeaks.org`. Sú pre všetkých rovnaké a v požiadavke je iba to, o ktorý súbor ide, napríklad mapa Nízkych Tatier alebo počasie na Chopku, nikdy nie tvoja poloha. Server ako každý web vidí internetovú adresu (IP) telefónu. Tá môže obmedzený čas ostať v jeho technických záznamoch a slúži len na jeho prevádzku. Predpoveď si server pýta od [MET Norway](https://www.met.no/en) sám, bez akéhokoľvek údaja o tebe.
+
+**Kedy môže tvoj údaj opustiť aplikáciu:** iba keď to sám urobíš. Túru si môžeš uložiť ako súbor GPX na miesto, ktoré si vyberieš. Tlačidlá „Celý článok“, „Lavínová predpoveď“ a „Zásady súkromia“ otvoria stránku vo tvojom prehliadači a tam platia pravidlá danej stránky. Pokyny číta hlas, ktorý je v telefóne; aplikácia si vyberá len taký, ktorý nepotrebuje internet.
 
 **Obchod Google Play** môže podľa nastavenia tvojho telefónu poskytovať vývojárovi súhrnné štatistiky o inštaláciách a pádoch aplikácie. Robí to Google podľa [svojich pravidiel](https://policies.google.com/privacy), nie aplikácia.
 

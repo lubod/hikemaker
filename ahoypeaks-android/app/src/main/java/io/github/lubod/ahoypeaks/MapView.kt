@@ -136,7 +136,10 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     // --- squares ---
 
     private val worker = Executors.newFixedThreadPool(THREADS)
-    private val ready = object : LruCache<Long, Bitmap>(80) {}
+    private class Painted(val picture: Bitmap, val age: Int)
+
+    private val ready = object : LruCache<Long, Painted>(80) {}
+    @Volatile private var age = 0 // grows when the heights change
     private var wanted = ArrayDeque<Long>()
     private val started = HashSet<Long>()
 
@@ -155,11 +158,12 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private fun paintNext() {
         while (true) {
             val key = synchronized(wanted) { wanted.removeFirstOrNull()?.also { started.add(it) } } ?: return
+            val now = age
             val made = runCatching { painter?.paint((key shr 50).toInt(), (key shr 25 and 0x1FFFFFF).toInt() - 100000, (key and 0x1FFFFFF).toInt() - 100000) }
             made.onFailure { android.util.Log.w("AhoyPeaks", "A square of the map cannot be drawn", it) }
             synchronized(wanted) { started.remove(key) }
             made.getOrNull()?.let {
-                synchronized(ready) { ready.put(key, it) }
+                synchronized(ready) { ready.put(key, Painted(it, now)) }
                 postInvalidate()
             }
         }
@@ -368,11 +372,10 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
                 if (mx < -far || mx > width + far || my < -far || my > height + far) continue
             }
             box.set(xOf(Network.EAST + x * size), yOf(Network.NORTH - y * size), xOf(Network.EAST + (x + 1) * size), yOf(Network.NORTH - (y + 1) * size))
-            val bitmap = synchronized(ready) { ready[key(k, x, y)] }
-            if (bitmap != null) canvas.drawBitmap(bitmap, whole, box, picture) else {
-                missing.add(key(k, x, y))
-                instead(canvas, k, x, y)
-            }
+            val painted = synchronized(ready) { ready[key(k, x, y)] }
+            if (painted != null) canvas.drawBitmap(painted.picture, whole, box, picture) else instead(canvas, k, x, y)
+            // One with the old heights stays until the new one is painted
+            if (painted?.age != age) missing.add(key(k, x, y))
         }
         // The middle of the screen first
         val cx = (x0 + x1) / 2.0
@@ -388,7 +391,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private fun instead(canvas: Canvas, k: Int, x: Int, y: Int) {
         for (up in 1..4) {
             if (k + up >= MapPainter.LEVELS) return
-            val bitmap = synchronized(ready) { ready[key(k + up, x shr up, y shr up)] } ?: continue
+            val bitmap = synchronized(ready) { ready[key(k + up, x shr up, y shr up)] }?.picture ?: continue
             val size = MapPainter.SIZE shr up
             val left = (x and ((1 shl up) - 1)) * size
             val top = (y and ((1 shl up) - 1)) * size
@@ -665,6 +668,12 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         pinch.onTouchEvent(ev)
         if (!pinch.isInProgress) touch.onTouchEvent(ev)
         return true
+    }
+
+    /** The land has other heights now. */
+    fun anew() {
+        age++
+        invalidate()
     }
 
     /** Lets the drawn squares go, they take tens of megabytes. */

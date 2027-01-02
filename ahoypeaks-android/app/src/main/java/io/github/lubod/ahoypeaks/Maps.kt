@@ -7,8 +7,8 @@ import java.util.zip.Inflater
 import kotlin.math.hypot
 
 /** Everything the app knows about the land. It is read once for the camera, the map and the recording together. */
-class Maps(files: Files) {
-    val land = Land(files)
+class Maps(files: Files, tiles: Tiles) {
+    val land = Land(files, tiles)
     val places: List<Place> = Place.read(files.read("places.tsv").toString(Charsets.UTF_8)) + Place.read(files.read("sights.tsv").toString(Charsets.UTF_8))
     val facts by lazy { Facts { files.read(it).toString(Charsets.UTF_8) } }
     val network = Network(files.read("map/network.dat"))
@@ -21,23 +21,29 @@ class Maps(files: Files) {
     fun near(e: Double, n: Double, limit: Double): Pair<Place, Double>? =
         places.filter { it.kind != Kind.PEAK || it.alone > 150 }.minByOrNull { hypot(it.e - e, it.n - n) }?.let { it to hypot(it.e - e, it.n - n) }?.takeIf { it.second < limit }
 
+    /** The detailed heights of a range were downloaded or deleted. */
+    fun changed(range: Range) {
+        for (a in range.of(land)) a.forget()
+        relief.forget(range.areas.toList())
+    }
+
     companion object {
         /** Note of a guidepost. */
         const val POST = "Rázcestník"
 
-        @Volatile private var shared: Maps? = null
+        @Volatile internal var shared: Maps? = null
 
         /** Takes about a second for the first time, so not on the main thread. */
         fun of(context: Context): Maps = shared ?: synchronized(this) {
             val assets = context.applicationContext.assets
-            shared ?: Maps { assets.open(it).use { f -> f.readBytes() } }.also { shared = it }
+            shared ?: Maps({ assets.open(it).use { f -> f.readBytes() } }, Packs.of(context)::read).also { shared = it }
         }
     }
 }
 
 /** Heights and land cover for the map. It has its own tiles, so that it never waits for a panorama. */
 class Relief(private val land: Land, private val files: Files) {
-    private class Overview(val heights: Grid, val cover: ByteArray, val cols: Int, val rows: Int, val data: ByteArray, val blocks: Int, val blocksAcross: Int, val blocksAt: Int, val cells: Int, val cellRows: Int)
+    private class Overview(val cover: ByteArray, val cols: Int, val rows: Int, val data: ByteArray, val blocks: Int, val blocksAcross: Int, val blocksAt: Int, val cells: Int, val cellRows: Int)
 
     private val tiles = object : LruCache<Int, ShortArray>(24) {} // 2 MB each, the 3D walk needs about 20
     private val unpacking = Array(16) { Any() }
@@ -45,9 +51,13 @@ class Relief(private val land: Land, private val files: Files) {
     private val overviews = arrayOfNulls<Overview>(land.areas.size)
 
     /** Several threads may want the same tile at once, only one of them unpacks it. */
-    private fun tile(area: Int, i: Int): ShortArray {
+    private fun tile(area: Int, i: Int): ShortArray? {
         val key = area * 1000 + i
-        return tiles[key] ?: synchronized(unpacking[key % unpacking.size]) { tiles[key] ?: land.areas[area].tile(i).also { tiles.put(key, it) } }
+        return tiles[key] ?: synchronized(unpacking[key % unpacking.size]) { tiles[key] ?: land.areas[area].tile(i)?.also { tiles.put(key, it) } }
+    }
+
+    fun forget(areas: List<String>) {
+        for ((k, a) in land.areas.withIndex()) if (a.name in areas) for (i in 0 until a.tilesX * a.tilesZ) tiles.remove(k * 1000 + i)
     }
 
     private fun overview(area: Int): Overview = synchronized(overviews) {
@@ -57,18 +67,14 @@ class Relief(private val land: Land, private val files: Files) {
             val b = ByteBuffer.wrap(data)
             val w = b.int
             val h = b.int
-            val packed = ByteArray(b.int)
+            val heights = b.int // they belong to Area.rough
             val cover = ByteArray(b.int)
-            b.get(packed)
+            b.position(b.position() + heights)
             b.get(cover)
-            val side = maxOf(w, h)
-            check(side == w) { "an overview has to be at least as wide as high" }
-            val heights = Grid(a.west, a.north, ROUGH, w, h, side, 0.0, 0.1)
-            heights.tiles[0] = Area.unpack(packed, w, w * h)
             val cells = b.int
             val rows = b.int
             val count = b.int
-            Overview(heights, inflate(cover, 0, cover.size, w * h), w, h, data, b.position() + 4 * count, (cells + BLOCK - 1) / BLOCK, b.position(), cells, rows).also { overviews[area] = it }
+            Overview(inflate(cover, 0, cover.size, w * h), w, h, data, b.position() + 4 * count, (cells + BLOCK - 1) / BLOCK, b.position(), cells, rows).also { overviews[area] = it }
         }
     }
 
@@ -94,7 +100,7 @@ class Relief(private val land: Land, private val files: Files) {
             val reachE = a.west + a.tilesX * a.tileSize
             val reachN = a.north - a.tilesZ * a.tileSize
             if (west > reachE || east < a.west || south > a.north || north < reachN) continue
-            val grid = if (rough) overview(k).heights else a.grid().also { g ->
+            val grid = if (rough) a.rough else a.grid().also { g ->
                 val x0 = ((west - a.west) / a.tileSize).toInt().coerceIn(0, a.tilesX - 1)
                 val x1 = ((east - a.west + 10) / a.tileSize).toInt().coerceIn(0, a.tilesX - 1)
                 val z0 = ((a.north - north) / a.tileSize).toInt().coerceIn(0, a.tilesZ - 1)
@@ -108,7 +114,7 @@ class Relief(private val land: Land, private val files: Files) {
                 val e = west + c * step
                 val n = north - r * step
                 if (!grid.covers(e, n)) continue
-                heights[at] = grid.height(e, n).toFloat()
+                heights[at] = grid.height(e, n).let { if (it.isNaN()) a.rough.clamped(e, n) else it }.toFloat()
                 if (o != null) cover[at] = if (rough) {
                     o.cover[((a.north - n) / ROUGH).toInt().coerceAtMost(o.rows - 1) * o.cols + ((e - a.west) / ROUGH).toInt().coerceAtMost(o.cols - 1)]
                 } else {
@@ -137,7 +143,7 @@ class Relief(private val land: Land, private val files: Files) {
 
     companion object {
         const val UNKNOWN = 0 // beyond the maps; the others are those of ahoypeaks-godot/tools/range_cover.py
-        private const val ROUGH = 40.0
+        private const val ROUGH = Area.ROUGH
         private const val CELL = 10.0
         private const val BLOCK = 256
 

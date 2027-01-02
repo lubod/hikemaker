@@ -156,8 +156,11 @@ class HikesPage(private val activity: ComponentActivity, private val open: (Hike
 }
 
 /** Settings and help. */
-class MenuPage(private val activity: ComponentActivity, private val prefs: SharedPreferences, private val host: Host) {
+class MenuPage(private val activity: ComponentActivity, private val paper: Paper, private val prefs: SharedPreferences, private val host: Host) {
     interface Host {
+        /** The detailed maps; `leave` opens the menu again. */
+        fun packs(leave: () -> Unit)
+        fun weather(leave: () -> Unit)
         fun chooseNames()
         /** How exact the position and the compass are now. */
         fun accuracy(): String
@@ -166,32 +169,22 @@ class MenuPage(private val activity: ComponentActivity, private val prefs: Share
         fun switched()
     }
 
-    private val page: View = activity.findViewById(R.id.menu_page)
-    private val list: LinearLayout = activity.findViewById(R.id.menu_list)
-    val open: Boolean get() = page.isVisible
-
-    init {
-        activity.findViewById<View>(R.id.menu_back).setOnClickListener { close() }
+    fun show(): Unit = paper.show(this, activity.getString(R.string.menu_title)) { list ->
+        list.item(R.string.packs_title, R.string.packs_small) { host.packs(::show) }
+        list.item(R.string.weather, R.string.weather_small) { host.weather(::show) }
+        list.switch(R.string.voice_switch, R.string.voice_small, RecordService.ALOUD, true)
+        list.switch(R.string.turn_switch, R.string.turn_small, MapPage.AHEAD, false)
+        list.item(R.string.names_which, R.string.names_small, host::chooseNames)
+        list.item(R.string.howto) { tell(R.string.howto, activity.getString(R.string.howto_text)) }
+        list.item(R.string.accuracy) { tell(R.string.accuracy, host.accuracy()) }
+        list.item(R.string.about, 0, host::about)
     }
 
-    fun close() {
-        page.isVisible = false
+    private fun LinearLayout.item(name: Int, small: Int = 0, go: () -> Unit) {
+        Row("", activity.getString(name), if (small == 0) "" else activity.getString(small), "›", go).add(this)
     }
 
-    fun show() {
-        list.removeAllViews()
-        switch(R.string.voice_switch, R.string.voice_small, RecordService.ALOUD, true)
-        switch(R.string.turn_switch, R.string.turn_small, MapPage.AHEAD, false)
-        item(R.string.names_which, R.string.names_small, host::chooseNames)
-        item(R.string.howto) { tell(R.string.howto, activity.getString(R.string.howto_text)) }
-        item(R.string.accuracy) { tell(R.string.accuracy, host.accuracy()) }
-        item(R.string.about, 0, host::about)
-        page.isVisible = true
-    }
-
-    private fun item(name: Int, small: Int = 0, go: () -> Unit) = Row("", activity.getString(name), if (small == 0) "" else activity.getString(small), "›", go).add(list)
-
-    private fun switch(name: Int, small: Int, key: String, first: Boolean) {
+    private fun LinearLayout.switch(name: Int, small: Int, key: String, first: Boolean) {
         val button = Switch(activity).apply {
             isChecked = prefs.getBoolean(key, first)
             isClickable = false // the whole line is the switch
@@ -201,7 +194,7 @@ class MenuPage(private val activity: ComponentActivity, private val prefs: Share
             button.toggle()
             prefs.edit { putBoolean(key, button.isChecked) }
             host.switched()
-        }.add(list)
+        }.add(this)
         (row as ViewGroup).addView(button)
     }
 

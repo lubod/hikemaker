@@ -1,0 +1,14 @@
+# Places with a weather forecast: id, range, name, metres above sea level, latitude, longitude. The first one of a range is shown with the map.
+# The server asks for the forecast of exactly these places, see site/build.sh, so a new place has to be published there before the app.
+lomnicky_stit	tatry	Lomnický štít	2633	49.1952	20.2130
+strbske_pleso	tatry	Štrbské pleso	1352	49.1216	20.0567
+banikov	tatry	Baníkov	2178	49.1981	19.7104
+chopok	nizke_tatry	Chopok	2024	48.9430	19.5927
+jasna	nizke_tatry	Jasná	1131	48.9684	19.5804
+kralova_hola	nizke_tatry	Kráľova hoľa	1945	48.8847	20.1351
+donovaly	nizke_tatry	Donovaly	960	48.8782	19.2237
+havrania_skala	slovensky_raj	Havrania skala	1156	48.8898	20.3444
+podlesok	slovensky_raj	Podlesok	549	48.9675	20.3867
+zaruby	male_karpaty	Záruby	767	48.5235	17.3930
+baba	male_karpaty	Baba	525	48.3503	17.1894
+kamzik	male_karpaty	Kamzík	439	48.1818	17.0933

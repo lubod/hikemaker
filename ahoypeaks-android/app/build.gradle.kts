@@ -11,23 +11,44 @@ plugins {
 // The heights are those of the game; they are not kept twice in the repository
 val terrain = rootDir.resolve("../ahoypeaks-godot/assets/terrain")
 val ownLand = rootDir.resolve("land") // areas the game does not have, made by tools/build_land.py
+val ranges = mapOf( // the same as Range in Tips.kt
+    "tatry" to listOf(terrain.resolve("tatry")),
+    "nizke_tatry" to listOf(terrain.resolve("nizke_tatry")),
+    "slovensky_raj" to listOf(terrain.resolve("slovensky_raj")),
+    "male_karpaty" to listOf(ownLand.resolve("male_karpaty"), ownLand.resolve("male_karpaty_sever")),
+)
+val areas = ranges.values.flatten()
+
+@Suppress("UNCHECKED_CAST")
+fun meta(area: File) = (JsonSlurper().parse(area.resolve("map.json")) as Map<String, *>)["meta"] as Map<String, *>
+
+// In the app there are only the rough heights around the maps. Trails and places of map.json are there in another form, see tools/build_map.py
 val landAssets = layout.buildDirectory.dir("land")
 val copyLand = tasks.register<Sync>("copyLand") {
-    from(terrain) {
-        include("tatry/*", "nizke_tatry/*", "slovensky_raj/*")
-        exclude("**/cover.bin", "**/map.json")
-        into("land")
-    }
-    from(ownLand) {
-        exclude("**/map.json")
-        into("land")
+    for (area in areas) from(area) {
+        include("horizon_*.bin")
+        into("land/${area.name}")
     }
     into(landAssets)
-    // Trails and places of map.json are in the app in another form, see tools/build_map.py
-    val maps = (listOf("tatry", "nizke_tatry", "slovensky_raj").map(terrain::resolve) + ownLand.listFiles()!!.filter { it.isDirectory }).map { it.resolve("map.json") }
-    inputs.files(maps)
+    inputs.files(areas.map { it.resolve("map.json") })
     doLast {
-        for (map in maps) landAssets.get().file("land/${map.parentFile.name}/meta.json").asFile.writeText(JsonOutput.toJson((JsonSlurper().parse(map) as Map<*, *>)["meta"]))
+        for (area in areas) landAssets.get().file("land/${area.name}/meta.json").asFile.writeText(JsonOutput.toJson(meta(area) + ("height_step" to PackLand.STEP)))
+    }
+}
+
+// The detailed heights are downloaded from the server. The app knows the files by src/main/assets/packs.json, so what is there has to be published
+val packs = layout.buildDirectory.dir("packs")
+val packList = file("src/main/assets/packs.json")
+val packLand = tasks.register("packLand") {
+    description = "Makes the files with detailed heights for the server"
+    inputs.files(areas.map { fileTree(it) { include("dem_*.bin", "map.json") } })
+    outputs.dir(packs)
+    val pin = project.hasProperty("pin")
+    inputs.property("pin", pin)
+    doLast {
+        val list = PackLand.json(PackLand.make(ranges, areas.associateWith { (meta(it)["height_step"] as Number).toDouble() }, packs.get().asFile))
+        if (pin) packList.writeText(list)
+        else if (!packList.exists() || packList.readText() != list) logger.warn("The packs differ from src/main/assets/packs.json. After a change of the heights run packLand -Ppin and publish the new files before the app.")
     }
 }
 
@@ -46,8 +67,12 @@ android {
         applicationId = "io.github.lubod.ahoypeaks"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.10"
+        versionCode = 11
+        versionName = "0.11"
+        // Another address is only for trying the app out: -Pserver=http://10.0.2.2:8000
+        val server = (findProperty("server") as String?) ?: "https://ahoypeaks.org"
+        buildConfigField("String", "SERVER", "\"$server\"")
+        manifestPlaceholders["plain"] = server.startsWith("http:")
     }
 
     if (playKey != null) signingConfigs.create("play") {
@@ -65,6 +90,7 @@ android {
             signingConfig = signingConfigs.getByName(if (playKey != null) "play" else "debug")
         }
     }
+    buildFeatures { buildConfig = true }
     // Whoever changes the language in the mountains has no internet for the texts that the shop left out
     bundle { language { enableSplit = false } }
     compileOptions {
@@ -86,6 +112,7 @@ android {
                 it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
                 it.timeout.set(Duration.ofMinutes(4))
                 it.systemProperty("land", landAssets.get().asFile.path)
+                it.systemProperty("packs", packs.get().asFile.path)
                 it.systemProperty("pictures", layout.buildDirectory.dir("pictures").get().asFile.path)
                 if (hasProperty("store")) it.systemProperty("store", layout.buildDirectory.dir("store").get().asFile.path)
             }
@@ -100,6 +127,7 @@ kotlin {
 }
 
 tasks.named("preBuild") { dependsOn(copyLand) }
+tasks.withType<Test>().configureEach { dependsOn(packLand) }
 
 dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
