@@ -69,6 +69,19 @@ class GuideTest {
         assertTrue(guide.reached)
     }
 
+    /** A way there and back ends where it begins; who waits there for the others has not finished it. */
+    @Test
+    fun waitingAtTheStart() {
+        for (seed in 1..3) {
+            val guide = Guide(plan(hrebienok, teryho, hrebienok))
+            val w = Walker(guide, seed)
+            val at = guide.plan.route.spot(0.0)
+            repeat(450) { w.at(at.e, at.n) } // a quarter of an hour
+            assertEquals(listOf(Signal.START), w.signals())
+            assertTrue("${guide.done}", guide.done!! < 60)
+        }
+    }
+
     @Test
     fun everyTurnIsToldInTime() {
         for ((i, p) in listOf(

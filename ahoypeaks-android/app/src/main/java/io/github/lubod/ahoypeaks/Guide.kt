@@ -221,7 +221,8 @@ private class Tracker(route: Route) {
         val newOn = FloatArray(count)
         val newBack = FloatArray(count)
         for (i in 0 until count) {
-            if (on[i] > NOTHING) for ((k, w) in steps.withIndex()) newOn[minOf(i + k, count - 1)] += on[i] * w / all
+            // Who goes on from the end is no longer there. Otherwise all the chances would gather at the end while somebody waits at the start of a round trip
+            if (on[i] > NOTHING) for ((k, w) in steps.withIndex()) if (i + k < count) newOn[i + k] += on[i] * w / all
             if (back[i] > NOTHING) for ((k, w) in steps.withIndex()) newBack[maxOf(i - k, 0)] += back[i] * w / all
         }
         val turning = minOf(0.3, 0.002 * seconds).toFloat()
