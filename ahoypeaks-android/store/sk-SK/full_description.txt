@@ -4,13 +4,14 @@ KDE FUNGUJE
 Západné a Vysoké Tatry, Nízke Tatry, Slovenský raj a Malé Karpaty od Devína po Nové Mesto nad Váhom. Mapy sú už v aplikácii, nič sa nedoťahuje.
 
 ČO VIE
+• Tipy na túry: kam ísť odtiaľ, kde stojíš, alebo z najbližšieho východiska, so skutočnými časmi.
 • Kamera: názvy, výška a vzdialenosť vrchov, chát, sediel a plies priamo v obraze. Ukáže len to, čo naozaj vidno a nezakrýva to iný kopec.
 • Výhľad odkiaľkoľvek: pozri sa z Kriváňa, Chopku alebo z ktorejkoľvek chaty, aj z domu.
 • Turistická mapa: vrstevnice, lesy, skaly, značené chodníky s farbami, rázcestníky a výškový profil.
 • Trasy: najrýchlejšia cesta cez viac miest, čas ako na žltých smerovníkoch, prevýšenie a rozpis so značkami. Upozorní na reťaze, stúpačky, rebríky a na chodníky zavreté v zime.
 • 3D prechádzka: postava prejde tvoju trasu krajinou s lesmi, skalami a plesami. Pozeráš sa jej očami, zozadu alebo z dronu a môžeš sa aj voľne túlať.
-• Navigácia: slovenský hlas a vibrovanie povedia odbočku a farbu značky, aj keď je obrazovka zhasnutá. Keď zídeš z trasy, ukáže cestu späť.
-• Nahrávanie túry: dĺžka, čas v pohybe, prevýšenie a profil. Túru si uložíš ako GPX.
+• Navigácia: vyrazíš jedným ťuknutím. Slovenský hlas a vibrovanie povedia odbočku a farbu značky, aj keď je obrazovka zhasnutá. Keď zídeš z trasy, ukáže cestu späť.
+• Nahrávanie túry: začne samo, keď vyrazíš. Dĺžka, čas v pohybe, prevýšenie a profil. Túru si uložíš ako GPX.
 • Zaujímavosti: názvy, história a povesti viac než 2 000 miest zo slovenskej Wikipédie.
 
 Slovensky a anglicky, podľa jazyka telefónu.

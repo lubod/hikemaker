@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetBottom="5dp" android:insetLeft="3dp" android:insetRight="3dp" android:insetTop="5dp">
+    <selector>
+        <item android:state_selected="true">
+            <shape>
+                <solid android:color="@color/gold" />
+                <corners android:radius="20dp" />
+            </shape>
+        </item>
+        <item>
+            <shape>
+                <solid android:color="#2B3A3E" />
+                <corners android:radius="20dp" />
+            </shape>
+        </item>
+    </selector>
+</inset>

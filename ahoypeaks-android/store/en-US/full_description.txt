@@ -4,13 +4,14 @@ WHERE IT WORKS
 Mountains of Slovakia: the Western and High Tatras, the Low Tatras, the Slovak Paradise and the Little Carpathians from Devín to Nové Mesto nad Váhom. The maps are already in the app, nothing is downloaded later.
 
 WHAT IT CAN DO
+• Ideas for hikes: where to go from where you stand, or from the nearest trailhead, with real times.
 • Camera: names, heights and distances of peaks, huts, passes and tarns right in the picture. It shows only what you can really see and no other mountain hides.
 • View from anywhere: look around from Kriváň, Chopok or any hut, also from home.
 • Hiking map: contours, forests, rocks, marked trails in their colours, signposts and height profiles.
 • Routes: the quickest way through several places, hours as on the yellow signs, climb and an itinerary with the marks. It warns about chains, rungs, ladders and trails closed in winter.
 • 3D walk: a hiker walks your route through a land of forests, rocks and tarns. See it through their eyes, from behind or from a drone, or wander freely.
-• Navigation: voice and vibration tell the turn and the colour of the marks, also with the screen off. When you leave the route, it shows the way back.
-• Recording: distance, moving time, climb and profile. Save your hike as GPX.
+• Navigation: one tap to set off. Voice and vibration tell the turn and the colour of the marks, also with the screen off. When you leave the route, it shows the way back.
+• Recording: starts by itself when you set off. Distance, moving time, climb and profile. Save your hike as GPX.
 • Stories: names, history and legends of more than 2,000 places from Wikipedia, most of them translated from Slovak by a computer.
 
 English and Slovak. The app follows the language of your phone.

@@ -11,43 +11,186 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- Under the clock of the phone, so that the names on the map do not mix with it -->
+    <View
+        android:id="@+id/map_clock"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:background="#CCF0F1EC" />
+
     <LinearLayout
-        android:id="@+id/map_tools"
-        android:layout_width="wrap_content"
+        android:id="@+id/map_top"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="end|top"
-        android:layout_margin="8dp"
+        android:layout_gravity="top"
         android:orientation="vertical">
 
-        <Button
-            android:id="@+id/map_in"
-            style="@style/Round"
-            android:contentDescription="@string/zoom_in"
-            android:text="+" />
+        <LinearLayout
+            android:id="@+id/map_box"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="@drawable/box"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/map_search"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackground"
+                android:drawableStart="@drawable/sign_search"
+                android:drawablePadding="10dp"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                android:paddingStart="14dp"
+                android:paddingEnd="4dp"
+                android:text="@string/search_hint"
+                android:textColor="@color/soft"
+                android:textSize="17sp" />
+
+            <ImageButton
+                android:id="@+id/map_menu"
+                style="@style/Icon"
+                android:contentDescription="@string/menu_title"
+                android:src="@drawable/sign_menu" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/map_ends"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/box"
+            android:paddingVertical="4dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/route_from"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="4dp">
+
+                    <TextView
+                        android:layout_width="64dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/from"
+                        android:textColor="@color/soft"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/route_from_name"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@android:color/white"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/route_from_note"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/nearest_start"
+                            android:textColor="@color/soft"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1px"
+                    android:layout_marginStart="14dp"
+                    android:background="#30FFFFFF" />
+
+                <LinearLayout
+                    android:id="@+id/route_to"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:minHeight="48dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="4dp">
+
+                    <TextView
+                        android:layout_width="64dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/to"
+                        android:textColor="@color/soft"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/route_to_name"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textColor="@android:color/white"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <ImageButton
+                    android:id="@+id/route_close"
+                    style="@style/Icon"
+                    android:contentDescription="@string/close_route"
+                    android:src="@drawable/sign_close" />
+
+                <ImageButton
+                    android:id="@+id/route_swap"
+                    style="@style/Icon"
+                    android:contentDescription="@string/swap"
+                    android:src="@drawable/sign_swap" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <include
+            android:id="@+id/map_turn"
+            layout="@layout/turn" />
 
         <Button
-            android:id="@+id/map_out"
-            style="@style/Round"
-            android:contentDescription="@string/zoom_out"
-            android:text="−" />
-
-        <Button
-            android:id="@+id/map_me"
-            style="@style/Round"
-            android:contentDescription="@string/where_am_i"
-            android:text="◎" />
-
-        <Button
-            android:id="@+id/map_walk"
-            style="@style/Round"
-            android:contentDescription="@string/walk"
-            android:text="3D"
-            android:textColor="@color/gold"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:id="@+id/map_back"
+            style="@style/Pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:drawableStart="@drawable/sign_back"
+            android:drawablePadding="4dp"
+            android:paddingStart="10dp"
+            android:text="@string/hikes" />
     </LinearLayout>
 
-    <LinearLayout
+    <ImageButton
+        android:id="@+id/map_me"
+        style="@style/Round"
+        android:layout_gravity="end|bottom"
+        android:contentDescription="@string/where_am_i"
+        android:scaleType="center"
+        android:src="@drawable/sign_me" />
+
+    <io.github.lubod.ahoypeaks.Sheet
         android:id="@+id/map_panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -56,129 +199,100 @@
         android:clickable="true"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/map_title"
+        <ScrollView
+            android:id="@+id/map_scroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:textColor="@color/gold"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:layout_weight="1"
+            android:scrollbars="none">
 
-        <TextView
-            android:id="@+id/map_facts"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginVertical="3dp"
-            android:textColor="@android:color/white"
-            android:textSize="15sp" />
-
-        <LinearLayout
-            android:id="@+id/map_story"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="?android:attr/selectableItemBackground"
-            android:orientation="vertical"
-            android:paddingVertical="3dp"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/map_story_text"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="3"
-                android:textColor="@color/pale"
-                android:textSize="14sp" />
+                android:orientation="vertical">
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/story"
-                android:textColor="@color/gold"
-                android:textSize="14sp" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/map_title"
+                    style="@style/Title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" />
 
-        <io.github.lubod.ahoypeaks.ProfileView
-            android:id="@+id/profile"
-            android:layout_width="match_parent"
-            android:layout_height="108dp"
-            android:contentDescription="@string/profile" />
+                <TextView
+                    android:id="@+id/map_facts"
+                    style="@style/Facts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" />
+
+                <TextView
+                    android:id="@+id/map_recording"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="#FF8A80"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <HorizontalScrollView
+                    android:id="@+id/map_tips"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="6dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/map_tips_row"
+                        android:layout_width="wrap_content"
+                        android:layout_height="68dp"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <LinearLayout
+                    android:id="@+id/map_ranges"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="8dp"
+                    android:orientation="vertical" />
+
+                <include
+                    android:id="@+id/map_card"
+                    layout="@layout/card" />
+
+                <io.github.lubod.ahoypeaks.ProfileView
+                    android:id="@+id/profile"
+                    android:layout_width="match_parent"
+                    android:layout_height="100dp"
+                    android:contentDescription="@string/profile" />
+
+                <TextView
+                    android:id="@+id/map_warning"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="4dp"
+                    android:textColor="@color/gold"
+                    android:textSize="15sp" />
+
+                <LinearLayout
+                    android:id="@+id/map_stops"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </ScrollView>
 
         <LinearLayout
             android:id="@+id/map_actions"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <Button
-                android:id="@+id/map_first"
-                style="@style/Main"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1.2"
-                android:textSize="14sp" />
-
-            <Button
-                android:id="@+id/map_second"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1" />
-
-            <Button
-                android:id="@+id/map_third"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1" />
-
-            <Button
-                android:id="@+id/map_fourth"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="0.9" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/map_recording"
-            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginVertical="3dp"
-            android:textColor="#FF8A80"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal" />
 
         <LinearLayout
+            android:id="@+id/map_more"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <Button
-                android:id="@+id/map_camera"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:text="@string/camera" />
-
-            <Button
-                android:id="@+id/map_search"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:text="@string/search" />
-
-            <Button
-                android:id="@+id/map_record"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1.1"
-                android:text="@string/record" />
-
-            <Button
-                android:id="@+id/map_hikes"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1.1"
-                android:text="@string/my_hikes" />
-        </LinearLayout>
-    </LinearLayout>
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </io.github.lubod.ahoypeaks.Sheet>
 </FrameLayout>

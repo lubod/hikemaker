@@ -13,7 +13,6 @@ import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
 import androidx.core.view.isVisible
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
@@ -68,7 +67,7 @@ abstract class Phone {
     }
 
     protected fun click(id: Int) {
-        find<View>(id).performClick()
+        (seen().firstOrNull { it.id == id } ?: find(id)).performClick() // the card of a place is there twice
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
     }
 
@@ -77,19 +76,53 @@ abstract class Phone {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
     }
 
-    protected fun search(name: String) {
-        click(R.id.map_search)
-        val dialog = ShadowDialog.getLatestDialog()
-        dialog.findViewById<EditText>(R.id.search).setText(name)
-        shadowOf(dialog.findViewById<ListView>(R.id.list)).performItemClick(0)
+    /** Opens the app; without a range it asks for one as on the first start. */
+    protected fun begin(range: Range? = Range.TATRY) {
+        if (range != null) org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("ahoypeaks", android.content.Context.MODE_PRIVATE).edit().putString(MapPage.RANGE, range.name).commit()
+        waitFor("the maps") { find<View>(R.id.map_page).isVisible }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300)) // the page gets its size
+    }
+
+    /** Writes into the search that is already open and takes the first place. */
+    protected fun type(name: String) {
+        assertTrue("the search is open", find<View>(R.id.search_page).isVisible)
+        find<EditText>(R.id.search).setText(name)
+        shadowOf(find<ListView>(R.id.search_list)).performItemClick(0)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
     }
 
-    /** One of the buttons that change with the page. */
+    protected fun search(name: String) {
+        click(R.id.map_search)
+        type(name)
+    }
+
+    /** All the parts of the screen that are seen now. */
+    protected fun seen(root: View = activity.window.decorView): List<View> =
+        if (!root.isVisible) emptyList() else listOf(root) + if (root is android.view.ViewGroup) (0 until root.childCount).flatMap { seen(root.getChildAt(it)) } else emptyList()
+
+    /** A button by its words. */
     protected fun action(name: String) {
-        listOf(R.id.map_first, R.id.map_second, R.id.map_third, R.id.map_fourth).map { find<Button>(it) }.first { it.isVisible && it.text == name }.performClick()
+        val button = seen().filterIsInstance<Button>().filter { it.text.toString() == name }
+        assertTrue("the button $name among ${seen().filterIsInstance<Button>().map { it.text }}", button.size == 1)
+        button[0].performClick()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
     }
+
+    /** A route between two places as somebody at home plans it. */
+    protected fun planned(from: String, to: String) {
+        search(to)
+        action(activity.getString(R.string.route_here))
+        waitFor("the route") { find<ProfileView>(R.id.profile).line != null }
+        val first = find<ProfileView>(R.id.profile).line
+        click(R.id.route_from)
+        type(from)
+        waitFor("the other start") { find<ProfileView>(R.id.profile).line !== first && !find<View>(R.id.map_facts).isVisible }
+    }
+
+    protected fun text(id: Int): String = find<TextView>(id).text.toString()
+
+    /** The card of a place, in the camera or on the map. */
+    protected fun card(id: Int): TextView = seen().first { it.id == id } as TextView
 
     protected val title get() = find<TextView>(R.id.map_title).text.toString()
     protected val facts get() = find<TextView>(R.id.map_facts).text.toString()
@@ -97,6 +130,7 @@ abstract class Phone {
 
     /** The picture after all the squares of the map have been drawn. */
     protected fun mapPicture(name: String) {
+        activity.window.decorView.viewTreeObserver.dispatchOnPreDraw() // the map waits with its movement for it
         val bitmap = Bitmap.createBitmap(activity.window.decorView.width, activity.window.decorView.height, Bitmap.Config.ARGB_8888)
         waitFor("the squares") {
             activity.window.decorView.draw(Canvas(bitmap))
@@ -123,9 +157,4 @@ abstract class Phone {
 
     protected fun page(): MapPage = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(activity) as MapPage
 
-    /** Presses a button when it says what is expected. */
-    protected fun press(id: Int, words: String) {
-        assertEquals(words, find<TextView>(id).text.toString())
-        click(id)
-    }
 }

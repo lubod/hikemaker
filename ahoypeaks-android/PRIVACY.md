@@ -12,7 +12,7 @@ Effective from 1 January 2027. *(Po slovensky nižšie.)*
 | **Compass, gyroscope** | Tell where the phone points | Nowhere |
 | **Notifications** | Show the recording and the next turn | Only in the phone |
 
-**Recorded hikes, the planned route and the settings** are in the internal storage of the app. They are not saved in the cloud backup of Android and move only when you copy your old phone directly to a new one. Delete a hike in "My hikes", or everything at once by uninstalling the app.
+**Recorded hikes, the planned route and the settings** are in the internal storage of the app. They are not saved in the cloud backup of Android and move only when you copy your old phone directly to a new one. Delete a hike in "Hikes", or everything at once by uninstalling the app.
 
 **When data can leave the app:** only when you do it yourself. You can save a hike as a GPX file where you choose. The buttons "Whole article" and "Privacy policy" open a page in your browser, where the rules of that page apply. Directions are read by the voice in your phone; the app chooses only a voice that does not need the internet.
 
@@ -38,7 +38,7 @@ Platné od 1. januára 2027.
 | **Kompas, gyroskop** | Zistia, kam je telefón otočený | Nikde |
 | **Oznámenia** | Ukazujú nahrávanie a najbližšiu odbočku | Len v telefóne |
 
-**Nahrané túry, naplánovaná trasa a nastavenia** sú v internej pamäti aplikácie. Do cloudovej zálohy Androidu sa neukladajú, prenesú sa iba pri priamom prechode na nový telefón. Túru zmažeš v časti Moje túry, všetko naraz zmažeš odinštalovaním aplikácie.
+**Nahrané túry, naplánovaná trasa a nastavenia** sú v internej pamäti aplikácie. Do cloudovej zálohy Androidu sa neukladajú, prenesú sa iba pri priamom prechode na nový telefón. Túru zmažeš v časti Túry, všetko naraz zmažeš odinštalovaním aplikácie.
 
 **Kedy môže údaj opustiť aplikáciu:** iba keď to sám urobíš. Túru si môžeš uložiť ako súbor GPX na miesto, ktoré si vyberieš. Tlačidlá „Celý článok“ a „Zásady súkromia“ otvoria stránku vo tvojom prehliadači a tam platia pravidlá danej stránky. Pokyny číta hlas, ktorý je v telefóne; aplikácia si vyberá len taký, ktorý nepotrebuje internet.
 

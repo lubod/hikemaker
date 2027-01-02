@@ -1,0 +1,211 @@
+package io.github.lubod.ahoypeaks
+
+import android.app.AlertDialog
+import android.content.SharedPreferences
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.Switch
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.core.content.edit
+import androidx.core.view.isVisible
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.hypot
+
+/** Lines made by the list as they are needed. */
+private class Rows(private val activity: ComponentActivity, private val list: ListView) : ArrayAdapter<Row>(activity, R.layout.row) {
+    init {
+        list.adapter = this
+        list.setOnItemClickListener { _, _, i, _ -> getItem(i)?.go?.invoke() }
+    }
+
+    override fun getView(position: Int, old: View?, parent: ViewGroup): View =
+        (old ?: activity.layoutInflater.inflate(R.layout.row, parent, false)).also { getItem(position)!!.fill(it) }
+
+    fun show(rows: List<Row>) {
+        setNotifyOnChange(false)
+        clear()
+        addAll(rows)
+        notifyDataSetChanged()
+        list.setSelection(0)
+    }
+}
+
+/** Search for a place on a whole page, with its kind, height and distance: many peaks have the same name. */
+class SearchPage(private val activity: ComponentActivity, private val maps: Maps) {
+    private val page: View = activity.findViewById(R.id.search_page)
+    private val field: EditText = activity.findViewById(R.id.search)
+    private val rows = Rows(activity, activity.findViewById(R.id.search_list))
+    private val chips: List<Button>
+    private val all by lazy { (maps.places.filter { maps.land.mapped(it.e, it.n) && (it.kind != Kind.PEAK || it.alone > 150) } + maps.posts) }
+    private val known by lazy { all.sortedByDescending { if (it.note == Maps.POST) 0 else (if (it.note.isEmpty()) 0 else 4000) + (if (it.kind == Kind.PEAK) it.height else 1500) } }
+
+    private var chip = 0
+    private var extra: List<Row> = emptyList()
+    private var near = Utm.Point(0.0, 0.0)
+    private var here = false
+    private var starts = false
+    private var then: (Place) -> Unit = {}
+    var found: List<Place> = emptyList()
+        private set
+
+    val open: Boolean get() = page.isVisible
+
+    /** Gets thousands of names ready in the background, so that the first letter does not wait for them. */
+    fun prepare() = known.forEach { it.plain }
+
+    init {
+        activity.findViewById<View>(R.id.search_back).setOnClickListener { close() }
+        val row = activity.findViewById<LinearLayout>(R.id.search_chips)
+        chips = activity.resources.getStringArray(R.array.chips).mapIndexed { i, words ->
+            (activity.layoutInflater.inflate(R.layout.chip, row, false) as Button).also {
+                it.text = words
+                it.setOnClickListener {
+                    chip = i
+                    fill()
+                }
+                row.addView(it)
+            }
+        }
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable) = fill()
+        })
+    }
+
+    /**
+     * `near` is where the nearest places are looked for; `here` tells that the person stands there, so the distances make sense.
+     * With `starts` it offers trailheads until somebody writes something else.
+     */
+    fun show(hint: Int, near: Utm.Point, here: Boolean, starts: Boolean, extra: List<Row>, then: (Place) -> Unit) {
+        this.near = near
+        this.here = here
+        this.starts = starts
+        this.extra = extra.map { r -> Row(r.sign, r.name, r.small, r.right) { close(); r.go() } }
+        this.then = then
+        chip = 0
+        field.setHint(hint)
+        field.setText("")
+        page.isVisible = true
+        fill()
+        field.requestFocus()
+        field.post { keyboard().showSoftInput(field, 0) }
+    }
+
+    fun close() {
+        if (!open) return
+        keyboard().hideSoftInputFromWindow(field.windowToken, 0)
+        field.clearFocus()
+        page.isVisible = false
+    }
+
+    private fun keyboard() = activity.getSystemService(InputMethodManager::class.java)
+
+    private fun fits(p: Place) = when (chip) {
+        1 -> p.kind == Kind.PEAK
+        2 -> p.kind == Kind.HUT
+        3 -> p.kind == Kind.WATER
+        4 -> maps.facts.has(p)
+        else -> true
+    }
+
+    private fun far(p: Place) = hypot(p.e - near.e, p.n - near.n)
+
+    private fun fill() {
+        for ((i, c) in chips.withIndex()) c.isSelected = i == chip
+        val wanted = Place.plain(field.text.toString().trim())
+        found = if (wanted.isEmpty()) all.filter { it.note != Maps.POST && (it.kind != Kind.PEAK || it.alone > 300) && fits(it) && (!starts || chip != 0 || it.kind == Kind.START) }.sortedBy(::far).take(100)
+        else known.filter { wanted in it.plain && fits(it) }.sortedByDescending { it.plain.startsWith(wanted) }.take(200)
+        rows.show((if (wanted.isEmpty() && chip == 0) extra else emptyList()) + found.map { p ->
+            Row(if (p.note == Maps.POST) "•" else p.kind.symbol, p.name, PlaceCard.facts(activity, p), if (here) Words.distance(far(p)) else "") {
+                close()
+                then(p)
+            }
+        })
+        activity.findViewById<View>(R.id.search_nothing).isVisible = found.isEmpty()
+    }
+}
+
+/** The recorded hikes. */
+class HikesPage(private val activity: ComponentActivity, private val open: (Hikes.Saved) -> Unit) {
+    private val page: View = activity.findViewById(R.id.hikes_page)
+    private val rows = Rows(activity, activity.findViewById(R.id.hikes_list))
+
+    fun show(on: Boolean) {
+        page.isVisible = on
+        if (!on) return
+        val all = RecordService.hikes(activity).all()
+        val date = SimpleDateFormat(Words.tongue.date, Locale.ENGLISH) // in Slovak it has only numbers
+        activity.findViewById<TextView>(R.id.hikes_sums).put(
+            if (all.isEmpty()) activity.getString(R.string.no_hikes)
+            else activity.getString(R.string.hikes_sums, Words.distance(all.sumOf { it.metres }), Words.time(all.sumOf { it.seconds } / 60.0), Words.up(all.sumOf { it.up })),
+        )
+        rows.show(all.map { h -> Row("", h.name, "${date.format(Date(h.start))} · ${Words.time(h.seconds / 60.0)}", Words.distance(h.metres)) { open(h) } })
+    }
+}
+
+/** Settings and help. */
+class MenuPage(private val activity: ComponentActivity, private val prefs: SharedPreferences, private val host: Host) {
+    interface Host {
+        fun chooseNames()
+        /** How exact the position and the compass are now. */
+        fun accuracy(): String
+        fun about()
+        /** A switch has been moved. */
+        fun switched()
+    }
+
+    private val page: View = activity.findViewById(R.id.menu_page)
+    private val list: LinearLayout = activity.findViewById(R.id.menu_list)
+    val open: Boolean get() = page.isVisible
+
+    init {
+        activity.findViewById<View>(R.id.menu_back).setOnClickListener { close() }
+    }
+
+    fun close() {
+        page.isVisible = false
+    }
+
+    fun show() {
+        list.removeAllViews()
+        switch(R.string.voice_switch, R.string.voice_small, RecordService.ALOUD, true)
+        switch(R.string.turn_switch, R.string.turn_small, MapPage.AHEAD, false)
+        item(R.string.names_which, R.string.names_small, host::chooseNames)
+        item(R.string.howto) { tell(R.string.howto, activity.getString(R.string.howto_text)) }
+        item(R.string.accuracy) { tell(R.string.accuracy, host.accuracy()) }
+        item(R.string.about, 0, host::about)
+        page.isVisible = true
+    }
+
+    private fun item(name: Int, small: Int = 0, go: () -> Unit) = Row("", activity.getString(name), if (small == 0) "" else activity.getString(small), "›", go).add(list)
+
+    private fun switch(name: Int, small: Int, key: String, first: Boolean) {
+        val button = Switch(activity).apply {
+            isChecked = prefs.getBoolean(key, first)
+            isClickable = false // the whole line is the switch
+            isFocusable = false
+        }
+        val row = Row("", activity.getString(name), activity.getString(small)) {
+            button.toggle()
+            prefs.edit { putBoolean(key, button.isChecked) }
+            host.switched()
+        }.add(list)
+        (row as ViewGroup).addView(button)
+    }
+
+    private fun tell(title: Int, words: String) {
+        AlertDialog.Builder(activity).setTitle(title).setMessage(words).setPositiveButton(R.string.close, null).show()
+    }
+}

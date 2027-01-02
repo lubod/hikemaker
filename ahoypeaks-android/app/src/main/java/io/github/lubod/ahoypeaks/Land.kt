@@ -66,6 +66,8 @@ class Area(val name: String, private val files: Files) {
     val tileSize = TILE * spacing
     val west = e0 - tilesX * tileSize / 2
     val north = n0 + tilesZ * tileSize / 2
+    val east = west + tilesX * tileSize
+    val south = north - tilesZ * tileSize
     private val base = meta.getDouble("height_base") + meta.getDouble("elevation_offset_m")
     private val unit = meta.getDouble("height_step")
     private val thin = (COARSE / spacing).roundToInt()
@@ -93,6 +95,9 @@ class Area(val name: String, private val files: Files) {
             }
         }
     }
+
+    /** Metres from a point to this map, 0 on it. */
+    fun away(e: Double, n: Double): Double = hypot(max(0.0, max(west - e, e - east)), max(0.0, max(n - north, south - n)))
 
     /** Jobs that load the tiles needed around a point; tiles that are no longer needed are let go at once. */
     fun jobs(e: Double, n: Double): List<Runnable> = (0 until tilesX * tilesZ).mapNotNull { i ->

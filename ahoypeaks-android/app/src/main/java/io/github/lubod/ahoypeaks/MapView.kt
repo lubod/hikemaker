@@ -180,15 +180,22 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     }
 
     /** Shows the whole line between the insets. */
-    fun fit(line: Line) {
-        val w = line.e.max() - line.e.min()
-        val h = line.n.max() - line.n.min()
+    fun fit(line: Line) = frame(line.e.min(), line.n.min(), line.e.max(), line.n.max())
+
+    fun show(areas: List<Area>) = frame(areas.minOf { it.west }, areas.minOf { it.south }, areas.maxOf { it.east }, areas.maxOf { it.north })
+
+    /** The middle of the part that no panel covers. */
+    val middle: Utm.Point get() = upright((width + leftInset) / 2f, (height + topInset - bottomInset) / 2f).let { (x, y) -> Utm.Point(eastAt(x), northAt(y)) }
+
+    /** Shows a rectangle of the land as large as the free part of the screen allows. */
+    fun frame(west: Double, south: Double, east: Double, north: Double) {
         val freeWidth = (width - leftInset - 48 * density).coerceAtLeast(100f)
-        val freeHeight = (height - topInset - bottomInset - 96 * density).coerceAtLeast(100f)
-        val scale = max(max(w / freeWidth, h / freeHeight), 1.5 / density * 2)
+        val under = bottomInset + 36 * density // the button for the position stands there
+        val freeHeight = (height - topInset - under - 64 * density).coerceAtLeast(100f)
+        val scale = max(max((east - west) / freeWidth, (north - south) / freeHeight), 1.5 / density * 2)
         following = false
         top = 0.0
-        centre((line.e.max() + line.e.min()) / 2 - leftInset / 2 * scale, (line.n.max() + line.n.min()) / 2 + (topInset - bottomInset) / 2 * scale, scale)
+        centre((east + west) / 2 - leftInset / 2 * scale, (north + south) / 2 + (topInset - under) / 2 * scale, scale)
     }
 
     fun zoom(factor: Double, x: Float = width / 2f, y: Float = height / 2f) {
@@ -673,7 +680,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     companion object {
         private val THREADS = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, 3)
         private const val NEAREST = 1.8 // metres in a dp
-        private const val FARTHEST = 700.0
+        private const val FARTHEST = 1000.0 // all the maps fit on a narrow phone
         private const val ROUTE = 0xFF7B1FA2.toInt()
         private const val BAND = 0xFFF0DCF7.toInt()
         private const val GOLD = 0xFFE8A800.toInt()

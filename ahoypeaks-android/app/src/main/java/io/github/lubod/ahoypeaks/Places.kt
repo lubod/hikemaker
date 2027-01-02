@@ -29,9 +29,8 @@ class Place(val kind: Kind, val name: String, val e: Double, val n: Double, val 
             }.toList()
         }
 
-        private val MARKS = Regex("\\p{Mn}+")
-
         /** Lower case without accents, for searching. */
-        fun plain(text: String): String = MARKS.replace(Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD), "").replace('ł', 'l')
+        fun plain(text: String): String =
+            Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).filter { it.category != CharCategory.NON_SPACING_MARK }.replace('ł', 'l')
     }
 }

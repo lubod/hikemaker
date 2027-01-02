@@ -72,19 +72,14 @@ open class StoreTest : Phone() {
         return page
     }
 
-    private fun planned(from: String, to: String) {
-        waitFor("the maps") { find<View>(R.id.start).isVisible }
-        click(R.id.start_map)
-        search(from)
-        press(R.id.map_second, activity.getString(R.string.route_from))
-        search(to)
-        press(R.id.map_first, activity.getString(R.string.route_here))
-        waitFor("the route") { find<ProfileView>(R.id.profile).line != null }
+    private fun route(from: String, to: String) {
+        begin()
+        planned(from, to)
     }
 
     /** The page of the walk with the land that OpenGL draws under it. */
     private fun walk(at: Double, camera: Double): Bitmap {
-        click(R.id.map_walk)
+        action(activity.getString(R.string.walk))
         val walker = page().walk.walker!!
         walker.camera(camera)
         walker.jump(at)
@@ -115,7 +110,7 @@ open class StoreTest : Phone() {
         find<SignsView>(R.id.walk_signs).show(marks, signs.person(scene.look))
         scene.close()
         val page = BitmapFactory.decodeFile(File(System.getProperty("pictures"), "store_walk_${Words.tongue.code}.png").path).copy(Bitmap.Config.ARGB_8888, true)
-        for (id in intArrayOf(R.id.walk_signs, R.id.walk_tools, R.id.walk_panel)) Canvas(page).let { canvas ->
+        for (id in intArrayOf(R.id.walk_signs, R.id.walk_close, R.id.walk_panel)) Canvas(page).let { canvas ->
             val part = find<View>(id)
             canvas.translate(part.left.toFloat(), part.top.toFloat())
             part.draw(canvas)
@@ -123,14 +118,11 @@ open class StoreTest : Phone() {
         return page
     }
 
-    private fun look(from: String, name: String, turn: Float): Bitmap {
-        waitFor("the maps") { find<View>(R.id.start).isVisible }
-        click(R.id.start_place)
-        val dialog = ShadowDialog.getLatestDialog()
-        dialog.findViewById<EditText>(R.id.search).setText(from)
-        shadowOf(dialog.findViewById<ListView>(R.id.list)).performItemClick(0)
-        waitFor("the panorama") { find<SkyView>(R.id.sky).panorama != null }
-        waitFor("the texts") { find<TextView>(R.id.where).text.contains(name) && !find<View>(R.id.message).isVisible }
+    private fun look(from: String, turn: Float): Bitmap {
+        begin()
+        search(from)
+        action(activity.getString(R.string.view_from))
+        waitFor("the panorama") { find<SkyView>(R.id.sky).panorama != null && !find<View>(R.id.message).isVisible }
         find<SkyView>(R.id.sky).onDrag(turn, 0f)
         idle()
         return screen()
@@ -138,19 +130,19 @@ open class StoreTest : Phone() {
 
     @Test
     fun walkBehind() {
-        planned("hrebienok", "teryho chata")
+        route("hrebienok", "teryho chata")
         save("phone_1_3d", walk(3900.0, Walker.CHASE))
     }
 
     @Test
     fun walkDrone() {
-        planned("hrebienok", "zbojnicka chata")
+        route("hrebienok", "zbojnicka chata")
         save("phone_2_drone", walk(3000.0, Walker.DRONE))
     }
 
     @Test
     fun routeOnTheMap() {
-        planned("hrebienok", "teryho chata")
+        route("hrebienok", "teryho chata")
         save("phone_3_route", mapScreen())
     }
 
@@ -159,16 +151,15 @@ open class StoreTest : Phone() {
         val app = RuntimeEnvironment.getApplication()
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(app.getSystemService(Context.LOCATION_SERVICE) as LocationManager).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
-        waitFor("the maps") { find<View>(R.id.start).isVisible }
+        begin(Range.SLOVENSKY_RAJ)
         val way = RouteTest.route(RouteTest.place("Podlesok"), RouteTest.place("Kláštorisko"))!!
         fun walk(metres: Double) = way.spot(metres).let { Utm.toDegrees(it.e, it.n) }.let { (lat, lon) -> gps(lat, lon, 15_000) }
-        click(R.id.start_map)
         walk(0.0)
         waitFor("the position") { map.me != null }
         search("klastorisko")
         action(activity.getString(R.string.route_here))
-        waitFor("the route") { title == activity.getString(R.string.my_place) + " – Kláštorisko" }
-        action(activity.getString(R.string.navigate))
+        waitFor("the route") { text(R.id.route_from_name) == activity.getString(R.string.my_place) && title.contains("km") }
+        action(activity.getString(R.string.set_off))
         press(android.app.AlertDialog.BUTTON_POSITIVE)
         press(android.app.AlertDialog.BUTTON_NEGATIVE)
         service = Robolectric.buildService(RecordService::class.java).create().startCommand(0, 1)
@@ -181,35 +172,34 @@ open class StoreTest : Phone() {
     }
 
     @Test
-    fun lookFromKrivan() = save("phone_5_view", look("krivan", "Kriváň", 0f))
+    fun lookFromKrivan() = save("phone_5_view", look("krivan", 0f))
 
     @Test
     fun story() {
-        waitFor("the maps") { find<View>(R.id.start).isVisible }
-        click(R.id.start_map)
+        begin()
         search("gerlachovsky stit")
         val page = mapScreen()
-        click(R.id.map_story)
+        click(R.id.card_story)
         save("phone_6_story", over(page, ShadowDialog.getLatestDialog()))
     }
 
     @Test
     @Config(qualifiers = FOLDABLE)
     open fun foldableWalk() {
-        planned("hrebienok", "teryho chata")
+        route("hrebienok", "teryho chata")
         save("foldable_1_3d", walk(3900.0, Walker.CHASE))
     }
 
     @Test
     @Config(qualifiers = FOLDABLE)
     open fun foldableMap() {
-        planned("hrebienok", "teryho chata")
+        route("hrebienok", "teryho chata")
         save("foldable_2_route", mapScreen())
     }
 
     @Test
     @Config(qualifiers = FOLDABLE)
-    open fun foldableLook() = save("foldable_3_view", look("krivan", "Kriváň", 0f))
+    open fun foldableLook() = save("foldable_3_view", look("krivan", 0f))
 
     @Test
     fun icon() {

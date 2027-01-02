@@ -3,6 +3,7 @@
     <color name="night">#101C20</color>
     <color name="gold">#FFD45C</color>
     <color name="pale">#E8EAE4</color>
+    <color name="soft">#B4C2C2</color>
 
     <style name="App" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorAccent">@color/gold</item>
@@ -29,6 +30,52 @@
         <item name="android:textSize">22sp</item>
         <item name="android:paddingStart">0dp</item>
         <item name="android:paddingEnd">0dp</item>
+    </style>
+
+    <!-- Buttons with words over the picture or the map -->
+    <style name="Pill" parent="Plain">
+        <item name="android:background">@drawable/button_pill</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+    </style>
+
+    <!-- One of several possibilities side by side -->
+    <style name="Chip" parent="Plain">
+        <item name="android:background">@drawable/chip</item>
+        <item name="android:textColor">@color/chip_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minWidth">40dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+    </style>
+
+    <!-- A picture without words -->
+    <style name="Icon" parent="Plain">
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:scaleType">center</item>
+    </style>
+
+    <style name="Tab" parent="Plain">
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:textColor">@color/tab_text</item>
+        <item name="android:drawableTint">@color/tab_text</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:paddingTop">8dp</item>
+    </style>
+
+    <style name="Title">
+        <item name="android:textColor">@color/gold</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Facts">
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">15sp</item>
     </style>
 
     <style name="Main" parent="Plain">

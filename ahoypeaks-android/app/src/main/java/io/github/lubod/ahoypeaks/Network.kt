@@ -192,20 +192,67 @@ class Network(data: ByteArray) {
         return dear
     }
 
+    /** The nearest trail of every connected part of the network: each of them may be the right one. */
+    private fun spots(pe: Double, pn: Double, limit: Double = REACH): Map<Int, Spot> {
+        val best = HashMap<Int, Spot>()
+        for (k in 0 until edges) {
+            val p = part[from[k]]
+            onEdge(k, pe, pn, best[p]?.away ?: limit)?.let { best[p] = it }
+        }
+        return best
+    }
+
+    /** Walking times from several places at once: to every other one it knows which of them is the quickest. Trails closed on the day seem longer. */
+    inner class Reach(starts: List<Place>, near: Double, day: Int) {
+        private val dear = dear(day)
+        private val best = FloatArray(links.size) { Float.MAX_VALUE }
+        private val who = IntArray(links.size) { -1 }
+        private val onEdges = HashMap<Int, ArrayList<Pair<Int, Spot>>>()
+
+        init {
+            val queue = PriorityQueue<Pair<Float, Int>>(compareBy { it.first })
+            fun reach(node: Int, time: Float, start: Int) {
+                if (time < best[node]) {
+                    best[node] = time
+                    who[node] = start
+                    queue.add(time to node)
+                }
+            }
+            for ((i, p) in starts.withIndex()) for (s in spots(p.e, p.n, near).values) {
+                onEdges.getOrPut(s.edge) { ArrayList() }.add(i to s)
+                reach(to[s.edge], minutesFrom(s, true) * dear[s.edge], i)
+                if (!oneway[s.edge]) reach(from[s.edge], minutesFrom(s, false) * dear[s.edge], i)
+            }
+            while (queue.isNotEmpty()) {
+                val (time, node) = queue.poll()!!
+                if (time > best[node]) continue
+                for (k in links[node]) {
+                    if (from[k] == node) reach(to[k], time + there[k] * dear[k], who[node])
+                    if (to[k] == node && !oneway[k]) reach(from[k], time + back[k] * dear[k], who[node])
+                }
+            }
+        }
+
+        /** Number of the quickest start and the minutes from it; null when no trail leads there. */
+        fun to(s: Spot): Pair<Int, Double>? {
+            val k = s.edge
+            val along = minutesFrom(s, true) * dear[k]
+            val against = minutesFrom(s, false) * dear[k]
+            val ways = arrayListOf(best[from[k]] + there[k] * dear[k] - along to who[from[k]])
+            if (!oneway[k]) ways.add(best[to[k]] + back[k] * dear[k] - against to who[to[k]])
+            for ((i, a) in onEdges[k] ?: emptyList()) {
+                if (s.i + s.t >= a.i + a.t) ways.add(minutesFrom(a, true) * dear[k] - along to i)
+                else if (!oneway[k]) ways.add(minutesFrom(a, false) * dear[k] - against to i)
+            }
+            return ways.minBy { it.first }.takeIf { it.first < 1e6f && it.second >= 0 }?.let { it.second to it.first.toDouble() }
+        }
+    }
+
     /**
      * The quickest way over marked trails; null when they do not lead there. One-way trails are respected.
      * With a day of the year (month * 100 + day) it goes around the trails that are closed then, if there is a way not much longer.
      */
     fun route(fromE: Double, fromN: Double, toE: Double, toN: Double, day: Int = 0): Route? {
-        // Every connected part of the network near both ends may be the right one
-        fun spots(pe: Double, pn: Double): Map<Int, Spot> {
-            val best = HashMap<Int, Spot>()
-            for (k in 0 until edges) {
-                val p = part[from[k]]
-                onEdge(k, pe, pn, best[p]?.away ?: REACH)?.let { best[p] = it }
-            }
-            return best
-        }
         val starts = spots(fromE, fromN)
         val ends = spots(toE, toN)
         return starts.keys.filter { it in ends }.sortedBy { starts.getValue(it).away + ends.getValue(it).away }

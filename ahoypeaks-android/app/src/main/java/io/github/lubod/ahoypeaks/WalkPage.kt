@@ -34,7 +34,7 @@ class WalkPage(private val activity: ComponentActivity, private val maps: Maps, 
         click(R.id.walk_close) { close() }
         click(R.id.walk_play) { change { it.play(!it.playing) } }
         click(R.id.walk_speed) { change { w -> w.times = Walker.SPEEDS.let { it[(it.indexOf(w.times) + 1) % it.size] } } }
-        click(R.id.walk_camera) { change { it.camera(CAMERAS[(camera(it) + 1) % CAMERAS.size]) } }
+        for ((i, id) in CAMERAS.withIndex()) click(id) { change { it.camera(BACK[i]) } }
         click(R.id.walk_me) { change { w -> if (w.live) line?.let { w.jump(w.at) } ?: w.put(w.e, w.n) else follow(w) } }
         profile.onPoint = { spot -> if (spot != null) change { it.jump(spot.at) } }
         signs.onStick = { x, y ->
@@ -59,7 +59,7 @@ class WalkPage(private val activity: ComponentActivity, private val maps: Maps, 
         if (texts) refresh()
     }
 
-    private fun camera(w: Walker) = if (w.back < 2) 0 else if (w.back < 40) 1 else 2
+    private fun camera(w: Walker) = if (w.wanted < 2) 0 else if (w.wanted < 40) 1 else 2
 
     /** Along a route or a recorded hike from its start, or freely from a place. With `live` the person is where the phone is. */
     fun start(name: String, along: Line?, led: Guide?, e: Double, n: Double, live: Boolean, facing: Double = 0.0) {
@@ -149,7 +149,7 @@ class WalkPage(private val activity: ComponentActivity, private val maps: Maps, 
         view?.covered = if (beside) 0.0 else panel.height / height.toDouble()
         signs.bottomInset = if (beside) 0 else panel.height
         signs.leftInset = if (beside) panel.width else 0
-        activity.findViewById<View>(R.id.walk_tools).let { signs.buttons.set(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
+        activity.findViewById<View>(R.id.walk_close).let { signs.buttons.set(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
         val l = line
         val h = w.h // not from the maps, this must not wait for them
         val high = if (h.isNaN()) null else activity.getString(R.string.above_sea, Words.metres(h.toInt()))
@@ -170,16 +170,18 @@ class WalkPage(private val activity: ComponentActivity, private val maps: Maps, 
         profile.done = if (l == null || w.free) null else w.at
         activity.findViewById<View>(R.id.walk_play).isVisible = l != null
         activity.findViewById<View>(R.id.walk_speed).isVisible = l != null && !w.live
-        for (id in intArrayOf(R.id.walk_me, R.id.walk_look)) activity.findViewById<View>(id).isVisible = me != null
+        activity.findViewById<View>(R.id.walk_me).isVisible = me != null
         text(R.id.walk_play, activity.getString(if (w.playing) R.string.walk_pause else if (w.free) R.string.walk_back else R.string.walk_play))
-        text(R.id.walk_speed, "${w.times}×")
-        text(R.id.walk_camera, activity.resources.getStringArray(R.array.walk_cameras)[camera(w)])
+        text(R.id.walk_speed, activity.getString(R.string.walk_speed, w.times))
+        text(R.id.walk_close, activity.getString(if (l == null) R.string.back_to_map else if (RecordService.recorder != null) R.string.back_to_hike else if (l is Route) R.string.back_to_route else R.string.back))
+        for ((i, id) in CAMERAS.withIndex()) activity.findViewById<Button>(id).isSelected = i == camera(w)
         activity.findViewById<Button>(R.id.walk_me).isSelected = w.live
     }
 
     private fun text(id: Int, value: String) = activity.findViewById<TextView>(id).let { if (it.text.toString() != value) it.text = value }
 
     private companion object {
-        val CAMERAS = listOf(0.0, Walker.CHASE, Walker.DRONE)
+        val CAMERAS = intArrayOf(R.id.walk_eyes, R.id.walk_behind, R.id.walk_drone)
+        val BACK = listOf(0.0, Walker.CHASE, Walker.DRONE)
     }
 }

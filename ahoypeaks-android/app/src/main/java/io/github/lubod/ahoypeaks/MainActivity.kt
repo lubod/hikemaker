@@ -16,17 +16,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -35,7 +29,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -46,7 +42,8 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-class MainActivity : ComponentActivity(), MapPage.Host {
+/** The camera with the names, and the way between the pages of the app. */
+class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("ahoypeaks", MODE_PRIVATE) }
@@ -55,6 +52,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     private lateinit var camera: Camera
     private lateinit var compass: Compass
     private lateinit var position: Position
+    private lateinit var card: PlaceCard
     private val heading = Heading()
 
     // Made by the worker
@@ -62,10 +60,17 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     private val land get() = maps.land
     private val places get() = maps.places
     private var page: MapPage? = null
+    private lateinit var search: SearchPage
+    private lateinit var hikesPage: HikesPage
+    private lateinit var menu: MenuPage
+
+    private enum class Screen { MAP, CAMERA, HIKES }
+
+    private var screen = Screen.MAP
+    private var bars = Insets.NONE
 
     /** The place the user looks from; null is where the phone is. */
     private var from: Place? = null
-    private var live = false // camera and position are allowed and wanted
     private var asked = 0 // number of the last panorama asked for
     private var askedAt: Utm.Point? = null
     private var took = 0L
@@ -73,7 +78,6 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     private var byFinger = false
     private var azimuth = 0.0
     private var pitch = 0.0
-    private var turned = 0.0
     private var angle = 65.0
     private var tapped: Seen? = null
     private var whereFor: Location? = null
@@ -101,6 +105,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         camera = Camera(this, findViewById<PreviewView>(R.id.camera))
         compass = Compass(this, heading)
         position = Position(this, ::onFix)
+        card = PlaceCard(findViewById(R.id.camera_card))
         lift = prefs.getFloat("lift", 0f).toDouble()
         camera.correction = prefs.getFloat("lens", 1f).toDouble()
         sky.kinds = Kind.entries.filter { prefs.getBoolean("show_${it.key}", it != Kind.START) }.toSet()
@@ -110,53 +115,40 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         sky.onDrag = ::drag
         sky.onPinch = ::pinch
         sky.onPlace = ::showPlace
-        click(R.id.start_live) { askAndGoLive() }
-        click(R.id.start_place) { choosePlace() }
-        click(R.id.start_about) { about() }
-        click(R.id.align) { if (drawn()) toggleFinger() else align(true) }
+        click(R.id.tab_map) { show(Screen.MAP) }
+        click(R.id.tab_camera) { camera() }
+        click(R.id.tab_hikes) { hikes() }
+        click(R.id.map_menu) {
+            menu.show()
+            changed()
+        }
+        click(R.id.camera_align) { align(true) }
         click(R.id.align_done) { align(false) }
         click(R.id.align_reset) { resetAlignment() }
-        click(R.id.names) { chooseNames() }
-        click(R.id.from) { if (from == null) choosePlace() else backToLive() }
-        click(R.id.info) { findViewById<View>(R.id.details).let { it.isVisible = !it.isVisible } }
-        click(R.id.card_close) { showPlace(null) }
-        click(R.id.card_map) { tapped?.let { openMap(it.place) } }
-        click(R.id.open_map) { openMap() }
-        click(R.id.start_map) { openMap() }
-        click(R.id.card_look) { tapped?.let { lookFrom(it.place) } }
-        click(R.id.card_story) { tapped?.let { s -> maps.facts[s.place]?.let { Facts.show(this, s.place, it) } } }
-
-        val panel = findViewById<View>(R.id.panel)
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val gap = (12 * resources.displayMetrics.density).toInt()
-            sky.topInset = bars.top
-            panel.setPadding(bars.left + gap, gap / 2, bars.right + gap, bars.bottom + gap / 2)
-            findViewById<View>(R.id.start).setPadding(bars.left + 2 * gap, bars.top + 2 * gap, bars.right + 2 * gap, bars.bottom + 2 * gap)
-            for (id in intArrayOf(R.id.map_panel, R.id.walk_panel)) findViewById<View>(id).setPadding(bars.left + gap, gap / 2, gap, bars.bottom + gap / 2)
-            findViewById<SignsView>(R.id.walk_signs).topInset = bars.top
-            for (id in intArrayOf(R.id.open_map, R.id.map_tools, R.id.walk_tools)) findViewById<View>(id).updateLayoutParams<FrameLayout.LayoutParams> {
-                updateMargins(top = bars.top + gap / 2, right = bars.right + gap / 2)
+        click(R.id.camera_back) { closeCamera() }
+        click(R.id.view_phone) { byFinger = false }
+        click(R.id.view_walk) {
+            from?.let {
+                show(Screen.MAP)
+                page?.walk(it)
             }
-            findViewById<MapView>(R.id.map).topInset = bars.top
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
+            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val gap = dp(12)
+            for (id in intArrayOf(R.id.search_page, R.id.menu_page)) findViewById<View>(id).setPadding(bars.left + gap, bars.top, bars.right + gap, maxOf(bars.bottom, keyboard))
+            pad()
             insets
         }
-        panel.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ -> sky.bottomInset = bottom - top }
-        findViewById<View>(R.id.map_panel).addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
-            val map = findViewById<MapView>(R.id.map)
-            val beside = right - left < map.width * 0.9
-            map.bottomInset = if (beside || !v.isVisible) 0 else bottom - top
-            map.leftInset = if (beside) right - left else 0
-        }
+        findViewById<View>(R.id.camera_panel).addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ -> sky.bottomInset = bottom - top }
+        val map = findViewById<MapView>(R.id.map)
+        findViewById<View>(R.id.map_top).addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ -> map.topInset = if (bottom == top) v.top else bottom }
+        findViewById<View>(R.id.map_panel).addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> besideOrUnder() }
         arrange(resources.configuration)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = when {
-                page?.open == true -> if (page?.back() != true) closeMap() else Unit
-                findViewById<View>(R.id.aligning).isVisible -> align(false)
-                tapped != null -> showPlace(null)
-                from != null -> backToLive()
-                else -> finish()
-            }
+            override fun handleOnBackPressed() = back()
         })
 
         message(getString(R.string.loading))
@@ -170,14 +162,33 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     private fun loaded(read: Maps) {
         maps = read
         message(null)
+        search = SearchPage(this, read).also { worker.execute(it::prepare) }
+        hikesPage = HikesPage(this) { hike ->
+            show(Screen.MAP)
+            page?.load(hike)
+        }
+        menu = MenuPage(this, prefs, this)
         page = MapPage(this, read, prefs, this)
-        if (RecordService.recorder != null || intent.getBooleanExtra(MAP, false)) openMap() else if (allowed(Manifest.permission.ACCESS_FINE_LOCATION) && prefs.getBoolean("live", false)) goLive() else welcome(true)
+        show(Screen.MAP)
+        locate()
+    }
+
+    private fun back() {
+        when {
+            page == null -> finish()
+            search.open -> search.close()
+            menu.open -> menu.close()
+            screen == Screen.CAMERA -> if (findViewById<View>(R.id.aligning).isVisible) align(false) else if (tapped != null) showPlace(null) else closeCamera()
+            page?.back() == true -> Unit
+            screen == Screen.HIKES -> show(Screen.MAP)
+            else -> finish()
+        }
     }
 
     /** From the notification of the recording. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(MAP, false) && page?.open == false) openMap()
+        if (intent.getBooleanExtra(MAP, false) && page != null) show(Screen.MAP)
     }
 
     override fun onResume() {
@@ -185,7 +196,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         resumed = true
         page?.walk?.resume()
         compass.start()
-        if (live || page?.open == true) locate()
+        if (page != null) locate()
         main.post(tick)
         main.post(turning)
     }
@@ -218,59 +229,131 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         camera.turned(rotation())
     }
 
-    /** In a low window the buttons stand beside the texts. */
+    // --- pages ---
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private var wide = false
+
+    /** In a low window the panels stand beside the picture, not under it. */
     private fun arrange(config: Configuration) {
-        val wide = config.orientation == Configuration.ORIENTATION_LANDSCAPE
-        findViewById<LinearLayout>(R.id.bottom).orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        for (id in intArrayOf(R.id.texts, R.id.buttons)) findViewById<View>(id).updateLayoutParams<LinearLayout.LayoutParams> {
-            width = if (wide) 0 else LinearLayout.LayoutParams.MATCH_PARENT
-            weight = if (wide) 1f else 0f
-        }
-        for (id in intArrayOf(R.id.map_panel, R.id.walk_panel)) findViewById<View>(id).updateLayoutParams<FrameLayout.LayoutParams> {
-            width = if (wide) ((if (id == R.id.map_panel) 430 else 360) * resources.displayMetrics.density).toInt() else FrameLayout.LayoutParams.MATCH_PARENT
+        wide = config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.screenHeightDp < 600
+        for (id in intArrayOf(R.id.map_panel, R.id.camera_panel, R.id.walk_panel, R.id.tabs)) findViewById<View>(id).updateLayoutParams<FrameLayout.LayoutParams> {
+            width = if (wide) dp(SIDE) else FrameLayout.LayoutParams.MATCH_PARENT
             gravity = if (wide) Gravity.BOTTOM or Gravity.START else Gravity.BOTTOM
         }
+        for (id in intArrayOf(R.id.map_panel, R.id.camera_panel)) findViewById<Sheet>(id).limit = if (wide) 1f else 0.62f
+        pad()
     }
 
-    // --- where the user looks from ---
-
-    private fun welcome(show: Boolean) = show(if (show) Screen.START else Screen.VIEW)
-
-    private enum class Screen { START, VIEW, MAP }
-
-    private fun show(screen: Screen) {
-        findViewById<View>(R.id.start).isVisible = screen == Screen.START
-        findViewById<View>(R.id.panel).isVisible = screen == Screen.VIEW
-        findViewById<View>(R.id.open_map).isVisible = screen == Screen.VIEW
-        sky.isVisible = screen != Screen.MAP
-        if (screen != Screen.MAP) page?.hide()
-        if (screen != Screen.VIEW) camera.stop()
-        if (screen == Screen.VIEW) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    /** Keeps everything away from the system bars and the panels above the tabs. */
+    private fun pad() {
+        val gap = dp(12)
+        val tabs = findViewById<View>(R.id.tabs)
+        val under = bars.bottom + if (tabs.isVisible) resources.getDimensionPixelSize(R.dimen.tabs) else 0
+        tabs.setPadding(bars.left, 0, if (wide) 0 else bars.right, bars.bottom)
+        for (id in intArrayOf(R.id.map_panel, R.id.camera_panel, R.id.walk_panel)) findViewById<View>(id).let {
+            it.setPadding(bars.left + gap, gap / 2, if (wide) gap else bars.right + gap, (if (id == R.id.walk_panel) bars.bottom else under) + gap / 2)
+        }
+        findViewById<View>(R.id.hikes_page).setPadding(bars.left + gap, bars.top, bars.right + gap, under)
+        findViewById<View>(R.id.map_clock).updateLayoutParams<FrameLayout.LayoutParams> { height = bars.top }
+        sky.topInset = bars.top
+        findViewById<SignsView>(R.id.walk_signs).topInset = bars.top
+        findViewById<View>(R.id.map_top).updateLayoutParams<FrameLayout.LayoutParams> {
+            updateMargins(left = if (wide) dp(SIDE) + gap else bars.left + gap, top = bars.top + gap / 2, right = bars.right + gap)
+        }
+        for (id in intArrayOf(R.id.camera_back, R.id.walk_close)) findViewById<View>(id).updateLayoutParams<FrameLayout.LayoutParams> {
+            // Under the strip with the directions of the camera
+            updateMargins(left = bars.left + gap / 2, top = bars.top + if (id == R.id.camera_back) dp(44) else gap / 2)
+        }
+        besideOrUnder()
     }
 
-    private fun openMap(place: Place? = null) {
+    /** Tells the map which part of it the panel covers, and keeps the button for the position above the panel. */
+    private fun besideOrUnder() {
+        val panel = findViewById<View>(R.id.map_panel)
+        val map = findViewById<MapView>(R.id.map)
+        map.bottomInset = if (wide) bars.bottom else panel.height
+        map.leftInset = if (wide) panel.width else 0
+        val button = findViewById<View>(R.id.map_me)
+        val space = map.bottomInset + dp(10)
+        val side = bars.right + dp(8)
+        if ((button.layoutParams as FrameLayout.LayoutParams).let { it.bottomMargin != space || it.rightMargin != side }) button.post {
+            button.updateLayoutParams<FrameLayout.LayoutParams> { updateMargins(right = side, bottom = space) }
+        }
+    }
+
+    private fun show(next: Screen) {
         val map = page ?: return
-        align(false)
-        show(Screen.MAP)
-        if (resumed) locate()
-        map.show(place)
+        screen = next
+        if (next != Screen.CAMERA) {
+            align(false)
+            showPlace(null)
+            camera.stop()
+            from = null
+            askedAt = null
+            sky.panorama = null
+        }
+        findViewById<View>(R.id.camera_page).isVisible = next == Screen.CAMERA
+        hikesPage.show(next == Screen.HIKES)
+        if (next == Screen.MAP) map.show() else map.hide()
+        if (next == Screen.CAMERA) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        message(null)
+        changed()
     }
 
-    private fun closeMap() {
-        if (from != null) return welcome(false)
-        if (!live) return welcome(true)
-        welcome(false)
-        startCamera()
-        position.fix?.let(::onFix)
+    override fun changed() {
+        val map = page ?: return
+        // The clock of the phone is dark over the light map and white over everything else
+        WindowCompat.getInsetsController(window, window.decorView).let {
+            val light = screen == Screen.MAP && !map.walk.open && !search.open && !menu.open
+            if (it.isAppearanceLightStatusBars != light) it.isAppearanceLightStatusBars = light
+        }
+        val live = screen == Screen.CAMERA && from == null && tapped == null && !sky.aligning
+        val on = when (screen) {
+            Screen.MAP -> map.tabs
+            Screen.CAMERA -> from == null && !sky.aligning && RecordService.recorder == null
+            Screen.HIKES -> true
+        }
+        val tabs = findViewById<View>(R.id.tabs)
+        if (tabs.isVisible != on) {
+            tabs.isVisible = on
+            pad()
+        }
+        findViewById<View>(R.id.tab_map).isSelected = screen == Screen.MAP && map.state != MapPage.State.HIKE
+        findViewById<View>(R.id.tab_camera).isSelected = screen == Screen.CAMERA
+        findViewById<View>(R.id.tab_hikes).isSelected = screen == Screen.HIKES || screen == Screen.MAP && map.state == MapPage.State.HIKE
+        if (screen != Screen.CAMERA) return
+        findViewById<View>(R.id.camera_strip).isVisible = live && sky.panorama != null
+        findViewById<View>(R.id.camera_align).isVisible = !drawn()
+        findViewById<View>(R.id.camera_view).isVisible = from != null && tapped == null
+        findViewById<View>(R.id.camera_turn).turn(if (live) map.next() else null)
+        findViewById<Button>(R.id.camera_back).let {
+            it.isVisible = from != null || RecordService.recorder != null && !sky.aligning
+            it.setText(if (from != null) R.string.back else R.string.back_to_hike)
+        }
+        findViewById<View>(R.id.view_phone).isVisible = byFinger && heading.ready
+        // Over the picture of the camera the few words need no panel
+        val bare = live
+        findViewById<View>(R.id.camera_panel).let {
+            if (it.tag == bare) return@let
+            it.tag = bare
+            val (left, top, right, bottom) = listOf(it.paddingLeft, it.paddingTop, it.paddingRight, it.paddingBottom)
+            it.setBackgroundResource(if (bare) 0 else R.drawable.panel_full)
+            it.setPadding(left, top, right, bottom)
+            it.isClickable = !bare
+        }
     }
+
+    // --- the camera and the view from a place ---
 
     /** The position is found out while somebody looks at it. */
     private fun locate() {
-        if (allowed(Manifest.permission.ACCESS_FINE_LOCATION)) position.start()
+        if (resumed && allowed(Manifest.permission.ACCESS_FINE_LOCATION)) position.start()
     }
 
     /** Privacy, warnings and the sources of the data, which their licences ask to name. */
-    private fun about() {
+    override fun about() {
         AlertDialog.Builder(this).setTitle(R.string.app_name)
             .setMessage(getString(R.string.about_text, packageManager.getPackageInfo(packageName, 0).versionName))
             .setPositiveButton(R.string.close, null)
@@ -283,7 +366,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         if (!camera.on && allowed(Manifest.permission.CAMERA)) camera.start { askedAt?.let { ask(it.e, it.n) } }
     }
 
-    private fun askAndGoLive() {
+    override fun camera() {
         if (allowed(Manifest.permission.ACCESS_FINE_LOCATION) && allowed(Manifest.permission.CAMERA)) return goLive()
         permissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
@@ -297,38 +380,28 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     }
 
     private fun goLive() {
-        prefs.edit().putBoolean("live", true).apply()
         from = null
         askedAt = null
         sky.panorama = null
-        welcome(false)
+        show(Screen.CAMERA)
         showPlace(null)
-        if (!live) {
-            live = true
-            if (resumed) locate()
-        }
+        locate()
         startCamera()
         position.fix?.let(::onFix)
         refresh()
     }
 
-    private fun backToLive() {
-        if (live) goLive() else {
-            from = null
-            sky.panorama = null
-            showPlace(null)
-            welcome(true)
-        }
-    }
+    /** Back to where the camera or the view was opened from: the map still shows the same place or route. */
+    private fun closeCamera() = show(Screen.MAP)
 
-    private fun lookFrom(place: Place) {
+    override fun look(place: Place) {
+        show(Screen.CAMERA)
         from = place
-        welcome(false)
         showPlace(null)
-        align(false)
-        turned = 0.0
         pitch = 0.0
         byFinger = !heading.ready
+        text(R.id.view_title, getString(R.string.view_title, place.name))
+        text(R.id.view_facts, getString(R.string.view_text, Words.metres(place.height)))
         sky.panorama = null
         ask(place.e, place.n)
     }
@@ -337,8 +410,8 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         if (!::maps.isInitialized) return
         page?.onFix(fix)
         val at = Utm.fromDegrees(fix.latitude, fix.longitude)
-        if (page?.open == true) return turnToGrid(at.e, at.n)
-        if (from != null || !live) return
+        if (screen != Screen.CAMERA) return turnToGrid(at.e, at.n)
+        if (from != null) return
         val last = askedAt
         if (!land.covers(at.e, at.n)) {
             sky.panorama = null
@@ -397,7 +470,6 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         if (!heading.ready) return false
         heading.fill(gaze, rotation())
         if (drawn()) {
-            gaze.turn(turned)
             azimuth = gaze.azimuth
             pitch = gaze.pitch
         } else {
@@ -409,14 +481,11 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     private fun drag(dx: Float, dy: Float) {
         val f = sky.focal()
         if (f <= 0) return
-        val side = dx / f / cos(pitch.coerceIn(-1.2, 1.2))
         if (drawn()) {
-            if (byFinger || !heading.ready) {
-                azimuth = Heading.wrap(azimuth - side)
-                pitch = (pitch + dy / f).coerceIn(-0.7, 0.7)
-            } else {
-                turned -= side
-            }
+            // The finger takes over from the phone until the button gives the look back
+            byFinger = true
+            azimuth = Heading.wrap(azimuth - dx / f / cos(pitch.coerceIn(-1.2, 1.2)))
+            pitch = (pitch + dy / f).coerceIn(-0.7, 0.7)
         } else if (sky.aligning) {
             heading.correction -= dx / f
             lift = (lift + dy / f).coerceIn(-0.15, 0.15)
@@ -429,13 +498,6 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         else camera.zoom(factor)
     }
 
-    private fun toggleFinger() {
-        if (!heading.ready) return
-        byFinger = !byFinger
-        turned = 0.0
-        refresh()
-    }
-
     private fun align(on: Boolean) {
         val was = sky.aligning
         sky.aligning = on
@@ -445,8 +507,8 @@ class MainActivity : ComponentActivity(), MapPage.Host {
             prefs.edit().putFloat("lift", lift.toFloat()).putFloat("lens", camera.correction.toFloat()).apply()
         }
         findViewById<View>(R.id.aligning).isVisible = on
-        findViewById<View>(R.id.bottom).isVisible = !on
         if (on) showPlace(null)
+        changed()
     }
 
     private fun resetAlignment() {
@@ -481,16 +543,13 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     }
 
     private fun refresh() {
-        if (page?.open == true) return page!!.refresh()
-        if (!::maps.isInitialized || findViewById<View>(R.id.start).isVisible) return
+        val map = page ?: return
+        if (screen == Screen.MAP) return map.refresh()
+        if (screen != Screen.CAMERA) return
         val here = from
         val fix = position.fix
         sky.landscape = drawn()
-        text(R.id.where, if (here != null) getString(R.string.looking_from, here.name, Words.metres(here.height)) else if (fix == null) "" else listOfNotNull(where(fix), page?.left()).joinToString("\n"))
-        findViewById<Button>(R.id.align).setText(if (!drawn()) R.string.align else if (byFinger) R.string.by_phone else R.string.by_finger)
-        findViewById<Button>(R.id.align).isEnabled = if (drawn()) heading.ready else sky.panorama != null
-        findViewById<Button>(R.id.from).setText(if (here == null) R.string.look_from else R.string.back)
-        text(R.id.details, details(fix))
+        changed()
         message(
             when {
                 here == null && fix == null && !position.enabled -> getString(R.string.location_off)
@@ -524,32 +583,37 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         return listOfNotNull(listOfNotNull(first, place).joinToString(" · "), trail).joinToString("\n")
     }
 
-    private fun details(fix: Location?): String = buildString {
+    override fun accuracy(): String = buildString {
+        val fix = position.fix
         fun signed(v: Double) = Words.decimal("%+.1f°", Math.toDegrees(v))
-        if (fix != null) appendLine(getString(R.string.info_position, String.format(java.util.Locale.ROOT, "%.5f, %.5f", fix.latitude, fix.longitude), fix.altitude.roundToInt(), fix.accuracy.roundToInt()))
+        if (fix == null) appendLine(getString(R.string.accuracy_none)) else appendLine(getString(R.string.info_position, String.format(java.util.Locale.ROOT, "%.5f, %.5f", fix.latitude, fix.longitude), fix.altitude.roundToInt(), fix.accuracy.roundToInt()))
         val error = compass.error?.let { "±${it.roundToInt()}°" } ?: getString(R.string.info_unknown)
         appendLine(getString(R.string.info_compass, if (compass.poor) getString(R.string.info_poor, error) else error, signed(heading.correction), signed(lift)))
         val f = sky.focal()
         if (f > 0) appendLine(getString(R.string.info_view,
             Math.toDegrees(2 * kotlin.math.atan(maxOf(sky.width, sky.height) / 2 / f)).roundToInt(), Words.decimal("%.2f", camera.correction), took, sky.panorama?.seen?.size ?: 0))
-        append(getString(R.string.sources))
+        append('\n' + getString(R.string.sources))
     }
 
     private fun showPlace(s: Seen?) {
         tapped = s
-        findViewById<View>(R.id.card).isVisible = s != null
-        if (s == null) return
-        text(R.id.card_title, "${s.place.kind.symbol} ${s.place.name}")
-        val way = atan2(s.east, s.north)
-        val rise = s.place.height - (sky.panorama?.ground ?: 0.0).toInt()
-        val facts = listOf(
-            getString(R.string.above_sea, Words.metres(s.place.height)), Words.distance(s.distance),
-            "${Words.side(way)} ${Words.degrees(way)}°", getString(if (rise >= 0) R.string.higher else R.string.lower, Words.metres(kotlin.math.abs(rise))),
-        ).joinToString(" · ")
-        text(R.id.card_facts, if (s.place.note.isEmpty()) facts else "${Words.tongue.note(s.place.note)}\n$facts")
-        val story = maps.facts[s.place]
-        findViewById<View>(R.id.card_story).isVisible = story != null
-        text(R.id.card_story_text, story?.short ?: "")
+        if (s == null) {
+            card.isVisible = false
+            return changed()
+        }
+        val p = s.place
+        val facts = listOf(PlaceCard.facts(this, p), getString(R.string.place_away, Words.distance(s.distance), Words.side(atan2(s.east, s.north)))).joinToString(" · ")
+        card.show(p, facts, maps.facts[p], listOf(
+            PlaceCard.Act(R.string.show_on_map) {
+                show(Screen.MAP)
+                page?.show(p)
+            },
+            PlaceCard.Act(R.string.route_here) {
+                show(Screen.MAP)
+                page?.routeTo(p)
+            },
+        )) { showPlace(null) }
+        changed()
     }
 
     private fun message(text: String?) {
@@ -599,9 +663,17 @@ class MainActivity : ComponentActivity(), MapPage.Host {
         afterwards = {}
     }
 
-    override fun look(place: Place) = lookFrom(place)
+    override fun search(hint: Int, goal: Place?, extra: List<Row>, then: (Place) -> Unit) {
+        val at = position.fix?.takeIf { page?.covered == true }?.let { Utm.fromDegrees(it.latitude, it.longitude) }
+        val near = goal?.let { Utm.Point(it.e, it.n) } ?: at ?: page!!.map.middle
+        search.show(hint, near, at != null && goal == null, goal != null, extra, then)
+    }
 
-    override fun camera() = if (live && from == null) closeMap() else askAndGoLive()
+    override fun hikes() = show(Screen.HIKES)
+
+    override fun switched() {
+        page?.switched()
+    }
 
     override fun batterySettings() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
@@ -627,49 +699,16 @@ class MainActivity : ComponentActivity(), MapPage.Host {
 
     // --- dialogs ---
 
-    private fun chooseNames() {
+    override fun chooseNames() {
         val all = Kind.entries
         val on = BooleanArray(all.size) { all[it] in sky.kinds }
-        AlertDialog.Builder(this).setTitle(R.string.names)
+        AlertDialog.Builder(this).setTitle(R.string.names_which)
             .setMultiChoiceItems(R.array.kinds, on) { _, i, checked ->
                 on[i] = checked
                 sky.kinds = all.filterIndexed { k, _ -> on[k] }.toSet()
                 prefs.edit().putBoolean("show_${all[i].key}", checked).apply()
             }
-            .setPositiveButton(R.string.done, null).show()
-    }
-
-    private fun choosePlace() {
-        if (!::maps.isInitialized) return
-        pick(R.string.look_from, places.filter { land.mapped(it.e, it.n) && (it.kind != Kind.PEAK || it.alone > 300) }, ::lookFrom)
-    }
-
-    override fun pick(title: Int, places: List<Place>, then: (Place) -> Unit) {
-        val good = places.sortedByDescending { if (it.note == Maps.POST) 0 else (if (it.note.isEmpty()) 0 else 4000) + (if (it.kind == Kind.PEAK) it.height else 1500) }
-        val body = layoutInflater.inflate(R.layout.places, null)
-        val adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1) {}
-        var found = good
-        fun fill(text: String) {
-            val wanted = Place.plain(text.trim())
-            found = good.filter { wanted in it.plain }.sortedByDescending { it.plain.startsWith(wanted) }.take(200)
-            adapter.clear()
-            adapter.addAll(found.map { "${if (it.note == Maps.POST) "•" else it.kind.symbol}  ${it.name}" + if (it.height > 0) ", ${Words.metres(it.height)}" else "" })
-        }
-        fill("")
-        val dialog = AlertDialog.Builder(this).setTitle(title).setView(body).setNegativeButton(R.string.close, null).create()
-        body.findViewById<ListView>(R.id.list).apply {
-            this.adapter = adapter
-            setOnItemClickListener { _, _, i, _ ->
-                dialog.dismiss()
-                then(found[i])
-            }
-        }
-        body.findViewById<EditText>(R.id.search).addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable) = fill(s.toString())
-        })
-        dialog.show()
+            .setPositiveButton(R.string.ready, null).show()
     }
 
     private fun click(id: Int, action: () -> Unit) = findViewById<View>(id).setOnClickListener { action() }
@@ -683,5 +722,6 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     companion object {
         /** An intent with this opens the map. */
         const val MAP = "map"
+        private const val SIDE = 430 // dp of a panel beside the picture
     }
 }

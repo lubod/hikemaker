@@ -34,7 +34,9 @@ object Words {
 
     fun decimal(format: String, v: Double): String = String.format(Locale.ROOT, format, v).replace('.', tongue.comma)
 
-    fun climb(up: Double, down: Double): String = "↑$GAP${metres((up / 10).roundToInt() * 10)}$GAP↓$GAP${metres((down / 10).roundToInt() * 10)}"
+    fun up(up: Double): String = "↑$GAP${metres((up / 10).roundToInt() * 10)}"
+
+    fun climb(up: Double, down: Double): String = "${up(up)}$GAP↓$GAP${metres((down / 10).roundToInt() * 10)}"
 
     fun sums(s: Recorder.Sums): String = "${distance(s.metres)} · ${time(s.seconds / 60.0)} · ${climb(s.up, s.down)}"
 

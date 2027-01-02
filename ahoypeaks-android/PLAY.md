@@ -33,18 +33,18 @@ The download has about 187 MB. From 200 MB Google Play warns people on mobile da
 
 **Note for the reviewer (App access)**
 
-> The maps cover mountains of Slovakia. Outside them the app says that it has no map of the place; everything except the live position can be tested anywhere. On the first screen tap "Look from another place" and choose Kriváň for the view with names. Tap "Map, routes and recording", then "Search" → Hrebienok → "Start here", "Search" → Téryho chata → "Route here"; "3D" walks along the route. To test the navigation, simulate the position 49.1588, 20.2250 (Hrebienok).
+> The maps cover mountains of Slovakia. Outside them the app says that it has no map of the place; everything except the live position can be tested anywhere. On the first start choose "High and Western Tatras". Tap the search line, write Téryho and choose Téryho chata: "View from there" shows the drawn view with names, "Route here" finds the way from the nearest trailhead and "Walk in 3D" walks along it. To test the navigation, simulate the position 49.1588, 20.2250 (Hrebienok), make the same route and tap "Set off"; "End" finishes the navigation and the recording.
 
 **Foreground service, type location**
 
-> Use: navigation. The user starts it by tapping "Navigate" (lead along the route) or "Record" (record the hike) and ends it by "Stop" or "Finish" in the app. The app speaks the turns of hiking trails and records the hike while the phone is locked in a pocket. If the task were deferred or interrupted, the hiker would miss a turn in the mountains and the record of the hike would have gaps. An ongoing notification with the next turn is visible all the time. Before the first use the app explains it and asks for an agreement. The position is not sent anywhere, the app has no internet permission.
+> Use: navigation. The user starts it by tapping "Set off" (leads along the route and records the hike) and ends it by "End" in the app. The app speaks the turns of hiking trails and records the hike while the phone is locked in a pocket. If the task were deferred or interrupted, the hiker would miss a turn in the mountains and the record of the hike would have gaps. An ongoing notification with the next turn is visible all the time. Before the first use the app explains it and asks for an agreement. The position is not sent anywhere, the app has no internet permission.
 
 The form wants a link to a video (an unlisted one on YouTube is enough), about 30 seconds:
 
-1. the map with a route, tap "Navigate";
+1. the map with a route, tap "Set off";
 2. the explanation "Position also with the screen off", tap "I agree", then the question of Android about the position;
-3. the instruction at the top of the panel, the notification with the next turn, the phone locked and the notification on the locked screen;
-4. "Stop" and "Finish", the notification disappears.
+3. the instruction at the top of the map, the notification with the next turn, the phone locked and the notification on the locked screen;
+4. "End" and "End and save", the notification disappears.
 
 **Precise location** ⚠ (compulsory from 27 January 2027)
 

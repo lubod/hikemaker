@@ -42,7 +42,8 @@ class Walker(private val line: Line?, e: Double, n: Double, private val allowed:
     /** Metres between the camera and the person, 0 for the eyes of the person. */
     var back = CHASE
         private set
-    private var wanted = CHASE
+    var wanted = CHASE
+        private set
     private var turned = 0.0 // by the finger, from the direction of the line
     private var tilt = 0.0
     private var step = 0.0

@@ -90,34 +90,38 @@ class EnglishTest : Phone() {
         ShadowTextToSpeech.addVoice(android.speech.tts.Voice("sk", java.util.Locale.forLanguageTag("sk-SK"), 500, 100, false, emptySet()))
         ShadowTextToSpeech.addVoice(android.speech.tts.Voice("in", java.util.Locale.forLanguageTag("en-IN"), 500, 100, false, emptySet()))
         ShadowTextToSpeech.addVoice(android.speech.tts.Voice("us", java.util.Locale.US, 300, 100, false, emptySet()))
-        waitFor("the maps") { find<View>(R.id.start).isVisible }
-        picture("en_start")
-        click(R.id.start_about)
-        picture("en_about", ShadowDialog.getLatestDialog().window!!.decorView)
-        press(android.app.AlertDialog.BUTTON_POSITIVE)
+        begin(null)
+        assertEquals("Where do you go hiking?", title)
+        mapPicture("en_start")
+        action("Slovak Paradise")
+        waitFor("the ideas") { page().tipsShown.isNotEmpty() }
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        mapPicture("en_home")
+        click(R.id.map_menu)
+        picture("en_menu")
+        click(R.id.menu_back)
 
         val way = RouteTest.route(RouteTest.place("Podlesok"), RouteTest.place("Kláštorisko"))!!
         fun walk(metres: Double) = way.spot(metres).let { Utm.toDegrees(it.e, it.n) }.let { (lat, lon) -> gps(lat, lon, 15_000) }
-        click(R.id.start_map)
         walk(0.0)
         waitFor("the position") { map.me != null }
         search("gerlachovsky stit")
-        assertTrue(facts, facts.startsWith("Highest peak of Slovakia\n2,655\u00A0m a.s.l."))
-        assertTrue(find<TextView>(R.id.map_story_text).text.startsWith("Gerlachovský štít (translated into English as Gerlachov Peak"))
+        assertTrue("${card(R.id.card_facts).text}", card(R.id.card_facts).text.startsWith("Highest peak of Slovakia, 2,655\u00A0m a.s.l."))
+        assertTrue(card(R.id.card_story_text).text.startsWith("Gerlachovský štít (translated into English as Gerlachov Peak"))
         mapPicture("en_peak")
-        click(R.id.map_story)
+        click(R.id.card_story)
         picture("en_story", ShadowDialog.getLatestDialog().window!!.decorView)
         press(android.app.AlertDialog.BUTTON_POSITIVE)
         // Only the Slovak Wikipedia has this one, it is translated
         search("rainerova chata")
-        assertTrue(find<TextView>(R.id.map_story_text).text.startsWith("Rainerova chata (1,301"))
+        assertTrue(card(R.id.card_story_text).text.startsWith("Rainerova chata (1,301"))
         mapPicture("en_translated_story")
 
         search("klastorisko")
         action("Route here")
-        waitFor("the route") { title == "My position – Kláštorisko" }
+        waitFor("the route") { text(R.id.route_from_name) == "My position" && title.contains("km") }
         mapPicture("en_route")
-        action("Navigate")
+        action("Set off")
         press(android.app.AlertDialog.BUTTON_POSITIVE) // the agreement
         press(android.app.AlertDialog.BUTTON_NEGATIVE) // the advice about the battery
         service = Robolectric.buildService(RecordService::class.java).create().startCommand(0, 1)
@@ -130,6 +134,11 @@ class EnglishTest : Phone() {
         val speech = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
         assertTrue(speech.spokenTextList.toString(), speech.spokenTextList.any { it.startsWith("It is ") && it.contains(" kilometres to the goal, about ") && it.endsWith(" trail.") })
         assertEquals("us", ShadowTextToSpeech.getLastTextToSpeechInstance().voice.name)
-        assertTrue(title, Regex("(In|Now) .* trail|⚑ .*").containsMatchIn(title))
+        val strip = page().next()!!
+        assertTrue(strip, Regex(".* (In|Now) .* trail").matches(strip))
+        // Ends the hike and looks at the English words of the end
+        action("End")
+        picture("en_end", ShadowDialog.getLatestDialog().window!!.decorView)
+        press(android.app.AlertDialog.BUTTON_NEGATIVE)
     }
 }
