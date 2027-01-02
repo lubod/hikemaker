@@ -7,3 +7,6 @@ ahoypeaks-godot/assets/terrain/cache_v1/
 *.tmp
 __pycache__/
 *.pyc
+
+# Detailed maps for the server, made by packLand and site/build.py
+site/maps/
