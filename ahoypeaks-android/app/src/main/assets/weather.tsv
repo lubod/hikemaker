@@ -1,5 +1,5 @@
 # Places with a weather forecast: id, range, name, metres above sea level, latitude, longitude. The first one of a range is shown with the map.
-# The server asks for the forecast of exactly these places, see site/build.sh, so a new place has to be published there before the app.
+# The server asks for the forecast of exactly these places, see site/build.py, so a new place has to be published there before the app.
 lomnicky_stit	tatry	Lomnický štít	2633	49.1952	20.2130
 strbske_pleso	tatry	Štrbské pleso	1352	49.1216	20.0567
 banikov	tatry	Baníkov	2178	49.1981	19.7104
