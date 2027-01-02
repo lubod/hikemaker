@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Builds app/src/main/assets/facts.tsv: what there is to know about the places of places.tsv, from the Slovak Wikipedia,
 app/src/main/assets/sights.tsv: caves, castles, tarns… which only Wikipedia knows, in the format of places.tsv,
-and app/src/main/assets/facts_en.tsv: the same stories from the English Wikipedia, where it has them (about one in seven).
+and app/src/main/assets/facts_en.tsv: the same stories from the English Wikipedia, where it has them (about one in nine).
+
+The other ones are in app/src/main/assets/facts_translated.tsv: facts.tsv in English, translated by Claude in January 2027. This script only
+says which stories are missing there, or are there but no longer in facts.tsv; they have to be translated and removed by hand.
 
 Usage: build_facts.py [--english] (after build_places.py); with --english only the English stories, from the finished facts.tsv
 
@@ -81,6 +84,8 @@ NO_SIGHT = re.compile(r"železničná|trať|ulica|stanica|škola|areál|obec|okr
 WATER = re.compile(r"\b(pleso|plesá|jazero|vodopády?)\b", re.I)
 # Old spellings of the name year by year: "1773 – Letanowcze." Nobody reads them on a hike
 SPELLING = re.compile(r"^(Vývin názv|(Nemeck|Maďarsk|Poľsk)\w+ názov:)|^1\d{3}[\d, –-]*[-–] ?(\([^)]*\) ?|[A-ZÁ-Ž][\w-]*[,/ ]*|seu |[-–] )+\.?$")
+# Articles about something else with the same name
+OTHER = re.compile(r"\(ulica\)$|^Štrbské Pleso \(Vysoké Tatry\)$")
 WEAK = re.compile(r"smeruje|pokračuje|rázsoch|susedn|klesá|oddeľuj|vybieha|hrebe[nň]", re.I)
 
 
@@ -115,7 +120,7 @@ def match(places: list[list[str]], articles: dict[str, set[tuple[float, float]]]
     """Places of every article: the same name not far away, or a part of the name very near."""
     near = defaultdict(list)
     for title, points in articles.items():
-        for lon, lat in points if not title.startswith("Železničná") else ():
+        for lon, lat in points if not title.startswith("Železničná") and not OTHER.search(title) else ():
             e, n = btr.latlon_to_utm34n(lat, lon)
             near[(int(e // 2000), int(n // 2000))].append((title, plain(re.sub(r"\(.*", "", title)), e, n))
     found = defaultdict(list)
@@ -331,6 +336,11 @@ def english() -> None:
             out.append("\t".join((links[title], where, text)))
     (ASSETS / "facts_en.tsv").write_text("\n".join(out) + "\n", encoding="utf-8")
     print(f"[FACTS] {len(out)} of {len(rows)} stories also in English")
+    told = {line.split("\t")[1] for line in out}
+    translated = {tuple(line.split("\t")[:2]) for line in (ASSETS / "facts_translated.tsv").read_text(encoding="utf-8").splitlines()}
+    wanted = {(title, where) for title, where, _ in rows if where not in told}
+    print("[FACTS] to be translated: " + (", ".join(sorted(title for title, _ in wanted - translated)) or "nothing"))
+    print("[FACTS] translated but not needed: " + (", ".join(sorted(title for title, _ in translated - wanted)) or "nothing"))
 
 
 def ask(url: str, query: dict[str, str]) -> bytes:

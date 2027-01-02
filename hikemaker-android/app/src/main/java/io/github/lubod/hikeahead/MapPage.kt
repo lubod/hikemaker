@@ -596,7 +596,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         }
         val story = place?.takeIf { note == null }?.let { maps.facts[it] }
         activity.findViewById<View>(R.id.map_story).isVisible = story != null
-        text(R.id.map_story_text, story?.brief(activity) ?: "")
+        text(R.id.map_story_text, story?.short ?: "")
         val now = RecordService.recorder?.sums()
         text(R.id.map_recording, if (now == null) "" else if (now.points < 2) activity.getString(R.string.recording_waits, host.trouble() ?: "") else activity.getString(R.string.recording_sums, Words.sums(now)))
         text(R.id.map_record, activity.getString(if (now == null) R.string.record else R.string.record_end))

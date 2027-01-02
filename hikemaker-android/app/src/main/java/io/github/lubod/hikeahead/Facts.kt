@@ -16,23 +16,23 @@ import android.widget.Toast
 
 /**
  * What there is to know about places: shortened articles of the Slovak and the English Wikipedia, made by tools/build_facts.py.
- * Only some of the places have an English article; the others are told in Slovak also in the English app.
+ * Only some of the places have an English article; the stories of the others are translated from the Slovak one.
  */
-class Facts(slovak: String, english: String) {
-    /** An article; its parts have headings, only the first one may be without. */
-    class Story(val title: String, val parts: List<Pair<String, String>>, val language: Tongue) {
+class Facts(read: (String) -> String) {
+    /** An article of the Wikipedia in the language [wiki]; its parts have headings, only the first one may be without. */
+    class Story(val title: String, val parts: List<Pair<String, String>>, val wiki: Tongue) {
         /** The beginning, for the panel. */
         val short: String get() = parts[0].second
-        fun brief(context: Context): String = if (language === Words.tongue) short else context.getString(R.string.story_slovak)
         /** Without headings, to be read aloud. */
         val spoken: String get() = parts.joinToString(" ") { (head, body) -> if (head.isEmpty()) body else "$head. $body" }
-        val link: Uri get() = Uri.parse("https://${language.code}.wikipedia.org/wiki/" + Uri.encode(title.replace(' ', '_')))
+        val link: Uri get() = Uri.parse("https://${wiki.code}.wikipedia.org/wiki/" + Uri.encode(title.replace(' ', '_')))
     }
 
-    private val slovak = read(slovak)
-    private val english = read(english)
+    private val slovak by lazy { lines(read("facts.tsv")) }
+    private val english by lazy { lines(read("facts_en.tsv")) }
+    private val translated by lazy { lines(read("facts_translated.tsv")) }
 
-    private fun read(text: String) = HashMap<String, String>().also { lines ->
+    private fun lines(text: String) = HashMap<String, String>().also { lines ->
         for (line in text.lineSequence()) {
             val from = line.indexOf('\t')
             val to = line.indexOf('\t', from + 1)
@@ -42,12 +42,12 @@ class Facts(slovak: String, english: String) {
 
     private fun key(p: Place) = "${p.kind.key}|${p.name}|${p.e.toInt()}|${p.n.toInt()}"
 
-    fun has(p: Place): Boolean = key(p) in slovak
+    fun has(p: Place): Boolean = key(p).let { if (Words.tongue === English) it in english || it in translated else it in slovak }
 
-    operator fun get(p: Place): Story? = (if (Words.tongue === English) story(english[key(p)], English) else null) ?: story(slovak[key(p)], Slovak)
+    operator fun get(p: Place): Story? = key(p).let { if (Words.tongue === English) story(english[it], English) ?: story(translated[it], Slovak) else story(slovak[it], Slovak) }
 
-    private fun story(line: String?, language: Tongue): Story? = line?.split('\t')?.let { (title, _, body) ->
-        Story(title, body.split('¶').map { part -> part.split('|', limit = 2).let { if (it.size == 2) it[0] to it[1] else "" to part } }, language)
+    private fun story(line: String?, wiki: Tongue): Story? = line?.split('\t')?.let { (title, _, body) ->
+        Story(title, body.split('¶').map { part -> part.split('|', limit = 2).let { if (it.size == 2) it[0] to it[1] else "" to part } }, wiki)
     }
 
     companion object {
@@ -65,8 +65,7 @@ class Facts(slovak: String, english: String) {
                 words.append(body)
             }
             words.append("\n\n")
-            val own = story.language === Words.tongue
-            put(context.getString(if (own) R.string.story_source else R.string.story_source_slovak, story.title), RelativeSizeSpan(0.8f))
+            put(context.getString(if (story.wiki === Words.tongue) R.string.story_source else R.string.story_source_translated, story.title), RelativeSizeSpan(0.8f))
             val gap = (22 * context.resources.displayMetrics.density).toInt()
             val text = TextView(context).apply {
                 this.text = words
@@ -85,7 +84,7 @@ class Facts(slovak: String, english: String) {
             // This button must not close the window
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
                 val now = voice
-                if (now == null) voice = Voice(context, story.language) { Toast.makeText(context, if (own) R.string.no_voice else R.string.no_voice_slovak, Toast.LENGTH_LONG).show() }.also { it.say(story.spoken) }
+                if (now == null) voice = Voice(context, Words.tongue) { Toast.makeText(context, R.string.no_voice, Toast.LENGTH_LONG).show() }.also { it.say(story.spoken) }
                 else {
                     now.close()
                     voice = null

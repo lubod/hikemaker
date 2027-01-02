@@ -95,13 +95,11 @@
     <string name="walk_outside">Toto miesto je mimo našich máp.</string>
     <string name="walk_trouble">Tento telefón nevie nakresliť krajinu v 3D.</string>
     <string name="story">Čítať ďalej ›</string>
-    <string name="story_slovak">O tomto mieste vieme niečo zaujímavé.</string>
     <string name="story_source">Zdroj: Wikipédia, článok „%1$s“, skrátené. Text je pod licenciou CC BY-SA 4.0, jeho autori sú v histórii článku.</string>
-    <string name="story_source_slovak">Zdroj: Wikipédia, článok „%1$s“, skrátené. Text je pod licenciou CC BY-SA 4.0, jeho autori sú v histórii článku.</string>
+    <string name="story_source_translated">Zdroj: Wikipédia, článok „%1$s“, skrátené a preložené počítačom. Text je pod licenciou CC BY-SA 4.0, jeho autori sú v histórii článku.</string>
     <string name="whole_article">Celý článok</string>
     <string name="read_aloud">Prečítať</string>
     <string name="no_voice">V telefóne chýba slovenský hlas.</string>
-    <string name="no_voice_slovak">V telefóne chýba slovenský hlas.</string>
     <string name="no_browser">V telefóne chýba prehliadač.</string>
     <string name="around">Zaujímavosti v okolí</string>
     <string name="nothing_around">V okolí nie je nič, o čom by sme niečo vedeli.</string>

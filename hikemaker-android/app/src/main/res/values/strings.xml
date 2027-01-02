@@ -98,13 +98,11 @@
     <string name="walk_outside">This place is outside our maps.</string>
     <string name="walk_trouble">This phone cannot draw the landscape in 3D.</string>
     <string name="story">Read more ›</string>
-    <string name="story_slovak">There is a story about this place, only in Slovak so far.</string>
     <string name="story_source">Source: Wikipedia, article “%1$s”, shortened. The text is under the licence CC BY-SA 4.0, its authors are in the history of the article.</string>
-    <string name="story_source_slovak">Source: Slovak Wikipedia, article “%1$s”, shortened. The text is under the licence CC BY-SA 4.0, its authors are in the history of the article.</string>
+    <string name="story_source_translated">Source: Slovak Wikipedia, article “%1$s”, shortened and translated by a computer. The text is under the licence CC BY-SA 4.0, its authors are in the history of the article.</string>
     <string name="whole_article">Whole article</string>
     <string name="read_aloud">Read aloud</string>
     <string name="no_voice">The phone has no English voice.</string>
-    <string name="no_voice_slovak">The phone has no Slovak voice.</string>
     <string name="no_browser">The phone has no browser.</string>
     <string name="around">Sights nearby</string>
     <string name="nothing_around">We know of nothing interesting nearby.</string>

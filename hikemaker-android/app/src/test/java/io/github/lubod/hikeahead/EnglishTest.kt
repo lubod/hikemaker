@@ -45,6 +45,29 @@ class EnglishTest : Phone() {
         for (note in (Data.maps.places.map { it.note } + Maps.POST).toSet() - "") assertTrue("the note $note", Words.tongue.note(note) != note)
     }
 
+    /** What is told in Slovak is told in English too, without Slovak sentences and with the same numbers. */
+    @Test
+    fun everyStoryIsInEnglish() {
+        val facts = Data.maps.facts
+        Words.use(activity.createConfigurationContext(android.content.res.Configuration(activity.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag("sk")) }))
+        assertEquals(Slovak, Words.tongue)
+        val slovak = Data.places.filter { facts.has(it) }.associateWith { facts[it]!! }
+        Words.use(activity)
+        assertTrue("${slovak.size}", slovak.size > 2000)
+        val left = Regex("(?<![\\p{L}„“\"])(je|sú|sa|ktor[ýáé]|približne|alebo|nachádza|leží|medzi|staršie|zriedkavo|či|ako|tiež|aj|niekde)(?!\\p{L})")
+        for ((p, before) in slovak) {
+            val s = facts[p]
+            assertTrue("${p.name} is not in English", facts.has(p) && s != null)
+            assertTrue("${s!!.title}: ${s.parts}", s.short.length > 10 && s.parts.none { (head, body) -> body.isEmpty() || "|" in head + body || "{{" in body || "[[" in body || "<" in body })
+            if (s.wiki === English) continue
+            assertEquals(before.title, s.title)
+            assertFalse("${s.title}: ${s.spoken}", left.containsMatchIn(s.spoken))
+            // Years stay; a turn of centuries becomes "around 1400"
+            val years = Regex("(?<![\\d,.])1[2-9]\\d\\d(?![\\d,.]\\d|\\d|s)")
+            for (year in years.findAll(s.spoken)) if (!year.value.endsWith("00")) assertTrue("${s.title}: ${year.value}", year.value in before.spoken)
+        }
+    }
+
     @Test
     fun numbersAndDirections() {
         Words.use(activity)
@@ -85,10 +108,10 @@ class EnglishTest : Phone() {
         click(R.id.map_story)
         picture("en_story", ShadowDialog.getLatestDialog().window!!.decorView)
         press(android.app.AlertDialog.BUTTON_POSITIVE)
-        // Only the Slovak Wikipedia has this one
+        // Only the Slovak Wikipedia has this one, it is translated
         search("rainerova chata")
-        assertEquals("There is a story about this place, only in Slovak so far.", find<TextView>(R.id.map_story_text).text.toString())
-        mapPicture("en_slovak_story")
+        assertTrue(find<TextView>(R.id.map_story_text).text.startsWith("Rainerova chata (1,301"))
+        mapPicture("en_translated_story")
 
         search("klastorisko")
         action("Route here")

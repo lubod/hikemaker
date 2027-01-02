@@ -46,8 +46,8 @@ android {
         applicationId = "io.github.lubod.hikeahead"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.8"
+        versionCode = 9
+        versionName = "0.9"
     }
 
     if (playKey != null) signingConfigs.create("play") {
