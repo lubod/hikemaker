@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language">sk</string>
+    <string name="welcome">Ktorý je to kopec?</string>
+    <string name="welcome_text">Namier telefón na hory a uvidíš ich názvy, výšku a vzdialenosť. Funguje v Tatrách, Nízkych Tatrách, Slovenskom raji, Malých Karpatoch a v ich okolí, aj bez internetu.</string>
+    <string name="start_map">Mapa, trasy a nahrávanie túry</string>
+    <string name="start_live">Kamera na mieste, kde som</string>
+    <string name="start_place">Pozrieť sa z iného miesta</string>
+    <string name="privacy">Aplikácia nemá prístup na internet. Obraz z kamery ani poloha neopustia telefón.</string>
+    <string name="about">O aplikácii a súkromí</string>
+    <string name="about_text">Verzia %1$s\n\nSÚKROMIE\nAplikácia nemá prístup na internet, nič nezbiera a nikomu nič neposiela. Nemá účty ani reklamy.\n• Kamera: obraz iba zobrazuje, neukladá ho.\n• Poloha: ukáže, kde si, a pri nahrávaní a navigácii ju aplikácia používa aj so zhasnutou obrazovkou.\n• Nahrané túry sú len v tomto telefóne, kým ich nezmažeš. Do cloudovej zálohy sa neukladajú. Keď si telefón stratíš, prídeš o ne, dôležité si preto ulož ako GPX.\n\nV HORÁCH\nMapa a navigácia sú len pomôcka. Nepoznajú počasie, sneh, lavíny ani uzávery z posledných dní. Riaď sa značením a pokynmi Horskej záchrannej služby, tiesňová linka je 18\u00A0300 alebo 112.\n\nZDROJE\nVýšky: ÚGKK SR, DMR 5.0 (CC BY 4.0), upravené. Okolie a Poľsko: AWS Terrain Tiles – EU-DEM vytvorený z údajov programu Copernicus financovaného Európskou úniou, SRTM a GMTED2010 od U.S. Geological Survey.\nChodníky, miesta a mapa: © prispievatelia OpenStreetMap, licencia ODbL, openstreetmap.org/copyright.\nZaujímavosti: slovenská Wikipédia, CC BY-SA 4.0, skrátené. Autori sú v histórii článkov.\nStromy, povrchy a postava v 3D: Poly Haven a Quaternius (CC0).\nKnižnice AndroidX, CameraX a Kotlin: Apache License 2.0.\nProgram: GNU GPL 3.0 alebo novšia, bez záruky. Zdrojový kód: github.com/lubod/ahoypeaks.</string>
+    <string name="about_privacy">Zásady súkromia</string>
+    <string name="loading">Načítavam mapy…</string>
+    <string name="searching">Hľadám polohu. Pod holým nebom to ide rýchlejšie.</string>
+    <string name="location_off">Zapni v telefóne polohu.</string>
+    <string name="counting">Počítam výhľad…</string>
+    <string name="outside">Tu ešte nemáme mapu. Ťukni na „Pozrieť sa z…“ a vyber si miesto.</string>
+    <string name="poor_compass">Kompas je nepresný. Opíš telefónom vo vzduchu osmičku.</string>
+    <string name="refused">Bez presnej polohy neviem, kde si. Povoľ ju v nastaveniach, alebo si miesto vyber.</string>
+    <string name="settings">Nastavenia</string>
+    <string name="close">Zavrieť</string>
+    <string name="done">Hotovo</string>
+    <string name="reset">Vynulovať</string>
+    <string name="align">Zarovnať</string>
+    <string name="align_hint">Potiahni obrys prstom, aby sadol na hory. Dvoma prstami zmeníš jeho veľkosť.</string>
+    <string name="by_finger">Otáčať prstom</string>
+    <string name="by_phone">Otáčať telefónom</string>
+    <string name="names">Názvy</string>
+    <string name="look_from">Pozrieť sa z…</string>
+    <string name="look_from_here">Pozrieť sa odtiaľ</string>
+    <string name="back">Späť</string>
+    <string name="info">Info</string>
+    <string name="search">Hľadať</string>
+    <string name="looking_from">Výhľad z miesta %1$s, %2$s n. m.</string>
+    <string name="position">%1$s n. m. (±%2$d m)</string>
+    <string name="trail_away">Chodník %1$s odtiaľto, %2$s</string>
+    <string name="above_sea">%1$s n. m.</string>
+    <string name="higher">o %1$s vyššie</string>
+    <string name="lower">o %1$s nižšie</string>
+    <string name="info_position">%1$s · GPS výška %2$d m · ±%3$d m</string>
+    <string name="info_compass">Kompas: %1$s · oprava %2$s, sklon %3$s</string>
+    <string name="info_unknown">presnosť neudáva</string>
+    <string name="info_poor">%1$s, slabý</string>
+    <string name="info_view">Záber %1$d° · mierka %2$s · výhľad za %3$d ms · miest: %4$d</string>
+    <string name="map">Mapa</string>
+    <string name="on_map">Na mape</string>
+    <string name="camera">Kamera</string>
+    <string name="profile">Výškový profil</string>
+    <string name="zoom_in">Priblížiť</string>
+    <string name="zoom_out">Oddialiť</string>
+    <string name="where_am_i">Kde som</string>
+    <string name="record">Nahrávať</string>
+    <string name="record_end">Ukončiť</string>
+    <string name="my_hikes">Moje túry</string>
+    <string name="recording">Nahrávanie túry</string>
+    <string name="recording_hike">Nahrávam túru</string>
+    <string name="recording_sums">● Nahrávam · %1$s</string>
+    <string name="recording_waits">● Nahrávam, čakám na presnú polohu. %1$s</string>
+    <string name="map_outside">Si mimo našich máp. Trasu si môžeš naplánovať dopredu: vyber miesto a ťukni na „Začať tu“.</string>
+    <string name="map_hint">Ťukni na názov alebo miesto vyhľadaj. Ľubovoľný bod vyberieš dlhým stlačením.</string>
+    <string name="point">Vybraný bod</string>
+    <string name="my_place">Moja poloha</string>
+    <string name="route_here">Trasa sem</string>
+    <string name="route_on">Ďalej sem</string>
+    <string name="route_from">Začať tu</string>
+    <string name="view_from">Výhľad</string>
+    <string name="start_chosen">Začiatok: %1$s. Teraz vyber cieľ.</string>
+    <string name="no_start">Ešte neviem, kde si. Počkaj na polohu, alebo vyber iné miesto a ťukni na „Začať tu“.</string>
+    <string name="no_route">Po značených chodníkoch sa tam odtiaľto nedá prísť.</string>
+    <string name="route_counting">Hľadám trasu…</string>
+    <string name="route_facts">%1$s · %2$s · %3$s</string>
+    <string name="route_left">Ostáva %1$s · %2$s · %3$s</string>
+    <string name="route_left_short">Do cieľa %1$s: %2$s · %3$s</string>
+    <string name="route_off">Si %1$s mimo trasy.</string>
+    <string name="route_arrival">%1$s, v cieli o %2$s</string>
+    <string name="route_next">Ďalej %1$s: %2$s · %3$s, %4$s značka</string>
+    <string name="stop_next">%1$s · ďalej %2$s značka</string>
+    <string name="route_reached">Si v cieli.</string>
+    <string name="route_aids">Na trase sú %1$s.</string>
+    <string name="route_before">Začiatok je %1$s od značeného chodníka.</string>
+    <string name="route_after">Cieľ je %1$s od značeného chodníka.</string>
+    <string name="route_closed">Pozor, %1$s trasy je zavretých do %2$s</string>
+    <string name="route_around">Kratšia cesta je teraz zavretá, táto trvá o %1$s dlhšie.</string>
+    <string name="route_closes">Od %1$s do %2$s je %3$s trasy zavretých.</string>
+    <string name="route_closed_always">Pozor, %1$s trasy je pre peších zavretých.</string>
+    <string name="route_winter">Vysoko v horách môže byť sneh a hroziť lavíny, over si podmienky.</string>
+    <string name="walk">Prechádzka v 3D</string>
+    <string name="walk_loading">Pripravujem krajinu…</string>
+    <string name="walk_play">▶ Kráčať</string>
+    <string name="walk_pause">❚❚ Pauza</string>
+    <string name="walk_back">▶ Na trasu</string>
+    <string name="walk_done">%1$s z %2$s</string>
+    <string name="walk_left">ostáva %1$s</string>
+    <string name="walk_end">⚑ Koniec trasy</string>
+    <string name="walk_outside">Toto miesto je mimo našich máp.</string>
+    <string name="walk_trouble">Tento telefón nevie nakresliť krajinu v 3D.</string>
+    <string name="story">Čítať ďalej ›</string>
+    <string name="story_source">Zdroj: Wikipédia, článok „%1$s“, skrátené. Text je pod licenciou CC BY-SA 4.0, jeho autori sú v histórii článku.</string>
+    <string name="story_source_translated">Zdroj: Wikipédia, článok „%1$s“, skrátené a preložené počítačom. Text je pod licenciou CC BY-SA 4.0, jeho autori sú v histórii článku.</string>
+    <string name="whole_article">Celý článok</string>
+    <string name="read_aloud">Prečítať</string>
+    <string name="no_voice">V telefóne chýba slovenský hlas.</string>
+    <string name="no_browser">V telefóne chýba prehliadač.</string>
+    <string name="around">Zaujímavosti v okolí</string>
+    <string name="nothing_around">V okolí nie je nič, o čom by sme niečo vedeli.</string>
+    <string name="plan">Rozpis</string>
+    <string name="turn_back">Naopak</string>
+    <string name="from_here">Odtiaľto</string>
+    <string name="navigate">Navigovať</string>
+    <string name="stop">Stop</string>
+    <string name="voice_on">Hlas zapnúť</string>
+    <string name="voice_off">Hlas vypnúť</string>
+    <string name="voice_missing">V telefóne chýba slovenský hlas, preto ťa navigácia upozorní len vibrovaním. Stiahneš ho v nastaveniach prevodu textu na reč: vyber slovenčinu a nainštaluj jej hlas.</string>
+    <string name="way_to_route">K trase %1$s na %2$s</string>
+    <string name="way_back">Mimo trasy, vráť sa %1$s na %2$s</string>
+    <string name="way_turn">O %1$s %2$s</string>
+    <string name="way_now">Teraz %1$s</string>
+    <string name="way_end">⚑ %1$s do cieľa %2$s, po %3$s</string>
+    <string name="notice_left">Do cieľa %1$s · %2$s</string>
+    <string name="say_to_route">Trasa je %1$s odtiaľto, smer %2$s.</string>
+    <string name="say_start">Do cieľa je to %1$s, asi %2$s. Choď smerom na %3$s, po %4$s.</string>
+    <string name="say_soon">O %1$s %2$s.</string>
+    <string name="say_soon_at">O %1$s, %2$s, %3$s.</string>
+    <string name="say_now">Teraz %1$s.</string>
+    <string name="say_then">Potom o %1$s %2$s.</string>
+    <string name="say_goal">Si na mieste %1$s. Ďalej %2$s.</string>
+    <string name="say_end">Si v cieli, %1$s.</string>
+    <string name="say_end_near">Koniec značeného chodníka. Cieľ %1$s je odtiaľto ešte %2$s.</string>
+    <string name="say_off">Si mimo trasy. Vráť sa smerom na %1$s, %2$s.</string>
+    <string name="say_back">Si späť na trase.</string>
+    <string name="say_wrong">Pozor, ideš po trase opačným smerom.</string>
+    <string name="profile_point">%1$s · %2$s od začiatku</string>
+    <string name="cancel">Zrušiť</string>
+    <string name="end_question">Ukončiť nahrávanie a uložiť túru?</string>
+    <string name="go_on">Pokračovať</string>
+    <string name="interrupted">Nahrávanie poslednej túry sa prerušilo. Chceš v nej pokračovať, alebo ju uložiť?</string>
+    <string name="save">Uložiť</string>
+    <string name="nothing_recorded">Nenahral sa žiadny pohyb, niet čo uložiť.</string>
+    <string name="no_hikes">Zatiaľ nemáš žiadnu nahranú túru.</string>
+    <string name="hike">Túra</string>
+    <string name="hike_facts">%1$s · %2$s · %3$s (v pohybe %4$s) · %5$s</string>
+    <string name="export">Uložiť GPX</string>
+    <string name="exported">Túra je uložená.</string>
+    <string name="not_exported">Súbor sa nepodarilo uložiť.</string>
+    <string name="delete">Zmazať</string>
+    <string name="delete_question">Naozaj zmazať túru „%1$s“?</string>
+    <string name="background_title">Poloha aj so zhasnutou obrazovkou</string>
+    <string name="background_text">AhoyPeaks používa tvoju presnú polohu aj vtedy, keď je aplikácia zavretá alebo obrazovka zhasnutá, aby nahral túru a viedol ťa po trase.\n\nRobí to len od chvíle, keď spustíš nahrávanie alebo navigáciu, kým ich neukončíš. Celý ten čas to vidno v oznámení.\n\nPoloha ostáva v telefóne, nikam sa neposiela.</string>
+    <string name="agree">Súhlasím</string>
+    <string name="battery">Niektoré telefóny, napríklad Honor, vypínajú aplikácie na pozadí. Aby sa nahrávanie neprerušilo, povoľ aplikácii AhoyPeaks v nastaveniach batérie beh na pozadí bez obmedzenia.</string>
+    <string name="sources">Výšky: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Miesta a chodníky: © prispievatelia OpenStreetMap. Zaujímavosti: Wikipédia, CC BY-SA 4.0.</string>
+    <string-array name="aids">
+        <item>reťaze</item>
+        <item>stúpačky</item>
+        <item>rebríky</item>
+    </string-array>
+    <string-array name="walk_cameras">
+        <item>Očami</item>
+        <item>Zozadu</item>
+        <item>Z dronu</item>
+    </string-array>
+    <string-array name="kinds">
+        <item>▲ Vrcholy</item>
+        <item>⌂ Chaty</item>
+        <item>◡ Sedlá</item>
+        <item>≈ Plesá a vodopády</item>
+        <item>◆ Zaujímavosti</item>
+        <item>★ Východiská túr</item>
+    </string-array>
+</resources>

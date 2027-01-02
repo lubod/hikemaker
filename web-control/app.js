@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const PREFS_KEY = 'hikeahead_ctl_prefs';
+  const PREFS_KEY = 'ahoypeaks_ctl_prefs';
   const POLL_INTERVAL_MS = 4000;
   const API_BASE =
     window.location.port === '8087'
@@ -38,7 +38,7 @@
 
   function loadPrefs() {
     try {
-      const raw = localStorage.getItem(PREFS_KEY) ?? localStorage.getItem('hikemaker_ctl_prefs'); // from before the game was renamed
+      const raw = localStorage.getItem(PREFS_KEY) ?? localStorage.getItem('hikeahead_ctl_prefs') ?? localStorage.getItem('hikemaker_ctl_prefs'); // from before the game was renamed
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' ? parsed : null;
@@ -245,7 +245,7 @@
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-HikeAhead-Control': '1',
+          'X-AhoyPeaks-Control': '1',
         },
         body: body ? JSON.stringify(body) : '{}',
       };
@@ -281,17 +281,17 @@
   startBtn.addEventListener('click', () => {
     const cfg = readFormConfig();
     savePrefs(cfg);
-    runAction('/api/start', cfg, 'Spúšťam HikeAhead 3D…', 'HikeAhead 3D beží — môžeš ho otvoriť cez HTTPS.');
+    runAction('/api/start', cfg, 'Spúšťam AhoyPeaks 3D…', 'AhoyPeaks 3D beží — môžeš ho otvoriť cez HTTPS.');
   });
 
   stopBtn.addEventListener('click', () => {
-    runAction('/api/stop', null, 'Zastavujem HikeAhead 3D…', 'Hra bola zastavená.');
+    runAction('/api/stop', null, 'Zastavujem AhoyPeaks 3D…', 'Hra bola zastavená.');
   });
 
   restartBtn.addEventListener('click', () => {
     const cfg = readFormConfig();
     savePrefs(cfg);
-    runAction('/api/restart', cfg, 'Reštartujem HikeAhead 3D…', 'Hra bola reštartovaná s novými nastaveniami.');
+    runAction('/api/restart', cfg, 'Reštartujem AhoyPeaks 3D…', 'Hra bola reštartovaná s novými nastaveniami.');
   });
 
   refreshLogsBtn.addEventListener('click', (e) => {
