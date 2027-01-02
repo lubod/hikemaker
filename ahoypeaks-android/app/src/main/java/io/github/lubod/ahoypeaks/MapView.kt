@@ -465,7 +465,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         visible.rewind()
         marks.forEach { it.rewind() }
         val network = (line as? Route)?.net
-        val colors = when (network?.sport) { Sport.SKI -> MapPainter.PISTES; Sport.BIKE -> MapPainter.CYCLING; else -> MapPainter.TRAILS }
+        val colors = if (network?.sport == Sport.SKI) MapPainter.PISTES else MapPainter.CYCLING // it begins with the marks for walking
         val m = 20 * density
         val reach = reach()
         val left = reach.left - m
@@ -479,7 +479,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         for (i in 1 until line.size) {
             val x = xOf(line.e[i])
             val y = yOf(line.n[i])
-            val color = network?.color(line.edgeAt(i)) ?: 0
+            val color = network?.let { val k = line.edgeAt(i); if (k < 0) -1 - k else it.color(k) } ?: 0
             if (abs(x - lx) + abs(y - ly) < 2 && i < line.size - 1 && color == last) continue
             if (max(x, lx) > left && min(x, lx) < right && max(y, ly) > above && min(y, ly) < below) {
                 if (!drawing) visible.moveTo(lx, ly)

@@ -67,8 +67,8 @@ android {
         applicationId = "io.github.lubod.ahoypeaks"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.13"
+        versionCode = 14
+        versionName = "0.14"
         // Another address is only for trying the app out: -Pserver=http://10.0.2.2:8000
         val server = (findProperty("server") as String?) ?: "https://ahoypeaks.org"
         buildConfigField("String", "SERVER", "\"$server\"")

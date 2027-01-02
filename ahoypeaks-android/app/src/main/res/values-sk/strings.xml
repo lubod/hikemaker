@@ -2,7 +2,7 @@
 <resources>
     <string name="language">sk</string>
     <string name="about">O aplikácii a súkromí</string>
-    <string name="about_text">Verzia %1$s\n\nSÚKROMIE\nAplikácia nič nezbiera a nikomu o tebe nič neposiela. Nemá účty ani reklamy.\n• Internet: aplikácia si z ahoypeaks.org iba sťahuje podrobné mapy a počasie. Súbory sú pre všetkých rovnaké a tvoja poloha v požiadavke nie je.\n• Kamera: obraz iba zobrazuje, neukladá ho.\n• Poloha: ukáže, kde si, a pri nahrávaní a navigácii ju aplikácia používa aj so zhasnutou obrazovkou.\n• Nahrané túry sú len v tomto telefóne, kým ich nezmažeš. Do cloudovej zálohy sa neukladajú. Keď si telefón stratíš, prídeš o ne, dôležité si preto ulož ako GPX.\n\nV HORÁCH\nMapa a navigácia sú len pomôcka. Nepoznajú sneh, lavíny ani uzávery z posledných dní a počasie je len predpoveď. Riaď sa značením a pokynmi Horskej záchrannej služby, tiesňová linka je 18\u00A0300 alebo 112.\n\nZDROJE\nVýšky: ÚGKK SR, DMR 5.0 (CC BY 4.0), upravené. Okolie a Poľsko: AWS Terrain Tiles – EU-DEM vytvorený z údajov programu Copernicus financovaného Európskou úniou, SRTM a GMTED2010 od U.S. Geological Survey.\nChodníky, miesta a mapa: © prispievatelia OpenStreetMap, licencia ODbL, openstreetmap.org/copyright.\nZaujímavosti: slovenská Wikipédia, CC BY-SA 4.0, skrátené. Autori sú v histórii článkov.\nPočasie: MET Norway, CC BY 4.0.\nStromy, povrchy a postava v 3D: Poly Haven a Quaternius (CC0).\nKnižnice AndroidX, CameraX a Kotlin: Apache License 2.0.\nProgram: GNU GPL 3.0 alebo novšia, bez záruky. Zdrojový kód: github.com/lubod/ahoypeaks.</string>
+    <string name="about_text">Verzia %1$s\n\nSÚKROMIE\nAplikácia nič nezbiera a nikomu o tebe nič neposiela. Nemá účty ani reklamy.\n• Internet: aplikácia si z ahoypeaks.org iba sťahuje podrobné mapy a počasie. Súbory sú pre všetkých rovnaké a tvoja poloha v požiadavke nie je.\n• Kamera: obraz iba zobrazuje, neukladá ho.\n• Poloha: ukáže, kde si, a pri nahrávaní a navigácii ju aplikácia používa aj so zhasnutou obrazovkou.\n• Nahrané túry a trasy zo súborov sú len v tomto telefóne, kým ich nezmažeš. Do cloudovej zálohy sa neukladajú. Keď si telefón stratíš, prídeš o ne, dôležité si preto ulož ako GPX.\n\nV HORÁCH\nMapa a navigácia sú len pomôcka. Nepoznajú sneh, lavíny ani uzávery z posledných dní a počasie je len predpoveď. Riaď sa značením a pokynmi Horskej záchrannej služby, tiesňová linka je 18\u00A0300 alebo 112.\n\nZDROJE\nVýšky: ÚGKK SR, DMR 5.0 (CC BY 4.0), upravené. Okolie a Poľsko: AWS Terrain Tiles – EU-DEM vytvorený z údajov programu Copernicus financovaného Európskou úniou, SRTM a GMTED2010 od U.S. Geological Survey.\nChodníky, miesta a mapa: © prispievatelia OpenStreetMap, licencia ODbL, openstreetmap.org/copyright.\nZaujímavosti: slovenská Wikipédia, CC BY-SA 4.0, skrátené. Autori sú v histórii článkov.\nPočasie: MET Norway, CC BY 4.0.\nStromy, povrchy a postava v 3D: Poly Haven a Quaternius (CC0).\nKnižnice AndroidX, CameraX a Kotlin: Apache License 2.0.\nProgram: GNU GPL 3.0 alebo novšia, bez záruky. Zdrojový kód: github.com/lubod/ahoypeaks.</string>
     <string name="about_privacy">Zásady súkromia</string>
     <string name="loading">Načítavam mapy…</string>
     <string name="searching">Hľadám polohu. Pod holým nebom to ide rýchlejšie.</string>
@@ -172,7 +172,7 @@
     <string name="names_small">v kamere a pri výhľade z miesta</string>
     <string name="ready">Hotovo</string>
     <string name="howto">Ako na to</string>
-    <string name="howto_text">TRASA\nŤukni na hľadanie a vyber, kam chceš ísť. Trasa sa začne tam, kde stojíš, alebo na najbližšom východisku, keď si ďaleko. Zmeníš to ťuknutím na riadok Odkiaľ.\n\nDOMA\nPrejdi si trasu v 3D: vlastnými očami, zozadu alebo z dronu. Prstom sa otáčaš, krúžkom vľavo zídeš z trasy.\n\nNA CHODNÍKU\nVyraz: mapa ťa vedie, hlas povie, kde odbočiť, a túra sa nahráva sama, aj so zhasnutou obrazovkou. Jedno tlačidlo všetko ukončí a túru uloží.\n\nKTORÝ JE TO KOPEC?\nOtvor kameru a namier ju na hory. Keď sú názvy vedľa vrchov, ťukni na „Názvy nesedia?“ a potiahni ich na miesto.\n\nNA BICYKLI\nPrepni hore na mape na Bicykel: uvidíš cyklotrasy s číslami. Ťukni na niektorú a prejdi ju celú, alebo si vyber miesto. Trasa ide radšej po značených a pokojných cestách a pri trekingovom bicykli sa vyhýba hrubému povrchu. V národných parkoch vedie len po cestách a vyznačených cyklotrasách, v lese po lesných cestách. Ako ťažká je cesta, mapa často nevie, a zákaz na značke platí vždy.\n\nNA LYŽIACH\nOd 15. novembra do 30. apríla je hore aj prepínač Lyže, ktorý otvorí Jasnú. Vyber najťažšiu zjazdovku, po ktorej chceš ísť, a kam chceš prísť: trasa ide lanovkami hore a zjazdovkami dole. Hlas povie, kam nastúpiť a kde odbočiť, a keď prejdeš odbočku, nájde inú cestu. Ťuknutím označ, čo je dnes zatvorené. Platia tabule a pokyny strediska.\n\nHOCIJAKÉ MIESTO\nPrst podržaný na mape vyberie ľubovoľný bod.</string>
+    <string name="howto_text">TRASA\nŤukni na hľadanie a vyber, kam chceš ísť. Trasa sa začne tam, kde stojíš, alebo na najbližšom východisku, keď si ďaleko. Zmeníš to ťuknutím na riadok Odkiaľ.\n\nDOMA\nPrejdi si trasu v 3D: vlastnými očami, zozadu alebo z dronu. Prstom sa otáčaš, krúžkom vľavo zídeš z trasy.\n\nNA CHODNÍKU\nVyraz: mapa ťa vedie, hlas povie, kde odbočiť, a túra sa nahráva sama, aj so zhasnutou obrazovkou. Jedno tlačidlo všetko ukončí a túru uloží.\n\nKTORÝ JE TO KOPEC?\nOtvor kameru a namier ju na hory. Keď sú názvy vedľa vrchov, ťukni na „Názvy nesedia?“ a potiahni ich na miesto.\n\nNA BICYKLI\nPrepni hore na mape na Bicykel: uvidíš cyklotrasy s číslami. Ťukni na niektorú a prejdi ju celú, alebo si vyber miesto. Trasa ide radšej po značených a pokojných cestách a pri trekingovom bicykli sa vyhýba hrubému povrchu. V národných parkoch vedie len po cestách a vyznačených cyklotrasách, v lese po lesných cestách. Ako ťažká je cesta, mapa často nevie, a zákaz na značke platí vždy.\n\nNA LYŽIACH\nOd 15. novembra do 30. apríla je hore aj prepínač Lyže, ktorý otvorí Jasnú. Vyber najťažšiu zjazdovku, po ktorej chceš ísť, a kam chceš prísť: trasa ide lanovkami hore a zjazdovkami dole. Hlas povie, kam nastúpiť a kde odbočiť, a keď prejdeš odbočku, nájde inú cestu. Ťuknutím označ, čo je dnes zatvorené. Platia tabule a pokyny strediska.\n\nTRASA ZO SÚBORU\nTrasa z inej aplikácie alebo od kamaráta príde ako súbor GPX. Otvor ho v AhoyPeaks, alebo ťukni pod Túrami na Otvoriť súbor GPX. Appka ho porovná s mapou, povedie ťa po ňom a povie, kde trasa opúšťa značené chodníky.\n\nHOCIJAKÉ MIESTO\nPrst podržaný na mape vyberie ľubovoľný bod.</string>
     <string name="accuracy">Presnosť a zdroje</string>
     <string name="accuracy_none">Poloha teraz nie je známa.</string>
     <string name="packs_title">Podrobné mapy pohorí</string>
@@ -275,6 +275,7 @@
         <item>Lesná či poľná cesta</item>
         <item>Chodník</item>
         <item>Cyklochodník</item>
+        <item>Mimo ciest na mape</item>
     </string-array>
     <!-- From the smoothest surface to the worst one -->
     <string-array name="surfaces">
@@ -282,6 +283,7 @@
         <item>spevnený povrch</item>
         <item>hrubý povrch</item>
         <item>horský chodník</item>
+        <item>neznámy</item>
     </string-array>
     <string-array name="bike_chips">
         <item>Všetko</item>
@@ -361,4 +363,31 @@
         <item>Zjazdovky</item>
         <item>Chaty</item>
     </string-array>
+    <!-- Trasy zo súborov -->
+    <string name="open_gpx">Otvoriť súbor GPX</string>
+    <string name="follow_gpx">Ísť s AhoyPeaks</string>
+    <string name="gpx_reading">Čítam súbor…</string>
+    <string name="gpx_broken">Tento súbor sa nedá prečítať ako trasa GPX.</string>
+    <string name="gpx_empty">V súbore nie je trasa, len jednotlivé body alebo nič.</string>
+    <string name="gpx_outside">Táto trasa leží mimo našich máp.</string>
+    <string name="gpx_part">Časť trasy je ďaleko mimo našich máp, tú sme vynechali.</string>
+    <string name="gpx_which">Ktorá trasa?</string>
+    <string name="no_files">Telefón nemá aplikáciu na výber súborov.</string>
+    <string name="tracks">Trasy zo súborov</string>
+    <string name="tracks_hikes">Nahrané túry</string>
+    <string name="track_name">Trasa zo súboru</string>
+    <string name="track_start">Začiatok trasy</string>
+    <string name="track_replace">Práve ideš po inej trase. Nahradiť ju touto?</string>
+    <string name="replace">Nahradiť</string>
+    <string name="track_skiing">Najprv ukonči lyžovanie, potom otvor trasu.</string>
+    <string name="delete_track">Naozaj zmazať trasu „%1$s“? Súbor, z ktorého je, zostane.</string>
+    <string name="marked_trail">%1$s značka</string>
+    <string name="on_marks">po značkách %1$s</string>
+    <string name="off_marks">mimo nich %1$s</string>
+    <string name="route_before_track">Trasa sa začína %1$s od teba.</string>
+    <string name="route_unmarked">%1$s vedie mimo značených chodníkov a ciest. V národných parkoch sa smie chodiť len po značených.</string>
+    <string name="route_unknown">O %1$s naša mapa nevie, či tam bicykel smie.</string>
+    <string name="route_against">Pozor, %1$s vedie proti smeru jednosmerného chodníka.</string>
+    <string name="route_outside">%1$s vedie mimo našich máp, tam poznáme len čiaru zo súboru.</string>
+    <string name="route_straight">V súbore chýbajú body na %1$s, tam je trasa len rovná čiara.</string>
 </resources>

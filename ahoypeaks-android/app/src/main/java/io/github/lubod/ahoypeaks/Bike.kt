@@ -41,10 +41,34 @@ class WayPlace(val way: Way, e: Double, n: Double) : Place(Kind.START, way.title
 }
 
 /** A part of a ride on one cycle route, or on one kind of way without a route, in metres from the start. */
-class Stretch(val way: Way?, val kind: Int, val from: Double, val to: Double) {
+class Stretch(val way: Way?, val kind: Int, val from: Double, val to: Double, /** Marks for walking, -1 without them. */ val color: Int = -1) {
     val metres get() = to - from
     /** Whether the next one is the same for somebody who rides there. */
-    fun goesOn(next: Stretch) = way === next.way && (way != null || kind == next.kind)
+    fun goesOn(next: Stretch) = way === next.way && color == next.color && (way != null || color >= 0 || kind == next.kind)
+    private fun until(to: Double) = Stretch(way, kind, from, to, color)
+    private fun since(from: Double) = Stretch(way, kind, from, to, color)
+
+    companion object {
+        private const val SHORT = 90.0
+
+        fun add(s: Stretch, to: ArrayList<Stretch>) {
+            val last = to.lastOrNull()
+            if (last != null && last.goesOn(s)) to[to.size - 1] = last.until(s.to) else to.add(s)
+        }
+
+        /** A few metres over a crossing belong to what was before them. */
+        fun join(found: ArrayList<Stretch>): List<Stretch> {
+            while (found.size > 1) {
+                val short = found.indices.filter { found[it].metres < SHORT }.minByOrNull { found[it].metres } ?: break
+                val s = found.removeAt(short)
+                if (short > 0) found[short - 1] = found[short - 1].until(s.to) else found[0] = found[0].since(s.from)
+                val all = found.toList()
+                found.clear()
+                all.forEach { add(it, found) }
+            }
+            return found
+        }
+    }
 }
 
 /** Roads, tracks and marked cycle routes. Made by tools/build_bike.py. */
@@ -75,8 +99,8 @@ class Bike(data: ByteArray) {
     }
 
     /** The cycle routes that lead over an edge. */
-    fun ways(edge: Int): List<Way> = of[network.name(edge)] ?: emptyList()
-    fun kind(edge: Int): Int = ROAD + (network.colors(edge) shr 4 and 3)
+    fun ways(edge: Int): List<Way> = if (edge < 0) emptyList() else of[network.name(edge)] ?: emptyList()
+    fun kind(edge: Int): Int = if (edge < 0) -1 - edge else ROAD + (network.colors(edge) shr 4 and 3)
 
     /** The cycle routes at a place of the map, the nearest first. */
     fun at(e: Double, n: Double, near: Double): List<Way> = (0 until network.edges).filter { network.color(it) <= OTHER && network.touches(it, e - near, n - near, e + near, n + near) }
@@ -129,10 +153,6 @@ class Bike(data: ByteArray) {
     /** What a ride leads on, with as few changes as possible. A cycle route that is ridden whole goes first. */
     fun stretches(r: Route, wanted: Way? = null): List<Stretch> {
         val found = ArrayList<Stretch>()
-        fun add(s: Stretch) {
-            val last = found.lastOrNull()
-            if (last != null && last.goesOn(s)) found[found.size - 1] = Stretch(last.way, last.kind, last.from, s.to) else found.add(s)
-        }
         var i = 1
         while (i < r.size) {
             val all = ways(r.edgeAt(i))
@@ -145,26 +165,17 @@ class Bike(data: ByteArray) {
             val (way, end) = if (all.isEmpty()) null to until { ways(it).isEmpty() && kind(it) == kind }
             else if (wanted in all) wanted to until { wanted in ways(it) }
             else all.map { w -> w to until { edge -> ways(edge).let { w in it && wanted !in it } } }.maxBy { it.second }
-            add(Stretch(way, kind, r.at[i - 1], r.at[end]))
+            Stretch.add(Stretch(way, kind, r.at[i - 1], r.at[end]), found)
             i = end + 1
         }
-        // A few metres over a crossing belong to what was before them
-        while (found.size > 1) {
-            val short = found.indices.filter { found[it].metres < SHORT }.minByOrNull { found[it].metres } ?: break
-            val s = found.removeAt(short)
-            if (short > 0) found[short - 1] = found[short - 1].let { Stretch(it.way, it.kind, it.from, s.to) } else found[0] = found[0].let { Stretch(it.way, it.kind, s.from, it.to) }
-            val all = found.toList()
-            found.clear()
-            all.forEach(::add)
-        }
-        return found
+        return Stretch.join(found)
     }
 
-    /** Metres of a ride on every level of the surface. */
-    fun surfaces(r: Route): DoubleArray = DoubleArray(4).also { for (i in 1 until r.size) it[level(network, r.edgeAt(i))] += r.at[i] - r.at[i - 1] }
+    /** Metres of a ride on every level of the surface, and then those on ways it knows nothing about. */
+    fun surfaces(r: Route): DoubleArray = DoubleArray(5).also { for (i in 1 until r.size) it[r.edgeAt(i).let { k -> if (k < 0) 4 else level(network, k) }] += r.at[i] - r.at[i - 1] }
 
     /** Metres among many cars. */
-    fun busy(r: Route): Double = (1 until r.size).sumOf { if (traffic(network, r.edgeAt(it)) >= 2) r.at[it] - r.at[it - 1] else 0.0 }
+    fun busy(r: Route): Double = (1 until r.size).sumOf { if (r.edgeAt(it) >= 0 && traffic(network, r.edgeAt(it)) >= 2) r.at[it] - r.at[it - 1] else 0.0 }
 
     companion object {
         /** What an edge shows: a cycle route without one of the four colours, or the kind of the way. */
@@ -173,11 +184,16 @@ class Bike(data: ByteArray) {
         const val TRACK = 6
         const val PATH = 7
         const val CYCLEWAY = 8
+        /** There is no way on the map. */
+        const val NONE = 9
         /** Levels of the surface: asphalt, good tracks, stones and roots, paths for mountain bikes. */
         const val FIRM = 1
         const val ROUGH = 2
         private const val BOARDS = 1200.0
-        private const val SHORT = 90.0
+        /** Metres per second on the level for the levels of the surface. */
+        val SPEED = doubleArrayOf(5.0, 4.0, 2.8, 2.0)
+        /** What the surface may be like where nobody has said it. */
+        fun guess(kind: Int): Int = when (kind) { ROAD, CYCLEWAY -> 0; TRACK -> ROUGH; else -> 3 }
         private val CARS = floatArrayOf(1f, 1.15f, 1.8f, 3f)
         private val TREKKING = floatArrayOf(1f, 1f, 2.2f, 6f)
         private val MOUNTAIN = floatArrayOf(1.25f, 1f, 1f, 1.3f)

@@ -26,7 +26,9 @@ import java.time.Duration
 
 /** The app in a phone without a camera and without sensors, for the tests that go through it. */
 abstract class Phone {
-    protected val activity by lazy { Robolectric.buildActivity(MainActivity::class.java).setup().get() }
+    /** What opens the app, when it is another app. */
+    protected var sent: android.content.Intent? = null
+    protected val activity by lazy { Robolectric.buildActivity(MainActivity::class.java, sent).setup().get() }
 
     @Before
     fun clock() {

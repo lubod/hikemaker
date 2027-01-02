@@ -13,7 +13,7 @@ Effective from 2 January 2027. *(Po slovensky nižšie.)*
 | **Notifications** | Show the recording and the next turn | Only in the phone |
 | **Internet** | Downloads detailed maps when you ask for them, and the weather for the mountains on the map | The files stay in the phone |
 
-**Recorded hikes, the planned route and the settings** are in the internal storage of the app. They are not saved in the cloud backup of Android and move only when you copy your old phone directly to a new one. Delete a hike in "Hikes", or everything at once by uninstalling the app.
+**Recorded hikes, routes that you open from GPX files, the planned route and the settings** are in the internal storage of the app. They are not saved in the cloud backup of Android and move only when you copy your old phone directly to a new one. Delete a hike or a route in "Hikes", or everything at once by uninstalling the app.
 
 **What the server learns:** the app downloads files from `ahoypeaks.org`. They are the same for everybody and the request says only which file it is, for example the map of the Low Tatras or the weather on Chopok, never your position. Like every web server, it sees the internet address (IP) of the phone, which may stay for a limited time in its technical logs and is used only to keep it running. It asks [MET Norway](https://www.met.no/en) for the forecast by itself, without anything about you.
 
@@ -42,7 +42,7 @@ Platné od 2. januára 2027.
 | **Oznámenia** | Ukazujú nahrávanie a najbližšiu odbočku | Len v telefóne |
 | **Internet** | Stiahne podrobné mapy, keď o ne požiadaš, a počasie pre hory na mape | Súbory ostávajú v telefóne |
 
-**Nahrané túry, naplánovaná trasa a nastavenia** sú v internej pamäti aplikácie. Do cloudovej zálohy Androidu sa neukladajú, prenesú sa iba pri priamom prechode na nový telefón. Túru zmažeš v časti Túry, všetko naraz zmažeš odinštalovaním aplikácie.
+**Nahrané túry, trasy otvorené zo súborov GPX, naplánovaná trasa a nastavenia** sú v internej pamäti aplikácie. Do cloudovej zálohy Androidu sa neukladajú, prenesú sa iba pri priamom prechode na nový telefón. Túru aj trasu zmažeš v časti Túry, všetko naraz zmažeš odinštalovaním aplikácie.
 
 **Čo sa dozvie server:** aplikácia sťahuje súbory z `ahoypeaks.org`. Sú pre všetkých rovnaké a v požiadavke je iba to, o ktorý súbor ide, napríklad mapa Nízkych Tatier alebo počasie na Chopku, nikdy nie tvoja poloha. Server ako každý web vidí internetovú adresu (IP) telefónu. Tá môže obmedzený čas ostať v jeho technických záznamoch a slúži len na jeho prevádzku. Predpoveď si server pýta od [MET Norway](https://www.met.no/en) sám, bez akéhokoľvek údaja o tebe.
 

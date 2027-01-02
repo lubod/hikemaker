@@ -173,21 +173,30 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
 }
 
 /** The recorded hikes. */
-class HikesPage(private val activity: ComponentActivity, private val open: (Hikes.Saved) -> Unit) {
+class HikesPage(private val activity: ComponentActivity, private val tracks: Tracks, private val pick: () -> Unit, private val follow: (Track) -> Unit, private val open: (Hikes.Saved) -> Unit) {
     private val page: View = activity.findViewById(R.id.hikes_page)
     private val rows = Rows(activity, activity.findViewById(R.id.hikes_list))
     private val sports = listOf(null, R.string.by_bike, R.string.by_ski) // in the order of Sport
 
+    init {
+        activity.findViewById<View>(R.id.hikes_gpx).setOnClickListener { pick() }
+    }
+
     fun show(on: Boolean) {
         page.isVisible = on
         if (!on) return
+        val kept = tracks.all()
         val all = RecordService.hikes(activity).all()
         val date = SimpleDateFormat(Words.tongue.date, Locale.ENGLISH) // in Slovak it has only numbers
-        activity.findViewById<TextView>(R.id.hikes_sums).put(
+        val sums = activity.findViewById<TextView>(R.id.hikes_sums)
+        sums.isVisible = all.isNotEmpty() || kept.isEmpty()
+        sums.put(
             if (all.isEmpty()) activity.getString(R.string.no_hikes)
             else activity.getString(R.string.hikes_sums, Words.distance(all.sumOf { it.metres }), Words.time(all.sumOf { it.seconds } / 60.0), Words.up(all.sumOf { if (it.ski) 0.0 else it.up })),
         )
-        rows.show(all.map { h -> Row("", h.name, listOfNotNull(date.format(Date(h.start)), Words.time(h.seconds / 60.0), sports[h.sport.ordinal]?.let(activity::getString)).joinToString(" · "), Words.distance(h.metres)) { open(h) } })
+        val ways = kept.map { t -> Row("⚑", t.name, listOfNotNull(date.format(Date(t.time)), R.string.by_bike.takeIf { t.sport == Sport.BIKE }?.let(activity::getString)).joinToString(" · "), Words.distance(t.metres)) { tracks.get(t.id)?.let(follow) } }
+        fun title(words: Int) = Row("", "", activity.getString(words)) {}
+        rows.show((if (ways.isEmpty()) emptyList() else listOf(title(R.string.tracks)) + ways + if (all.isEmpty()) emptyList() else listOf(title(R.string.tracks_hikes))) + all.map { h -> Row("", h.name, listOfNotNull(date.format(Date(h.start)), Words.time(h.seconds / 60.0), sports[h.sport.ordinal]?.let(activity::getString)).joinToString(" · "), Words.distance(h.metres)) { open(h) } })
     }
 }
 

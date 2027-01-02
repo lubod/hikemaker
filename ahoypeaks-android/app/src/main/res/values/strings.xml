@@ -4,7 +4,7 @@
     <!-- Which words Tongue.kt uses with these texts -->
     <string name="language">en</string>
     <string name="about">About and privacy</string>
-    <string name="about_text">Version %1$s\n\nPRIVACY\nThe app collects nothing and sends nothing about you to anybody. It has no accounts and no ads.\n• Internet: the app only downloads detailed maps and the weather from ahoypeaks.org. The files are the same for everybody and your position is not in the request.\n• Camera: the picture is only shown, never saved.\n• Position: it shows where you are; while recording and navigating the app uses it also with the screen off.\n• Recorded hikes stay in this phone until you delete them. They are not in the cloud backup. If you lose the phone, you lose them, so save the important ones as GPX.\n\nIN THE MOUNTAINS\nThe map and the navigation are only an aid. They know nothing about snow, avalanches or closures of the last days, and the weather is only a forecast. Follow the signs and the Mountain Rescue Service; the emergency number is 18\u00A0300 or 112.\n\nSOURCES\nHeights: ÚGKK SR, DMR 5.0 (CC BY 4.0), modified. Surroundings and Poland: AWS Terrain Tiles – EU-DEM produced using Copernicus data funded by the European Union, SRTM and GMTED2010 (U.S. Geological Survey).\nPlaces, trails and forests: © OpenStreetMap contributors, ODbL.\nStories: Wikipedia, CC BY-SA 4.0, shortened.\nWeather: MET Norway, CC BY 4.0.\n\nThe app is free software under GPL 3.0 or later, without any warranty. Source code: github.com/lubod/ahoypeaks.</string>
+    <string name="about_text">Version %1$s\n\nPRIVACY\nThe app collects nothing and sends nothing about you to anybody. It has no accounts and no ads.\n• Internet: the app only downloads detailed maps and the weather from ahoypeaks.org. The files are the same for everybody and your position is not in the request.\n• Camera: the picture is only shown, never saved.\n• Position: it shows where you are; while recording and navigating the app uses it also with the screen off.\n• Recorded hikes and routes from files stay in this phone until you delete them. They are not in the cloud backup. If you lose the phone, you lose them, so save the important ones as GPX.\n\nIN THE MOUNTAINS\nThe map and the navigation are only an aid. They know nothing about snow, avalanches or closures of the last days, and the weather is only a forecast. Follow the signs and the Mountain Rescue Service; the emergency number is 18\u00A0300 or 112.\n\nSOURCES\nHeights: ÚGKK SR, DMR 5.0 (CC BY 4.0), modified. Surroundings and Poland: AWS Terrain Tiles – EU-DEM produced using Copernicus data funded by the European Union, SRTM and GMTED2010 (U.S. Geological Survey).\nPlaces, trails and forests: © OpenStreetMap contributors, ODbL.\nStories: Wikipedia, CC BY-SA 4.0, shortened.\nWeather: MET Norway, CC BY 4.0.\n\nThe app is free software under GPL 3.0 or later, without any warranty. Source code: github.com/lubod/ahoypeaks.</string>
     <string name="about_privacy">Privacy policy</string>
     <string name="privacy_link" translatable="false">https://github.com/lubod/ahoypeaks/blob/main/ahoypeaks-android/PRIVACY.md</string>
     <string name="loading">Loading the maps…</string>
@@ -175,7 +175,7 @@
     <string name="names_small">in the camera and in the view from a place</string>
     <string name="ready">Done</string>
     <string name="howto">How it works</string>
-    <string name="howto_text">ROUTE\nTap the search and choose where you want to go. The route begins where you stand, or at the nearest trailhead when you are far away. Tap the line From to change it.\n\nAT HOME\nWalk the route in 3D: with your own eyes, from behind or from a drone. A finger turns the view, the circle on the left walks off the route.\n\nON THE TRAIL\nSet off: the map leads you, the voice tells you where to turn and the hike records itself, also with the screen off. One button ends everything and saves the hike.\n\nWHICH PEAK IS THAT?\nOpen the camera and point it at the mountains. When the names are beside the peaks, tap “Names do not fit?” and drag them where they belong.\n\nON THE BIKE\nSwitch to Bike at the top of the map: you will see cycle routes with their numbers. Tap one and ride the whole of it, or choose a place. The route prefers marked and quiet ways, and for a trekking bike it avoids rough surfaces. In national parks it keeps to roads and marked cycle routes, in forests to forest roads. The map often does not know how hard a way is, and a ban on a sign always holds.\n\nSKIING\nFrom 15 November to 30 April there is also a switch Skiing at the top, which opens Jasná. Choose the hardest piste you want and where you want to get: the route goes up by lifts and down by pistes. The voice tells you where to get on and where to turn, and when you miss a turn, it finds another way. Tap what is closed today to mark it. The boards and the staff of the resort have the last word.\n\nANY PLACE\nA finger held on the map chooses any point.</string>
+    <string name="howto_text">ROUTE\nTap the search and choose where you want to go. The route begins where you stand, or at the nearest trailhead when you are far away. Tap the line From to change it.\n\nAT HOME\nWalk the route in 3D: with your own eyes, from behind or from a drone. A finger turns the view, the circle on the left walks off the route.\n\nON THE TRAIL\nSet off: the map leads you, the voice tells you where to turn and the hike records itself, also with the screen off. One button ends everything and saves the hike.\n\nWHICH PEAK IS THAT?\nOpen the camera and point it at the mountains. When the names are beside the peaks, tap “Names do not fit?” and drag them where they belong.\n\nON THE BIKE\nSwitch to Bike at the top of the map: you will see cycle routes with their numbers. Tap one and ride the whole of it, or choose a place. The route prefers marked and quiet ways, and for a trekking bike it avoids rough surfaces. In national parks it keeps to roads and marked cycle routes, in forests to forest roads. The map often does not know how hard a way is, and a ban on a sign always holds.\n\nSKIING\nFrom 15 November to 30 April there is also a switch Skiing at the top, which opens Jasná. Choose the hardest piste you want and where you want to get: the route goes up by lifts and down by pistes. The voice tells you where to get on and where to turn, and when you miss a turn, it finds another way. Tap what is closed today to mark it. The boards and the staff of the resort have the last word.\n\nROUTE FROM A FILE\nA route from another app or from a friend comes as a GPX file. Open it in AhoyPeaks, or tap Open a GPX file under Hikes. The app compares it with the map, leads you along it and tells you where it leaves marked trails.\n\nANY PLACE\nA finger held on the map chooses any point.</string>
     <string name="accuracy">Accuracy and sources</string>
     <string name="accuracy_none">The position is not known now.</string>
     <string name="packs_title">Detailed maps of the mountains</string>
@@ -278,6 +278,7 @@
         <item>Track</item>
         <item>Path</item>
         <item>Cycleway</item>
+        <item>Off the ways on the map</item>
     </string-array>
     <!-- From the smoothest surface to the worst one -->
     <string-array name="surfaces">
@@ -285,6 +286,7 @@
         <item>firm surface</item>
         <item>rough surface</item>
         <item>mountain path</item>
+        <item>unknown</item>
     </string-array>
     <string-array name="bike_chips">
         <item>All</item>
@@ -364,4 +366,31 @@
         <item>Pistes</item>
         <item>Huts</item>
     </string-array>
+    <!-- Routes from files -->
+    <string name="open_gpx">Open a GPX file</string>
+    <string name="follow_gpx">Follow with AhoyPeaks</string>
+    <string name="gpx_reading">Reading the file…</string>
+    <string name="gpx_broken">This file cannot be read as a GPX route.</string>
+    <string name="gpx_empty">There is no route in the file, only single points or nothing.</string>
+    <string name="gpx_outside">This route lies outside our maps.</string>
+    <string name="gpx_part">A part of the route is far outside our maps and has been left out.</string>
+    <string name="gpx_which">Which route?</string>
+    <string name="no_files">The phone has no app for choosing files.</string>
+    <string name="tracks">Routes from files</string>
+    <string name="tracks_hikes">Recorded hikes</string>
+    <string name="track_name">Route from a file</string>
+    <string name="track_start">Start of the route</string>
+    <string name="track_replace">You are being led along another route. Replace it with this one?</string>
+    <string name="replace">Replace</string>
+    <string name="track_skiing">End the skiing first, then open the route.</string>
+    <string name="delete_track">Really delete the route “%1$s”? The file it comes from stays.</string>
+    <string name="marked_trail">%1$s trail</string>
+    <string name="on_marks">on marked trails %1$s</string>
+    <string name="off_marks">elsewhere %1$s</string>
+    <string name="route_before_track">The route begins %1$s from you.</string>
+    <string name="route_unmarked">%1$s is off marked trails and roads. In national parks you may walk only on marked ones.</string>
+    <string name="route_unknown">For %1$s our map does not know whether a bike may go there.</string>
+    <string name="route_against">Careful, %1$s goes against a one-way trail.</string>
+    <string name="route_outside">%1$s is outside our maps, there we know only the line from the file.</string>
+    <string name="route_straight">The file has no points for %1$s, there the route is only a straight line.</string>
 </resources>

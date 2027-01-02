@@ -61,7 +61,7 @@ class Guide(val plan: Plan) {
     private var wrongAt = 0.0
 
     /** The goals that are still ahead. */
-    fun left(): List<Place> = plan.goals.filterIndexed { i, _ -> plan.ends[i] > (done ?: 0.0) + 40 }.ifEmpty { listOf(plan.goals.last()) }
+    fun left(): List<Place> = plan.left(done ?: 0.0)
 
     /** The next turn or goal and the metres to it. */
     fun next(): Pair<Turn, Double>? = done?.let { s -> plan.turns.firstOrNull { it.at > s + 1 }?.let { it to it.at - s } }

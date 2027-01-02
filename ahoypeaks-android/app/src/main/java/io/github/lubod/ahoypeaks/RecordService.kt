@@ -189,7 +189,7 @@ class RecordService : Service(), LocationListener {
             val done = guide.done
             if (done == null || guide.astray) return context.getString(if (done == null) R.string.way_to_route else R.string.way_back, Words.distance(guide.away), Words.side(guide.side))
             val (turn, far) = guide.next() ?: return context.getString(R.string.route_reached)
-            return if (turn.last && guide.plan.sport != Sport.FOOT) context.getString(R.string.way_end_short, Words.distance(far), turn.goal!!.name)
+            return if (turn.last && (guide.plan.sport != Sport.FOOT || guide.plan.colorAfter(done) < 0)) context.getString(R.string.way_end_short, Words.distance(far), turn.goal!!.name)
             else if (turn.last) context.getString(R.string.way_end, Words.distance(far), turn.goal!!.name, Words.along(guide.plan.colorAfter(done)))
             else way(context, turn, far)
         }

@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -29,6 +30,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
+import androidx.core.content.IntentCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -36,6 +38,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.Executors
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -104,6 +109,10 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         if (uri != null && name != null) write(uri, name)
     }
 
+    private val opener = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) received(uri) }
+    /** A file that came before the maps were ready. */
+    private var waiting: Uri? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Words.use(this)
@@ -162,6 +171,8 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
             override fun handleOnBackPressed() = back()
         })
 
+        // After a turn of the phone or from the list of last apps it is the same old file again
+        if (savedInstanceState == null) sent(intent)?.let { waiting = it }
         message(getString(R.string.loading))
         worker.execute {
             val read = Maps.of(this)
@@ -177,7 +188,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         maps = read
         message(null)
         search = SearchPage(this, read).also { worker.execute(it::prepare) }
-        hikesPage = HikesPage(this) { hike ->
+        hikesPage = HikesPage(this, read.tracks!!, ::pick, ::follow) { hike ->
             show(Screen.MAP)
             page?.load(hike)
         }
@@ -190,6 +201,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         page = MapPage(this, read, prefs, packs, this)
         show(Screen.MAP)
         locate()
+        waiting?.let(::received)
     }
 
     private fun back() {
@@ -208,6 +220,82 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(MAP, false) && page != null) show(Screen.MAP)
+        sent(intent)?.let(::received)
+    }
+
+    // --- files with routes ---
+
+    /** A file that another app opens in this one or shares with it. */
+    private fun sent(intent: Intent): Uri? {
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        val uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> null
+        }
+        // Nobody may send this app to its own files
+        return uri?.takeIf { it.scheme == "content" }
+    }
+
+    private fun pick() {
+        // Programs call GPX files by many types, so the phone shows all of them
+        runCatching { opener.launch(arrayOf("*/*")) }.onFailure { tell(R.string.no_files) }
+    }
+
+    private fun tell(words: Int) {
+        AlertDialog.Builder(this).setMessage(words).setPositiveButton(R.string.close, null).show()
+    }
+
+    private fun received(uri: Uri) {
+        if (page == null) {
+            waiting = uri
+            return
+        }
+        waiting = null
+        message(getString(R.string.gpx_reading))
+        worker.execute {
+            val read = runCatching {
+                val name = runCatching { contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+                contentResolver.openInputStream(uri)!!.use { Gpx.read(Limited(it, LONGEST), (name ?: "").removeSuffix(".gpx").ifEmpty { getString(R.string.track_name) }) }
+            }.onFailure { android.util.Log.w("AhoyPeaks", "The file cannot be read", it) }
+            main.post {
+                if (isDestroyed) return@post
+                message(null)
+                val content = read.getOrNull() ?: return@post tell(R.string.gpx_broken)
+                when (content.ways.size) {
+                    0 -> tell(R.string.gpx_empty)
+                    1 -> keep(content, content.ways[0])
+                    else -> AlertDialog.Builder(this).setTitle(R.string.gpx_which)
+                        .setItems(content.ways.map { "${it.name} · ${Words.distance(it.metres)}" }.toTypedArray()) { _, i -> keep(content, content.ways[i]) }
+                        .setNegativeButton(R.string.cancel, null).show()
+                }
+            }
+        }
+    }
+
+    private fun keep(content: Gpx.Content, way: Gpx.Way) = worker.execute {
+        val track = runCatching { Track.of(maps.land, way, content.marks) }.onFailure { android.util.Log.w("AhoyPeaks", "The route cannot be used", it) }
+        val kept = track.getOrNull()?.let { t -> runCatching { maps.tracks!!.add(t) }.getOrNull() }
+        main.post {
+            if (isDestroyed) return@post
+            if (kept == null) return@post tell(if (track.isSuccess && track.getOrNull() == null) R.string.gpx_outside else R.string.gpx_broken)
+            if (track.getOrNull()?.cut == true) Toast.makeText(this, R.string.gpx_part, Toast.LENGTH_LONG).show()
+            follow(kept)
+        }
+    }
+
+    private fun follow(track: Track) {
+        search.close()
+        paper.close()
+        show(Screen.MAP)
+        page?.open(track)
+    }
+
+    /** No route is this long; what is longer would only fill the memory. */
+    private class Limited(from: InputStream, private var left: Long) : FilterInputStream(from) {
+        private fun count(n: Int) = n.also { if (it > 0) left -= it; if (left < 0) throw IOException("the file is too long") }
+        override fun read(): Int = super.read().also { if (it >= 0) count(1) }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = count(super.read(b, off, len))
     }
 
     override fun onResume() {
@@ -784,6 +872,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
     companion object {
         /** An intent with this opens the map. */
         const val MAP = "map"
+        private const val LONGEST = 40_000_000L // bytes of a file
         private const val SIDE = 430 // dp of a panel beside the picture
     }
 }

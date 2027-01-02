@@ -20,6 +20,7 @@ The app opens in the map. Three tabs lead to the **map**, the **camera** and the
 - **Route:** the quickest way over marked trails, also with stops: hours as on the yellow signs, kilometres, climb, profile, itinerary with the colours of the marks. It begins where the phone is, or at the nearest trailhead when the phone is far away; the lines *From* and *To* change it. It warns about chains, rungs and ladders and walks the gorges of the Slovak Paradise only in the allowed direction.
 - **Set off:** one button begins the navigation and the recording together, one ends both and saves the hike. A voice and trembling tell every turn with the colour of the marks, that the person has left the route or walks it the other way, and the goals, also with the screen off. The notification shows the next turn on the locked screen, the map turns by the direction of walking and a dashed line leads back to the route. The voice is the one of the phone and only such that works without the internet; without it the phone only trembles. It is possible to set off without a route too, and to choose one on the way.
 - **Bike:** the switch at the top of the map (*On foot*, *Bike* and in the winter *Skiing*) turns it into a map of 457 cycle routes with their numbers and colours. A tap on a route shows what it is called and where it leads; one button rides the whole of it, in either direction. A ride to any place prefers marked routes and quiet roads, and a trekking bike also good surfaces; a mountain bike takes what comes. The route says how much of it is asphalt, firm or rough, warns about main roads and about the end of the way where a bike may go, and its itinerary has the numbers from the boards. The voice speaks sooner than on foot and only where somebody could take another way. In national parks and reserves the network has only public roads, marked cycle routes and the forest roads that the parks themselves have opened to bikes; in forests it has only roads, as two Slovak laws say (see `tools/build_bike.py`).
+- **Routes from files:** a GPX file from another app or from a friend opens in AhoyPeaks (*Open with*, *Share*, or the button under *Hikes*) and leads like any other route, on foot or on the bike. The app cleans the line from the errors of the satellites and compares it with its map: where it goes along a marked trail or a cycle route, the itinerary and the voice name its colour, elsewhere the kind of the way. A file knows no junctions, so the app finds them itself from all the ways of the map. It says how much of the route is off marked trails, goes against a one-way trail or lies outside the maps, and takes the heights from the map. Files stay in the phone; who stands in the middle of a route goes on from there.
 - **Skiing:** between 15 November and 30 April the switch has *Skiing* too, which opens **Jasná** from anywhere. The winter map shows pistes in their colours with their numbers, lifts and stations. The route goes up by lifts and down by pistes that are not harder than the skier wants, with the time of every part. The voice tells where to get on, where to get off and every change of the piste, earlier than on foot; who misses a turn gets another way at once, also with the screen off. No public source says what is open, so the skier marks a closed lift or piste by a tap and the route avoids it until midnight. A day on the skis is saved with the descent only.
 - **Walk in 3D:** the land of the maps in 3D with forests, rocks, tarns, huts and the names of places. The person walks along the route, a recorded hike or freely by the stick from any place, 1 to 80 times faster than a hiker, seen by their own eyes, from behind or from a drone. The text says the turns as the navigation does, a finger on the profile jumps to another part. On a hike the person stands where the phone is.
 - **Camera:** outlines of the ridges and the names of the summits, huts, passes, tarns and sights that no terrain hides. A phone compass is often wrong by several degrees: after *Names do not fit?* the outline is dragged onto the real mountains, and the gyroscope keeps it in place. On a hike the camera shows the next turn.
@@ -30,7 +31,7 @@ The app opens in the map. Three tabs lead to the **map**, the **camera** and the
 
 Not done yet: the release in Google Play. What is ready for it and what is left is in [`PLAY.md`](PLAY.md), the privacy policy in [`PRIVACY.md`](PRIVACY.md).
 
-The routes follow data from OpenStreetMap. The app knows the trails that are closed in winter with their dates, goes around them when it can and warns when it cannot. It knows nothing about snow and closures of the last days. Lifts and pistes come from OpenStreetMap too, the times on them are estimates with a few minutes of waiting, and their usual hours may be old. Nine of ten forest tracks say nothing about bikes in OpenStreetMap and many have no surface there, so the app cannot know a ban on a sign or how bad a track is today. The turns are those of marked trails; paths without marks that branch off are on the map, but the voice does not mention them. On the Polish side there are no trails on the map.
+The routes follow data from OpenStreetMap. The app knows the trails that are closed in winter with their dates, goes around them when it can and warns when it cannot. It knows nothing about snow and closures of the last days. Lifts and pistes come from OpenStreetMap too, the times on them are estimates with a few minutes of waiting, and their usual hours may be old. Nine of ten forest tracks say nothing about bikes in OpenStreetMap and many have no surface there, so the app cannot know a ban on a sign or how bad a track is today. The turns of planned hikes are those of marked trails; paths without marks that branch off are on the map, but the voice does not mention them. In a route from a file it does, but where the file is not exact or the map does not know a way, a turn may be missing. On the Polish side there are no trails on the map.
 
 ## Build
 
@@ -38,7 +39,7 @@ Needs JDK 17 and the Android SDK (platform 36, its path in `local.properties` or
 
 ```bash
 cd ahoypeaks-android
-./gradlew testReleaseUnitTest   # 129 tests; pictures of the screens and of the 3D walk are in app/build/pictures
+./gradlew testReleaseUnitTest   # 148 tests; pictures of the screens and of the 3D walk are in app/build/pictures
 ./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 21 MB
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
@@ -60,6 +61,7 @@ The APK is signed with the debug key of the computer that builds it, the bundle 
 | `SkyView.kt` | Draws the outlines, the names and the drawn land |
 | `Network.kt`, `Line.kt` | Marked trails, the search for a route, its time, climb and itinerary |
 | `Plan.kt` | The route with its goals, stops and turns at the junctions of trails |
+| `Track.kt` | Routes from GPX files: reading, cleaning, comparing with the map, looking for junctions; where they are kept |
 | `Guide.kt`, `Voice.kt` | The navigation: finds the place on the route (also in serpentines, with a hidden Markov model), decides what to say and says it |
 | `Ski.kt` | Lifts, pistes and stations of ski resorts, what is closed today and the hardest piste somebody wants |
 | `Bike.kt` | Cycle routes, roads and tracks for the bike, the time on them and what a cyclist prefers |
@@ -68,7 +70,7 @@ The APK is signed with the debug key of the computer that builds it, the bundle 
 | `Maps.kt`, `MapPainter.kt` | Heights, cover and lines for the map, squares of the map drawn in the phone |
 | `MapView.kt`, `ProfileView.kt`, `MapPage.kt` | The map under the fingers, the profile and the page around them: tips, a place, the route, the hike on the way, a recorded hike |
 | `Tips.kt` | Ideas for hikes and rides and the nearest places where they begin |
-| `Pages.kt`, `Sheet.kt` | Search, recorded hikes and the menu; the panel at the lower edge and the card of a place |
+| `Pages.kt`, `Sheet.kt` | Search, recorded hikes with routes from files, and the menu; the panel at the lower edge and the card of a place |
 | `Hikes.kt`, `RecordService.kt` | Recording and navigation in the background, smoothing of the position, saved hikes, GPX |
 | `Walker.kt` | The person in the 3D walk and the camera behind them, without drawing |
 | `Scene.kt`, `Gl.kt` | Draws the 3D land, the person and the sky with OpenGL ES 3 |

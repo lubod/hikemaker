@@ -187,6 +187,16 @@ class Network(data: ByteArray, val sport: Sport = Sport.FOOT) {
         k, i, t, EAST + e[i] + (e[i + 1] - e[i]) * t, NORTH + n[i] + (n[i + 1] - n[i]) * t, h[i] + (h[i + 1] - h[i]) * t, away,
     )
 
+    /** Azimuth of the trail at a spot. */
+    fun azimuthAt(s: Spot): Double = kotlin.math.atan2((e[s.i + 1] - e[s.i]).toDouble(), (n[s.i + 1] - n[s.i]).toDouble())
+    /** Chains and closures at a spot, as Route knows them. */
+    fun markAt(s: Spot): Byte = mark[if (s.t < 0.5) s.i else s.i + 1]
+    fun oneway(edge: Int): Boolean = oneway[edge]
+
+    /** Minutes over an edge; a number under zero is a way that the network does not know, see Route.edgeAt. */
+    fun minutesOver(edge: Int, metres: Double, rise: Double): Double =
+        if (edge >= 0) minutes(edge, metres, rise) else if (sport == Sport.BIKE) Bike.minutes(metres, rise, Bike.SPEED[Bike.guess(-1 - edge)], Bike.guess(-1 - edge)) else Walk.minutes(metres, rise)
+
     private var dearDay = -1
     private var dear = FloatArray(0)
 
@@ -518,7 +528,18 @@ class Route(
         return time[i - 1] + (time[i] - time[i - 1]) * (distance - at[i - 1]) / (at[i] - at[i - 1])
     }
 
+    /** The edge that leads to a point. Under zero there is none: a way from a file leads over something else, whose kind is Bike.kind. */
     fun edgeAt(i: Int): Int = edge[i]
+
+    /** Metres of the pieces for which something holds; a piece has the number of the point to which it leads. */
+    fun metres(holds: (Int) -> Boolean): Double = (1 until size).sumOf { if (holds(it)) at[it] - at[it - 1] else 0.0 }
+
+    /** Metres against the direction in which a trail may be walked. */
+    val against: Double get() = metres { i ->
+        val k = edge[i]
+        val s = if (k < 0 || !net.oneway(k)) null else net.nearestOn(k, (e[i] + e[i - 1]) / 2, (n[i] + n[i - 1]) / 2, 60.0)
+        s != null && kotlin.math.cos(net.azimuthAt(s) - kotlin.math.atan2(e[i] - e[i - 1], n[i] - n[i - 1])) < -0.5
+    }
 
     /** The first point behind a distance. */
     fun after(distance: Double): Int = at.binarySearch(minOf(distance + 0.1, length)).let { if (it >= 0) it else -it - 1 }.coerceIn(1, size - 1)

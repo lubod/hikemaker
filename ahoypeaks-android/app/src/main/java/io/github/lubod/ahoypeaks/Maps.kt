@@ -2,6 +2,7 @@ package io.github.lubod.ahoypeaks
 
 import android.content.Context
 import android.util.LruCache
+import java.io.File
 import java.nio.ByteBuffer
 import java.util.zip.Inflater
 import kotlin.math.hypot
@@ -16,6 +17,8 @@ class Maps(files: Files, tiles: Tiles) {
     val lines by lazy { MapLines(files.read("map/lines.dat")) }
     val ski by lazy { Ski(files.read("map/ski.dat")) }
     val bike by lazy { Bike(files.read("map/bike.dat")) }
+    /** Ways from files that were opened in this phone. */
+    @Volatile var tracks: Tracks? = null
     /** Guideposts as places. */
     val posts: List<Place> = network.posts.map { Place(Kind.START, it.name, it.e, it.n, network.nearest(it.e, it.n, 60.0)?.h ?: 0.0, null, 0.0, POST) }
 
@@ -36,10 +39,10 @@ class Maps(files: Files, tiles: Tiles) {
         @Volatile internal var shared: Maps? = null
 
         /** Takes about a second for the first time, so not on the main thread. */
-        fun of(context: Context): Maps = shared ?: synchronized(this) {
+        fun of(context: Context): Maps = (shared ?: synchronized(this) {
             val assets = context.applicationContext.assets
             shared ?: Maps({ assets.open(it).use { f -> f.readBytes() } }, Packs.of(context)::read).also { shared = it }
-        }
+        }).also { it.tracks = Tracks(File(context.filesDir, "tracks")) }
     }
 }
 

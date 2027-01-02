@@ -14,6 +14,7 @@ Západné a Vysoké Tatry, Nízke Tatry, Slovenský raj a Malé Karpaty od Deví
 • Lyžovanie v Jasnej: v zime sa mapa zmení na lanovky a zjazdovky. Vyber najťažšiu zjazdovku, po ktorej chceš ísť, a aplikácia ťa vedie lanovkami hore a zjazdovkami dole, povie každú odbočku, a keď ju prejdeš, nájde inú cestu. Čo je dnes zatvorené, označíš ťuknutím.
 • 3D prechádzka: postava prejde tvoju trasu krajinou s lesmi, skalami a plesami. Pozeráš sa jej očami, zozadu alebo z dronu a môžeš sa aj voľne túlať.
 • Navigácia: vyrazíš jedným ťuknutím. Slovenský hlas a vibrovanie povedia odbočku a farbu značky, aj keď je obrazovka zhasnutá. Keď zídeš z trasy, ukáže cestu späť.
+• Trasy zo súborov: otvor GPX z inej aplikácie alebo od kamaráta. Aplikácia ho porovná s mapou, hlasom ťa po ňom vedie a povie, kde trasa opúšťa značené chodníky.
 • Nahrávanie túry: začne samo, keď vyrazíš. Dĺžka, čas v pohybe, prevýšenie a profil. Túru si uložíš ako GPX.
 • Zaujímavosti: názvy, história a povesti viac než 2 000 miest zo slovenskej Wikipédie.
 

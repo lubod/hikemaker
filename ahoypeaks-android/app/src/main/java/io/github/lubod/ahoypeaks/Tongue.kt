@@ -73,24 +73,25 @@ object English : Tongue(
         }.trim()
     }
 
-    private fun cycle(s: Stretch) = "the " + (s.way?.let { "${if (it.color < 4) colors[it.color] + " " else ""}cycle route ${Words.said(it)}".trim() } ?: ROADS[s.kind - Bike.ROAD])
+    private fun cycle(s: Stretch) = "the " + (if (s.color >= 0) "${colors[s.color]} trail" else s.way?.let { "${if (it.color < 4) colors[it.color] + " " else ""}cycle route ${Words.said(it)}".trim() } ?: ROADS[s.kind - Bike.ROAD])
 
-    override fun riding(s: Stretch) = "along ${cycle(s)}"
+    override fun riding(s: Stretch) = if (s.kind == Bike.NONE) OFF else "along ${cycle(s)}"
 
     override fun ride(t: Turn, s: Stretch): String {
         val a = Math.toDegrees(t.angle)
         val side = if (a < 0) "left" else "right"
-        val way = (if (t.stays) "along " else "onto ") + cycle(s)
+        val way = if (s.kind == Bike.NONE) ", $OFF" else (if (t.stays) " along " else " onto ") + cycle(s)
         return when {
-            t.fork -> "keep $side $way"
-            abs(a) < 30 -> "straight on $way"
-            abs(a) < 55 -> "slightly $side $way"
-            abs(a) < 130 -> "$side $way"
-            t.goal != null && abs(a) > 150 -> "back $way"
-            else -> "sharp $side $way"
+            t.fork -> "keep $side$way"
+            abs(a) < 30 -> "straight on$way"
+            abs(a) < 55 -> "slightly $side$way"
+            abs(a) < 130 -> "$side$way"
+            t.goal != null && abs(a) > 150 -> "back$way"
+            else -> "sharp $side$way"
         }
     }
 
+    private const val OFF = "off the ways on the map"
     private val ROADS = listOf("road", "track", "path", "cycleway")
     private val LIFTS = listOf("gondola", "funicular", "chairlift", "drag lift", "moving carpet")
     private val LEVELS = listOf("very easy", "blue", "red", "black")
@@ -191,13 +192,13 @@ object Slovak : Tongue(
         }.trim()
     }
 
-    override fun riding(s: Stretch) = "po " + (s.way?.let { "${if (it.color < 4) along[it.color] + " " else ""}cyklotrase ${Words.said(it)}".trim() } ?: ALONG[s.kind - Bike.ROAD])
+    override fun riding(s: Stretch) = if (s.kind == Bike.NONE) OFF else "po " + (if (s.color >= 0) along[s.color] else s.way?.let { "${if (it.color < 4) along[it.color] + " " else ""}cyklotrase ${Words.said(it)}".trim() } ?: ALONG[s.kind - Bike.ROAD])
 
     /** "vľavo na červenú cyklotrasu 5571" */
     override fun ride(t: Turn, s: Stretch): String {
         val a = Math.toDegrees(t.angle)
         val side = if (a < 0) "vľavo" else "vpravo"
-        val way = if (t.stays || t.fork) riding(s) else "na " + (s.way?.let { "${if (it.color < 4) ONTO[it.color] + " " else ""}cyklotrasu ${Words.said(it)}".trim() } ?: ROADS[s.kind - Bike.ROAD])
+        val way = if (t.stays || t.fork || s.kind == Bike.NONE) riding(s) else "na " + (s.way?.let { "${if (it.color < 4) ONTO[it.color] + " " else ""}cyklotrasu ${Words.said(it)}".trim() } ?: ROADS[s.kind - Bike.ROAD])
         return when {
             t.fork -> "drž sa $side, $way"
             abs(a) < 30 -> "rovno $way"
@@ -208,6 +209,7 @@ object Slovak : Tongue(
         }
     }
 
+    private const val OFF = "mimo ciest na mape"
     private val ONTO = listOf("červenú", "modrú", "zelenú", "žltú")
     private val ROADS = listOf("cestu", "lesnú či poľnú cestu", "chodník", "cyklochodník")
     private val ALONG = listOf("ceste", "lesnej či poľnej ceste", "chodníku", "cyklochodníku")
