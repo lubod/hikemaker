@@ -373,6 +373,13 @@ class AppTest : Phone() {
         picture("app_hikes")
         shadowOf(find<ListView>(R.id.hikes_list)).performItemClick(0)
         waitFor("the hike again") { find<View>(R.id.map_page).isVisible && title == saved.name }
+        // From it straight to the map
+        click(R.id.tab_map)
+        assertEquals("Kam odtiaľto", title)
+        assertTrue(find<View>(R.id.tab_map).isSelected && !find<View>(R.id.map_back).isVisible)
+        click(R.id.tab_hikes)
+        shadowOf(find<ListView>(R.id.hikes_list)).performItemClick(0)
+        waitFor("the hike once more") { find<View>(R.id.map_page).isVisible && title == saved.name }
         action("Zmazať")
         press(android.app.AlertDialog.BUTTON_POSITIVE)
         assertTrue(hikes.all().isEmpty())

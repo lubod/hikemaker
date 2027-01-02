@@ -715,6 +715,11 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         if (line != null) fit(line)
     }
 
+    /** Closes an opened hike and stays on the map. */
+    fun leaveHike() {
+        if (viewed != null) view(null, null)
+    }
+
     private fun askToDelete(hike: Hikes.Saved) {
         AlertDialog.Builder(activity).setMessage(activity.getString(R.string.delete_question, hike.name))
             .setPositiveButton(R.string.delete) { _, _ ->

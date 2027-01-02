@@ -123,7 +123,10 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         sky.onDrag = ::drag
         sky.onPinch = ::pinch
         sky.onPlace = ::showPlace
-        click(R.id.tab_map) { show(Screen.MAP) }
+        click(R.id.tab_map) {
+            page?.leaveHike()
+            show(Screen.MAP)
+        }
         click(R.id.tab_camera) { camera() }
         click(R.id.tab_hikes) { hikes() }
         click(R.id.map_menu) {
