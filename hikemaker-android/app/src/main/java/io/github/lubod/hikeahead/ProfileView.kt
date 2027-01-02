@@ -79,7 +79,7 @@ class ProfileView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         var k = 1
         while (k * every < km * 0.97) {
             val v = k++ * every
-            canvas.drawText((if (every < 1) "%.1f".format(v).replace('.', ',') else "${v.toInt()}") + if (k == 2) " km" else "", x(v * 1000), height - 4 * density, text)
+            canvas.drawText((if (every < 1) Words.decimal("%.1f", v) else "${v.toInt()}") + if (k == 2) " km" else "", x(v * 1000), height - 4 * density, text)
         }
         val area = shape ?: Path().also { p ->
             p.moveTo(x(0.0), bottom)
