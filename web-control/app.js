@@ -1,13 +1,13 @@
 (() => {
   'use strict';
 
-  const PREFS_KEY = 'hikemaker_ctl_prefs';
+  const PREFS_KEY = 'hikeahead_ctl_prefs';
   const POLL_INTERVAL_MS = 4000;
   const API_BASE =
     window.location.port === '8087'
       ? ''
       : window.location.protocol === 'https:'
-      ? '/hikemaker/ctl' // behind the login gateway
+      ? '/hikemaker/ctl' // behind the login gateway, which still knows the old name
       : `${window.location.protocol}//${window.location.hostname}:8087`;
 
   const statusBadge = document.getElementById('statusBadge');
@@ -38,7 +38,7 @@
 
   function loadPrefs() {
     try {
-      const raw = localStorage.getItem(PREFS_KEY);
+      const raw = localStorage.getItem(PREFS_KEY) ?? localStorage.getItem('hikemaker_ctl_prefs'); // from before the game was renamed
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' ? parsed : null;
@@ -245,7 +245,7 @@
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-HikeMaker-Control': '1',
+          'X-HikeAhead-Control': '1',
         },
         body: body ? JSON.stringify(body) : '{}',
       };
@@ -281,17 +281,17 @@
   startBtn.addEventListener('click', () => {
     const cfg = readFormConfig();
     savePrefs(cfg);
-    runAction('/api/start', cfg, 'Spúšťam HikeMaker 3D…', 'HikeMaker 3D beží — môžeš ho otvoriť cez HTTPS.');
+    runAction('/api/start', cfg, 'Spúšťam HikeAhead 3D…', 'HikeAhead 3D beží — môžeš ho otvoriť cez HTTPS.');
   });
 
   stopBtn.addEventListener('click', () => {
-    runAction('/api/stop', null, 'Zastavujem HikeMaker 3D…', 'Hra bola zastavená.');
+    runAction('/api/stop', null, 'Zastavujem HikeAhead 3D…', 'Hra bola zastavená.');
   });
 
   restartBtn.addEventListener('click', () => {
     const cfg = readFormConfig();
     savePrefs(cfg);
-    runAction('/api/restart', cfg, 'Reštartujem HikeMaker 3D…', 'Hra bola reštartovaná s novými nastaveniami.');
+    runAction('/api/restart', cfg, 'Reštartujem HikeAhead 3D…', 'Hra bola reštartovaná s novými nastaveniami.');
   });
 
   refreshLogsBtn.addEventListener('click', (e) => {
