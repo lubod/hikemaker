@@ -12,9 +12,10 @@ enum class Kind(val key: String, val symbol: String, val reach: Double, val weig
 }
 
 /** `ground` is the height of the terrain, `written` the one from the map, `alone` the metres to the nearest higher summit. */
-class Place(val kind: Kind, val name: String, val e: Double, val n: Double, val ground: Double, val written: Int?, val alone: Double, val note: String) {
+open class Place(val kind: Kind, val name: String, val e: Double, val n: Double, val ground: Double, val written: Int?, val alone: Double, val note: String) {
     val height: Int get() = written ?: ground.toInt()
     val plain: String by lazy { plain(name) }
+    open val sign: String get() = kind.symbol
 
     companion object {
         /** Reads places.tsv made by tools/build_places.py and sights.tsv made by tools/build_facts.py. */

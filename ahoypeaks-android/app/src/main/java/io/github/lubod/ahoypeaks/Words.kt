@@ -36,7 +36,12 @@ object Words {
 
     fun up(up: Double): String = "↑$GAP${metres((up / 10).roundToInt() * 10)}"
 
-    fun climb(up: Double, down: Double): String = "${up(up)}$GAP↓$GAP${metres((down / 10).roundToInt() * 10)}"
+    fun down(down: Double): String = "↓$GAP${metres((down / 10).roundToInt() * 10)}"
+
+    fun climb(up: Double, down: Double): String = "${up(up)}$GAP${down(down)}"
+
+    /** "8:30" from minutes of the day. */
+    fun clock(minutes: Int): String = String.format(Locale.ROOT, "%d:%02d", minutes / 60, minutes % 60)
 
     fun sums(s: Recorder.Sums): String = "${distance(s.metres)} · ${time(s.seconds / 60.0)} · ${climb(s.up, s.down)}"
 
@@ -56,12 +61,13 @@ object Words {
     fun wholeSide(azimuth: Double): String = tongue.wholeSides[number(azimuth)]
 
     /** The way behind a turn: "left on the blue trail". */
-    fun turn(t: Turn): String = tongue.turn(t)
+    fun turn(t: Turn): String = t.run?.let { tongue.ski(t, it) } ?: tongue.turn(t)
 
     fun arrow(t: Turn): String {
         val a = Math.toDegrees(t.angle)
         return when {
             t.last -> "⚑"
+            t.run?.lift != null -> if (t.down) "⇣" else "⇡"
             t.fork -> if (a < 0) "↖" else "↗"
             // The same limits as in the words
             abs(a) < 30 -> "↑"

@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         message(getString(R.string.loading))
         worker.execute {
             val read = Maps.of(this)
+            if (Ski.season(MapPage.today())) read.ski
             main.post { if (!isDestroyed) loaded(read) }
             read.facts // so that the first place does not wait for them
         }
@@ -718,7 +719,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
     override fun search(hint: Int, goal: Place?, extra: List<Row>, then: (Place) -> Unit) {
         val at = position.fix?.takeIf { page?.covered == true }?.let { Utm.fromDegrees(it.latitude, it.longitude) }
         val near = goal?.let { Utm.Point(it.e, it.n) } ?: at ?: page!!.map.middle
-        search.show(hint, near, at != null && goal == null, goal != null, extra, then)
+        search.show(hint, near, at != null && goal == null, goal != null, page?.resort, extra, then)
     }
 
     override fun hikes() = show(Screen.HIKES)

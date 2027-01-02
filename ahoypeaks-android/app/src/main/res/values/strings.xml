@@ -175,7 +175,7 @@
     <string name="names_small">in the camera and in the view from a place</string>
     <string name="ready">Done</string>
     <string name="howto">How it works</string>
-    <string name="howto_text">ROUTE\nTap the search and choose where you want to go. The route begins where you stand, or at the nearest trailhead when you are far away. Tap the line From to change it.\n\nAT HOME\nWalk the route in 3D: with your own eyes, from behind or from a drone. A finger turns the view, the circle on the left walks off the route.\n\nON THE TRAIL\nSet off: the map leads you, the voice tells you where to turn and the hike records itself, also with the screen off. One button ends everything and saves the hike.\n\nWHICH PEAK IS THAT?\nOpen the camera and point it at the mountains. When the names are beside the peaks, tap “Names do not fit?” and drag them where they belong.\n\nANY PLACE\nA finger held on the map chooses any point.</string>
+    <string name="howto_text">ROUTE\nTap the search and choose where you want to go. The route begins where you stand, or at the nearest trailhead when you are far away. Tap the line From to change it.\n\nAT HOME\nWalk the route in 3D: with your own eyes, from behind or from a drone. A finger turns the view, the circle on the left walks off the route.\n\nON THE TRAIL\nSet off: the map leads you, the voice tells you where to turn and the hike records itself, also with the screen off. One button ends everything and saves the hike.\n\nWHICH PEAK IS THAT?\nOpen the camera and point it at the mountains. When the names are beside the peaks, tap “Names do not fit?” and drag them where they belong.\n\nSKIING\nIn the winter the map of the Low Tatras has a switch On foot and Skiing, which opens Jasná. Choose the hardest piste you want and where you want to get: the route goes up by lifts and down by pistes. The voice tells you where to get on and where to turn, and when you miss a turn, it finds another way. Tap what is closed today to mark it. The boards and the staff of the resort have the last word.\n\nANY PLACE\nA finger held on the map chooses any point.</string>
     <string name="accuracy">Accuracy and sources</string>
     <string name="accuracy_none">The position is not known now.</string>
     <string name="packs_title">Detailed maps of the mountains</string>
@@ -216,6 +216,31 @@
     <string name="tomorrow">Tomorrow</string>
     <string name="avalanches">Avalanche forecast</string>
     <string name="avalanches_small">laviny.sk, the page of the mountain rescue</string>
+    <string name="on_foot">On foot</string>
+    <string name="on_skis">Skiing</string>
+    <string name="search_ski">Station, lift or piste…</string>
+    <string name="station">Lift station</string>
+    <string name="hardest">The hardest piste you want</string>
+    <string name="blue">Blue</string>
+    <string name="red">Red</string>
+    <string name="black">Black</string>
+    <string name="ski_top">%1$s and back</string>
+    <string name="ski_sums">%1$s down · %2$s</string>
+    <string name="ski_day">%1$s, skiing</string>
+    <string name="running">What is open today</string>
+    <string name="running_small">tap what is closed on the map</string>
+    <string name="is_shut">Closed today</string>
+    <string name="is_open">It is open</string>
+    <string name="lift_hours">usually\u00A0%1$s\u00A0–\u00A0%2$s</string>
+    <string name="ski_going">● Recording the skiing: %1$s</string>
+    <string name="recording_ski">Recording the skiing</string>
+    <string name="end_title_ski">End the skiing?</string>
+    <string name="lift_late">%1$s usually runs only from %2$s to %3$s.</string>
+    <string name="no_route_ski">Lifts and pistes do not lead there from here now.</string>
+    <string name="route_before_ski">The start is %1$s from the nearest lift or piste.</string>
+    <string name="route_after_ski">The finish is %1$s from the nearest lift or piste.</string>
+    <string name="way_end_ski">⚑ %1$s to %2$s</string>
+    <string name="say_start_ski">It is %1$s to the finish, about %2$s. First %3$s.</string>
     <!-- In the order of Sky in Weather.kt -->
     <string-array name="skies">
         <item>clear</item>
@@ -255,5 +280,36 @@
         <item>Huts</item>
         <item>Water</item>
         <item>With a story</item>
+    </string-array>
+    <!-- In the order of Lift in Ski.kt -->
+    <string-array name="lifts">
+        <item>Cable car</item>
+        <item>Funicular</item>
+        <item>Chairlift</item>
+        <item>Drag lift</item>
+        <item>Moving carpet</item>
+    </string-array>
+    <!-- By the level of the piste -->
+    <string-array name="pistes">
+        <item>Very easy piste</item>
+        <item>Blue piste</item>
+        <item>Red piste</item>
+        <item>Black piste</item>
+    </string-array>
+    <!-- When blue is not enough, and when red is not -->
+    <string-array name="harder">
+        <item>Blue pistes alone do not lead there, a red one is needed too.</item>
+        <item>There is no way there without a black piste.</item>
+    </string-array>
+    <string-array name="allow">
+        <item>Allow red</item>
+        <item>Allow black</item>
+    </string-array>
+    <string-array name="ski_chips">
+        <item>All</item>
+        <item>Stations</item>
+        <item>Lifts</item>
+        <item>Pistes</item>
+        <item>Huts</item>
     </string-array>
 </resources>

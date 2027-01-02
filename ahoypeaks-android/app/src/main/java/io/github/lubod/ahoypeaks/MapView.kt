@@ -36,9 +36,25 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     var maps: Maps? = null
         set(value) {
             field = value
-            painter = value?.let { MapPainter(it, density) }
-            invalidate()
+            repaint()
         }
+    /** The ski resort whose lifts and pistes are shown over a winter map, with those that are closed today. */
+    var resort: Ski.Resort? = null
+        private set
+
+    fun ski(resort: Ski.Resort?, closed: Set<Int>) {
+        this.resort = resort
+        this.closed = closed
+        repaint()
+    }
+
+    private var closed: Set<Int> = emptySet()
+
+    /** The old squares stay until the new ones are painted. */
+    private fun repaint() {
+        painter = maps?.let { MapPainter(it, density, if (resort == null) null else it.ski, closed) }
+        anew()
+    }
     /** A tap on a name, or on the empty map with null. */
     var onPlace: (Place?) -> Unit = {}
     /** A long press on the map. */
@@ -91,6 +107,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     var route: Route? = null
         set(value) {
             field = value
+            ridden = value?.takeIf { it.net.ski }?.let { r -> maps?.ski?.legs(r)?.map { it.run }?.toSet() } ?: emptySet()
             invalidate()
         }
     var track: Line? = null
@@ -103,6 +120,8 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             field = value
             invalidate()
         }
+    /** The lifts and pistes of the route. */
+    private var ridden: Set<Run> = emptySet()
     /** A point shown by the finger on the profile. */
     var pointer: Line.Spot? = null
         set(value) {
@@ -290,9 +309,12 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         canvas.save()
         canvas.rotate(Math.toDegrees(-top).toFloat(), width / 2f, height / 2f)
         squares(canvas)
+        // Of dozens of lines only those of the route should be seen first
+        if (resort != null && route != null) canvas.drawColor(0x8CF2F5FA.toInt())
+        (chosen as? SkiPlace)?.run?.let { glow(canvas, it) }
         // The colour of the marks to follow is in the middle of the route
         route?.let { along(canvas, it, ROUTE, BAND, 7f) }
-        track?.let { along(canvas, it, 0xE0FFFFFF.toInt(), TRACK, 4f) }
+        track?.let { along(canvas, it, 0xE0FFFFFF.toInt(), if (resort == null) TRACK else ON_SNOW, 4f) }
         route?.let { ends(canvas, it) }
         turn?.let { ring(canvas, xOf(it.e), yOf(it.n), 11f, GOLD) }
         lead?.let(::leadOver)?.let { canvas.drawPath(it, stroke) }
@@ -300,7 +322,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         names(canvas)
         canvas.save()
         canvas.rotate(Math.toDegrees(-top).toFloat(), width / 2f, height / 2f)
-        chosen?.let { ring(canvas, xOf(it.e), yOf(it.n), 13f, 0xFFC62828.toInt()) }
+        chosen?.takeIf { (it as? SkiPlace)?.run == null }?.let { ring(canvas, xOf(it.e), yOf(it.n), 13f, 0xFFC62828.toInt()) }
         pointer?.let {
             fill.color = Color.WHITE
             canvas.drawCircle(xOf(it.e), yOf(it.n), 9 * density, fill)
@@ -401,14 +423,35 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         }
     }
 
+    /** The chosen lift or piste. */
+    private fun glow(canvas: Canvas, run: Run) {
+        val net = maps!!.ski.network
+        visible.rewind()
+        for (k in run.edges) for (i in net.first[k] until net.first[k + 1]) {
+            val x = xOf(net.e[i] + Network.EAST)
+            val y = yOf(net.n[i] + Network.NORTH)
+            if (i == net.first[k]) visible.moveTo(x, y) else visible.lineTo(x, y)
+        }
+        stroke.color = 0xFF3A3000.toInt()
+        stroke.strokeWidth = 9 * density
+        canvas.drawPath(visible, stroke)
+        stroke.color = GOLD
+        stroke.strokeWidth = 7 * density
+        canvas.drawPath(visible, stroke)
+        stroke.color = MapPainter.PISTES[run.color]
+        stroke.strokeWidth = 3 * density
+        canvas.drawPath(visible, stroke)
+    }
+
     private val visible = Path()
-    private val marks = Array(MapPainter.TRAILS.size) { Path() }
+    private val marks = Array(MapPainter.PISTES.size) { Path() }
 
     /** Only what is on the screen is made into a path, a whole day's walk would be slow. Parts of a route are sorted by the colour of their marks. */
     private fun along(canvas: Canvas, line: Line, edge: Int, band: Int, width: Float) {
         visible.rewind()
         marks.forEach { it.rewind() }
-        val network = if (line is Route) maps?.network else null
+        val network = (line as? Route)?.net
+        val colors = if (network?.ski == true) MapPainter.PISTES else MapPainter.TRAILS
         val m = 20 * density
         val reach = reach()
         val left = reach.left - m
@@ -422,7 +465,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         for (i in 1 until line.size) {
             val x = xOf(line.e[i])
             val y = yOf(line.n[i])
-            val color = network?.color((line as Route).edgeAt(i)) ?: 0
+            val color = network?.color(line.edgeAt(i)) ?: 0
             if (abs(x - lx) + abs(y - ly) < 2 && i < line.size - 1 && color == last) continue
             if (max(x, lx) > left && min(x, lx) < right && max(y, ly) > above && min(y, ly) < below) {
                 if (!drawing) visible.moveTo(lx, ly)
@@ -444,7 +487,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         stroke.strokeWidth = width * density
         canvas.drawPath(visible, stroke)
         if (network != null) for ((i, path) in marks.withIndex()) if (!path.isEmpty) {
-            stroke.color = MapPainter.TRAILS[i]
+            stroke.color = colors[i]
             stroke.strokeWidth = 3 * density
             canvas.drawPath(path, stroke)
         }
@@ -534,7 +577,11 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     fun names(): List<String> = shown.map { it.place.name }
 
     /** Importance of a place at a scale of `dp` metres in a dp, 0 when it is not shown. */
-    private fun rank(p: Place, dp: Double): Double = when (p.kind) {
+    private fun rank(p: Place, dp: Double): Double = if (p is SkiPlace) {
+        val run = p.run
+        if (run == null) (if (dp > 40) 0.0 else if (p === resort?.base || p === resort?.top) 5.0 else 4.0)
+        else if (run.ref.isEmpty() || dp > 24 || route != null && run !in ridden) 0.0 else 2.5 + min(1.0, run.metres / 4000)
+    } else when (p.kind) {
         Kind.PEAK -> if (p.alone > dp * 40) ln(p.alone / dp) / ln(10.0) + (if (p.note.isEmpty()) 0.0 else 0.6) else 0.0
         Kind.HUT -> if (dp < 45) 2.9 else 0.0
         Kind.START -> when {
@@ -560,11 +607,14 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             if (p.e < west || p.e > east || p.n < south || p.n > north) return
             val (x, y) = turned(xOf(p.e), yOf(p.n))
             if (x < leftInset || x > width || y < 0 || y > height - bottomInset) return
-            val r = if (p === chosen) 9.0 else rank(p, dp)
+            val r = if (p === chosen) 9.0 else if (resort == null || p is SkiPlace) rank(p, dp) else winter(p, dp)
             if (r > 0) found.add(r to p)
         }
         maps!!.places.forEach(::look)
-        if (dp < 7) maps!!.posts.forEach(::look)
+        resort?.let { r ->
+            r.stations.forEach(::look)
+            r.runs.forEach { look(it.place) }
+        } ?: if (dp < 7) maps!!.posts.forEach(::look) else Unit
         found.sortByDescending { it.first }
         text.textAlign = Paint.Align.CENTER
         // Places under the buttons and the scale stay without names
@@ -576,6 +626,11 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         for ((_, p) in found) {
             if (shown.size >= 60) break
             val (x, y) = turned(xOf(p.e), yOf(p.n))
+            val run = (p as? SkiPlace)?.run
+            if (run != null) {
+                badge(canvas, p, run, x, y, taken)
+                continue
+            }
             val post = p.note == Maps.POST
             text.textSize = (if (post) 11f else 13f) * font
             val wide = text.measureText(p.name) / 2
@@ -589,17 +644,54 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
                 canvas.drawCircle(x, y, 4 * density, fill)
                 fill.color = 0xFF5A4630.toInt()
                 canvas.drawCircle(x, y, 2.8f * density, fill)
+            } else if (p is SkiPlace) {
+                fill.color = Color.WHITE
+                canvas.drawCircle(x, y, 5.5f * density, fill)
+                fill.color = MapPainter.PISTES[Ski.LIFT]
+                canvas.drawCircle(x, y, 3.8f * density, fill)
             } else if (p.kind != Kind.START) {
                 text.textSize = 14 * font
                 halo(canvas, p.kind.symbol, x, y + 5 * font, color)
             }
             text.textSize = (if (post) 11f else 13f) * font
-            val line = y + (if (post) 16 else if (p.kind == Kind.START) 5 else 19) * font
+            val line = y + (if (post) 16 else if (p is SkiPlace) 18 else if (p.kind == Kind.START) 5 else 19) * font
             halo(canvas, p.name, x, line, color)
             if (!post && p.kind != Kind.START && p.height > 0) {
                 text.textSize = 11 * font
                 halo(canvas, "${p.height}", x, line + 12 * font, color)
             }
+        }
+    }
+
+    /** In the winter only what a skier looks for is left: summits, huts and villages, all behind the stations. */
+    private fun winter(p: Place, dp: Double): Double = when (p.kind) {
+        Kind.PEAK, Kind.HUT -> rank(p, dp).coerceAtMost(2.0)
+        Kind.START -> if (p.note == "Mesto") rank(p, dp) else 0.0
+        else -> 0.0
+    }
+
+    /** The number of a piste or a lift on its colour, as on the boards at the pistes. */
+    private fun badge(canvas: Canvas, p: Place, run: Run, x: Float, y: Float, taken: ArrayList<RectF>) {
+        text.textSize = 12 * font
+        val wide = max(text.measureText(run.ref) / 2 + 5 * density, 10 * density)
+        val b = RectF(x - wide, y - 9 * font, x + wide, y + 9 * font)
+        if (taken.any { RectF.intersects(it, b) }) return
+        taken.add(b)
+        shown.add(Name(p, x, y, b))
+        fill.color = Color.WHITE
+        canvas.drawRoundRect(b.left - 1.5f * density, b.top - 1.5f * density, b.right + 1.5f * density, b.bottom + 1.5f * density, 6 * density, 6 * density, fill)
+        fill.color = MapPainter.PISTES[run.color]
+        canvas.drawRoundRect(b, 5 * density, 5 * density, fill)
+        text.style = Paint.Style.FILL
+        text.color = Color.WHITE
+        canvas.drawText(run.ref, x, y + 4.3f * font, text)
+        if (run.edges[0] in closed) {
+            stroke.color = Color.WHITE
+            stroke.strokeWidth = 4 * density
+            canvas.drawLine(b.left, b.bottom, b.right, b.top, stroke)
+            stroke.color = 0xFFD72328.toInt()
+            stroke.strokeWidth = 2 * density
+            canvas.drawLine(b.left, b.bottom, b.right, b.top, stroke)
         }
     }
 
@@ -652,7 +744,9 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         override fun onSingleTapConfirmed(ev: MotionEvent): Boolean {
             performClick()
             val near = shown.filter { it.box.contains(ev.x, ev.y) || hypot(it.x - ev.x, it.y - ev.y) < 26 * density }.minByOrNull { hypot(it.x - ev.x, it.y - ev.y) }
-            onPlace(near?.place)
+            // A lift or a piste can be tapped anywhere
+            val (x, y) = upright(ev.x, ev.y)
+            onPlace(near?.place ?: if (resort == null) null else maps?.ski?.at(eastAt(x), northAt(y), 18 * density * mpp)?.place)
             return true
         }
 
@@ -694,6 +788,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         private const val BAND = 0xFFF0DCF7.toInt()
         private const val GOLD = 0xFFE8A800.toInt()
         private const val TRACK = 0xFF212121.toInt()
+        const val ON_SNOW = 0xFFF57C00.toInt() // a black track would look like a piste
         private val COLORS = mapOf(
             Kind.PEAK to 0xFF4E3420.toInt(), Kind.HUT to 0xFF8E1B1B.toInt(), Kind.PASS to 0xFF5A4630.toInt(),
             Kind.WATER to 0xFF1B5E8C.toInt(), Kind.SIGHT to 0xFF6A1B7A.toInt(), Kind.START to 0xFF202020.toInt(),

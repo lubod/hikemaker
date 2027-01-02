@@ -14,6 +14,7 @@ class Maps(files: Files, tiles: Tiles) {
     val network = Network(files.read("map/network.dat"))
     val relief = Relief(land, files)
     val lines by lazy { MapLines(files.read("map/lines.dat")) }
+    val ski by lazy { Ski(files.read("map/ski.dat")) }
     /** Guideposts as places. */
     val posts: List<Place> = network.posts.map { Place(Kind.START, it.name, it.e, it.n, network.nearest(it.e, it.n, 60.0)?.h ?: 0.0, null, 0.0, POST) }
 

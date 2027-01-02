@@ -40,7 +40,11 @@ class Guide(val plan: Plan) {
     var reached = false
         private set
 
-    private val tracker = Tracker(plan.route)
+    /** On skis everything comes sooner, pistes are wide and nobody goes back up them. */
+    private val skiing = plan.legs != null
+    private val soon = if (skiing) 250.0 else 120.0 // metres before a turn
+    private val now = if (skiing) 60.0 else 20.0
+    private val tracker = Tracker(plan.route, plan.legs)
     private var lastTime = 0L
     private val told = IntArray(plan.turns.size) { if (plan.turns[it].goal != null) SAID_SOON else 0 }
     private var outs = 0
@@ -55,6 +59,9 @@ class Guide(val plan: Plan) {
     private var wrong = false
     private var low = 0.0
     private var wrongAt = 0.0
+
+    /** The goals that are still ahead. */
+    fun left(): List<Place> = plan.goals.filterIndexed { i, _ -> plan.ends[i] > (done ?: 0.0) + 40 }.ifEmpty { listOf(plan.goals.last()) }
 
     /** The next turn or goal and the metres to it. */
     fun next(): Pair<Turn, Double>? = done?.let { s -> plan.turns.firstOrNull { it.at > s + 1 }?.let { it to it.at - s } }
@@ -73,11 +80,16 @@ class Guide(val plan: Plan) {
         // Near a goal people walk around as they like
         val home = before != null && plan.goals.any { hypot(it.e - e, it.n - n) < AROUND }
         // To be on the route again a person has to come nearer than where they left it
-        astray = d > (25 + accuracy * 1.5).coerceIn(35.0, 75.0) * (if (before == null || off) 0.6 else 1.0) && !(home && d < AROUND)
+        astray = d > (if (skiing) (45 + accuracy * 1.5).coerceIn(60.0, 110.0) else (25 + accuracy * 1.5).coerceIn(35.0, 75.0)) * (if (before == null || off) 0.6 else 1.0) && !(home && d < AROUND)
         if (reached) return null
         if (astray) {
             if (before == null) {
-                if (pointed) return null
+                // Somebody skis elsewhere than the way to the route leads
+                val elsewhere = skiing && pointed && d > offAway + 150 && d < 1500 && time - offAt > 15_000
+                if (pointed && !elsewhere) return null
+                offAt = time
+                offAway = d
+                if (elsewhere) return Say(Signal.OFF, metres = d, side = side)
                 pointed = true
                 return Say(Signal.TO_ROUTE, metres = d, side = side)
             }
@@ -119,7 +131,7 @@ class Guide(val plan: Plan) {
             return Say(Signal.WRONG)
         }
         top = max(top, s)
-        backs = if (s < top - 50 && tracker.backwards() > 0.9) backs + 1 else 0
+        backs = if (!skiing && s < top - 50 && tracker.backwards() > 0.9) backs + 1 else 0
         if (backs >= 3) {
             backs = 0
             wrong = true
@@ -131,9 +143,9 @@ class Guide(val plan: Plan) {
         for ((i, t) in plan.turns.withIndex()) {
             val far = t.at - s
             if (told[i] == SAID_NOW || far < -40 || far < 0 && t.goal == null) continue
-            if (far > SOON) break
-            val following = plan.turns.getOrNull(i + 1)?.takeIf { it.at - t.at < SOON }
-            if (far <= if (t.goal != null) 25.0 else NOW) {
+            if (far > soon) break
+            val following = plan.turns.getOrNull(i + 1)?.takeIf { it.at - t.at < soon }
+            if (far <= if (t.goal != null) max(25.0, now) else now) {
                 told[i] = SAID_NOW
                 if (following != null && told[i + 1] == 0) told[i + 1] = SAID_SOON
                 if (t.last) reached = true
@@ -141,7 +153,7 @@ class Guide(val plan: Plan) {
             }
             if (told[i] == 0) {
                 told[i] = SAID_SOON
-                if (far > NOW + 20) return Say(Signal.SOON, t, metres = far)
+                if (far > now + 20) return Say(Signal.SOON, t, metres = far)
             }
             break // what comes later has to wait
         }
@@ -154,8 +166,6 @@ class Guide(val plan: Plan) {
     }
 
     private companion object {
-        const val SOON = 120.0 // metres before a turn
-        const val NOW = 20.0
         const val AROUND = 100.0
         const val SAID_SOON = 1
         const val SAID_NOW = 2
@@ -165,22 +175,28 @@ class Guide(val plan: Plan) {
 /**
  * Finds out where on the route a person is. In serpentines and on a way there and back the nearest point jumps from one part of
  * the route to another, so this keeps the chances of all its pieces, separately for walking on and for walking back, and moves
- * them as fast as people walk (a hidden Markov model).
+ * them as fast as people walk (a hidden Markov model). Nobody skis back up, but skiers stand in queues at the lifts: for them the
+ * second chance is that of standing. Lifts go close to pistes, but nobody gets on or off in the middle of them.
  */
-private class Tracker(route: Route) {
+private class Tracker(route: Route, legs: List<Leg>?) {
+    private val skiing = legs != null
+    private val fastest = if (skiing) 24.0 else 4.0 // metres per second
+    private val usual = if (skiing) 14.0 else 2.0
     private val count = (route.length / CELL).toInt() + 1
     private val e = DoubleArray(count) { route.spot(it * CELL).e }
     private val n = DoubleArray(count) { route.spot(it * CELL).n }
     private var on = FloatArray(count)
     private var back = FloatArray(count)
     private val end = route.length
+    private val lift = BooleanArray(count) { i -> legs != null && legs.any { it.run.lift != null && i * CELL > it.from && i * CELL < it.to } }
+    private var lost = 0.0 // seconds for which the positions have not fitted what is believed
 
     init {
         // People mostly begin at the start, and rather on the way there than on the way back
         for (i in 0 until count) {
             on[i] = (2f - i.toFloat() / count) / count
             if (i * CELL < 100) on[i] += 1f / minOf(count, (100 / CELL).toInt())
-            back[i] = on[i] * 0.05f
+            back[i] = on[i] * if (skiing) 1f else 0.05f
         }
     }
 
@@ -199,6 +215,7 @@ private class Tracker(route: Route) {
             back[i] *= fits
             sum += on[i] + back[i]
         }
+        lost = if (sum < 3 * LOST) lost + seconds else 0.0
         for (i in 0 until count) {
             on[i] = (on[i] / sum).toFloat()
             back[i] = (back[i] / sum).toFloat()
@@ -206,12 +223,12 @@ private class Tracker(route: Route) {
     }
 
     private fun walk(seconds: Double) {
-        // Every speed up to 2 m/s is as likely, a faster one less
-        val steps = FloatArray((FASTEST * seconds / CELL).toInt() + 2)
+        // Every usual speed is as likely, a faster one less
+        val steps = FloatArray((fastest * seconds / CELL).toInt() + 2)
         var all = 0f
         for (j in 0 until SPEEDS) {
-            val speed = j * FASTEST / SPEEDS
-            val chance = if (speed <= 2) 1f else 0.15f
+            val speed = j * fastest / SPEEDS
+            val chance = if (speed <= usual) 1f else 0.15f
             val far = speed * seconds / CELL
             val k = far.toInt()
             steps[k] += chance * (1 - (far - k).toFloat())
@@ -223,7 +240,20 @@ private class Tracker(route: Route) {
         for (i in 0 until count) {
             // Who goes on from the end is no longer there. Otherwise all the chances would gather at the end while somebody waits at the start of a round trip
             if (on[i] > NOTHING) for ((k, w) in steps.withIndex()) if (i + k < count) newOn[i + k] += on[i] * w / all
-            if (back[i] > NOTHING) for ((k, w) in steps.withIndex()) newBack[maxOf(i - k, 0)] += back[i] * w / all
+            if (!skiing && back[i] > NOTHING) for ((k, w) in steps.withIndex()) newBack[maxOf(i - k, 0)] += back[i] * w / all
+        }
+        if (skiing) {
+            val change = minOf(0.3, 0.015 * seconds).toFloat()
+            // Only from a piste to a piste, unless it is clear that the person is somewhere else
+            val jump = lost > 10
+            val skis = if (jump) 1.0 else (0 until count).sumOf { if (lift[it]) 0.0 else (on[it] + back[it]).toDouble() }
+            val anywhere = (1e-5 * seconds / count * skis).toFloat()
+            for (i in 0 until count) {
+                val stood = back[i]
+                back[i] = stood * (1 - change) + on[i] * change
+                on[i] = newOn[i] * (1 - change) + stood * change + if (jump || !lift[i]) anywhere else 0f
+            }
+            return
         }
         val turning = minOf(0.3, 0.002 * seconds).toFloat()
         val returning = minOf(0.5, 0.01 * seconds).toFloat()
@@ -255,7 +285,6 @@ private class Tracker(route: Route) {
         const val CELL = 4.0 // metres
         const val LOST = 1e-4
         const val NOTHING = 1e-9f
-        const val FASTEST = 4.0 // metres per second
         const val SPEEDS = 40
     }
 }

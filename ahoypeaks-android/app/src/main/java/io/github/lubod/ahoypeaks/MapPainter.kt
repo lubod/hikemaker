@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathDashPathEffect
 import android.graphics.RectF
 import java.util.Calendar
 import kotlin.math.floor
@@ -14,7 +15,7 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /** Draws squares of the map: shaded land with its cover, contours, water, roads and marked trails. `density` is pixels per dp. */
-class MapPainter(private val maps: Maps, private val density: Float) {
+class MapPainter(private val maps: Maps, private val density: Float, /** Winter with pistes and lifts. */ private val ski: Ski? = null, private val closed: Set<Int> = emptySet()) {
     private fun line(color: Int, width: Float, vararg dash: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
@@ -24,6 +25,7 @@ class MapPainter(private val maps: Maps, private val density: Float) {
         if (dash.isNotEmpty()) pathEffect = DashPathEffect(FloatArray(dash.size) { dash[it] * density }, 0f)
     }
 
+    private val covers = if (ski == null) COVER else WINTER
     private val today = Calendar.getInstance().let { (it.get(Calendar.MONTH) + 1) * 100 + it.get(Calendar.DAY_OF_MONTH) }
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
     private val contour = line(0x55895A2B, 0.6f)
@@ -63,7 +65,11 @@ class MapPainter(private val maps: Maps, private val density: Float) {
         val margin = 8 * density * mpp
         val all = maps.lines.inside(west - margin, north - SIZE * mpp - margin, west + SIZE * mpp + margin, north + margin)
         lines(canvas, all, k, west, north, mpp)
-        trails(canvas, k, west, north, mpp, margin)
+        if (ski == null) trails(canvas, k, west, north, mpp, margin) else {
+            trails(canvas, max(k, 5), west, north, mpp, margin)
+            canvas.drawColor(0x59F7FAFF) // under the snow everything is paler
+            pistes(canvas, ski, k, west, north, mpp, margin)
+        }
         return bitmap
     }
 
@@ -94,7 +100,7 @@ class MapPainter(private val maps: Maps, private val density: Float) {
             var blue = 0
             var count = 0
             for (i in max(0, r - soft)..min(side - 1, r + soft)) for (j in max(0, c - soft)..min(side - 1, c + soft)) {
-                val cover = COVER[w.cover[i * side + j].toInt()]
+                val cover = covers[w.cover[i * side + j].toInt()]
                 red += cover shr 16 and 255
                 green += cover shr 8 and 255
                 blue += cover and 255
@@ -188,6 +194,52 @@ class MapPainter(private val maps: Maps, private val density: Float) {
         by[MapLines.LIFT]?.let { canvas.drawPath(it, lift) }
     }
 
+    private val pisteEdge = line(0xF2FFFFFF.toInt(), 5.4f)
+    private val pistes = PISTES.map { line(it, 3.4f) }
+    private val liftEdge = line(0xE6FFFFFF.toInt(), 4.2f)
+    private val cable = line(PISTES[Ski.LIFT], 1.8f)
+    private val barred = line(0xF2FFFFFF.toInt(), 2.6f, 5f, 4f)
+    private val arrows = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.WHITE
+        strokeWidth = 1.2f * density
+        pathEffect = PathDashPathEffect(Path().apply { // a small arrow down the piste
+            for (side in intArrayOf(-1, 1)) {
+                moveTo(-1.6f * density, side * 1.7f * density)
+                lineTo(1.2f * density, 0f)
+                lineTo(-0.2f * density, 0f)
+                lineTo(-3f * density, side * 1.7f * density)
+                close()
+            }
+        }, 46 * density, 23 * density, PathDashPathEffect.Style.ROTATE)
+    }
+
+    private fun pistes(canvas: Canvas, ski: Ski, k: Int, west: Double, north: Double, mpp: Double, margin: Double) {
+        val w = west - margin
+        val s = north - SIZE * mpp - margin
+        val e = west + SIZE * mpp + margin
+        val n = north + margin
+        for (a in ski.surfaces) if (a.touches(w, s, e, n)) {
+            water.color = PISTES[a.level] and 0xFFFFFF or 0x38000000
+            canvas.drawPath(Path().also { add(it, a.e, a.n, 0, a.e.size, west, north, mpp) }, water)
+        }
+        val net = ski.network
+        val found = (0 until net.edges).filter { ski.runs[it] != null && net.touches(it, w, s, e, n) }.sortedByDescending { net.color(it) != Ski.LIFT }
+        val ways = found.map { edge -> Path().also { add(it, net.e, net.n, net.first[edge], net.first[edge + 1], west, north, mpp) } }
+        for ((i, edge) in found.withIndex()) if (net.color(edge) != Ski.LIFT) canvas.drawPath(ways[i], pisteEdge)
+        for ((i, edge) in found.withIndex()) {
+            val color = net.color(edge)
+            if (color == Ski.LIFT) {
+                canvas.drawPath(ways[i], liftEdge)
+                canvas.drawPath(ways[i], cable)
+            } else {
+                canvas.drawPath(ways[i], pistes[color])
+                if (k <= 3) canvas.drawPath(ways[i], arrows)
+            }
+            if (edge in closed) canvas.drawPath(ways[i], barred)
+        }
+    }
+
     private fun trails(canvas: Canvas, k: Int, west: Double, north: Double, mpp: Double, margin: Double) {
         val net = maps.network
         val found = (0 until net.edges).filter { net.touches(it, west - margin, north - SIZE * mpp - margin, west + SIZE * mpp + margin, north + margin) }
@@ -246,6 +298,9 @@ class MapPainter(private val maps: Maps, private val density: Float) {
         val TRAILS = intArrayOf(0xFFD92B2B.toInt(), 0xFF1F5FBF.toInt(), 0xFF2A8A38.toInt(), 0xFFF2B400.toInt()) // red, blue, green, yellow as in network.dat
         /** Land beyond the maps, forest, dwarf pine, grass, scree, rock, fields and meadows, houses. */
         private val COVER = intArrayOf(0xE6E7E1, 0xC6DDAE, 0xD6E3B4, 0xEBEFCB, 0xE2DED6, 0xD3CFC9, 0xF6F2DC, 0xE9D9CF)
+        private val WINTER = intArrayOf(0xEEF0F2, 0xC9D8CD, 0xDAE5DD, 0xF2F6F8, 0xE6E9EE, 0xD6DAE1, 0xF7F9FA, 0xE6DAD4)
+        /** Pistes by their level, then lifts and ways on foot. */
+        val PISTES = intArrayOf(0xFF1E9646.toInt(), 0xFF1464D7.toInt(), 0xFFD72328.toInt(), 0xFF161616.toInt(), 0xFF3C3C46.toInt(), 0xFF8A8A92.toInt())
         /** The coarsest level every kind of line is drawn at, in the order of MapLines. */
         private val UNTIL = intArrayOf(7, 4, 3, 2, 6, 3, 6, 5, 7)
     }

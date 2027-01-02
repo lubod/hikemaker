@@ -5,8 +5,8 @@ import java.util.PriorityQueue
 import kotlin.math.hypot
 import kotlin.math.max
 
-/** Marked trails of all maps, cut at the places where they meet. Made by tools/build_map.py. */
-class Network(data: ByteArray) {
+/** Marked trails of all maps, cut at the places where they meet. Made by tools/build_map.py. Lifts and pistes are another such network, see Ski. */
+class Network(data: ByteArray, val ski: Boolean = false) {
     class Post(val name: String, val e: Double, val n: Double)
 
     /** A point on a trail: between the points i and i + 1 of the arrays. */
@@ -24,14 +24,14 @@ class Network(data: ByteArray) {
     private val colorOf: ByteArray
     private val mask: ByteArray
     private val oneway: BooleanArray
-    private val slower: FloatArray
-    private val from: IntArray
-    private val to: IntArray
+    private val slower: FloatArray // on lifts and pistes metres per second
+    val from: IntArray
+    val to: IntArray
     /** Edge k has the points first[k] until first[k + 1]. */
     val first: IntArray
     val e: FloatArray // from EAST and NORTH, exact to centimetres
     val n: FloatArray
-    private val h: FloatArray
+    val h: FloatArray
     private val mark: ByteArray
     private val box: FloatArray
     val posts: List<Post>
@@ -68,7 +68,7 @@ class Network(data: ByteArray) {
             colorOf[k] = b.get()
             mask[k] = b.get()
             oneway[k] = b.get().toInt() != 0
-            slower[k] = (b.get().toInt() and 0xFF) / 100f
+            slower[k] = (b.get().toInt() and 0xFF) / (if (ski) 10f else 100f)
             from[k] = b.int
             to[k] = b.int
             val count = b.short.toInt() and 0xFFFF
@@ -139,7 +139,13 @@ class Network(data: ByteArray) {
     fun touches(edge: Int, west: Double, south: Double, east: Double, north: Double): Boolean =
         box[edge * 4] + EAST <= east && box[edge * 4 + 2] + EAST >= west && box[edge * 4 + 1] + NORTH <= north && box[edge * 4 + 3] + NORTH >= south
 
-    private fun minutes(edge: Int, i: Int, j: Int): Double = Walk.minutes(hypot(e[j] - e[i], n[j] - n[i]).toDouble(), (h[j] - h[i]).toDouble()) * slower[edge]
+    private fun minutes(edge: Int, i: Int, j: Int): Double = minutes(edge, hypot(e[j] - e[i], n[j] - n[i]).toDouble(), (h[j] - h[i]).toDouble())
+
+    private fun minutes(edge: Int, metres: Double, rise: Double): Double = when {
+        !ski -> Walk.minutes(metres, rise) * slower[edge]
+        color(edge) == Ski.LIFT -> metres / slower[edge] / 60
+        else -> metres / slower[edge] / 60 + max(0.0, rise) / 8 // with the skis on the shoulder
+    }
 
     /** The nearest trail within `limit` metres. */
     fun nearest(pe: Double, pn: Double, limit: Double): Spot? {
@@ -151,6 +157,9 @@ class Network(data: ByteArray) {
         }
         return found
     }
+
+    /** The point of one trail nearest to a place. */
+    fun nearestOn(edge: Int, pe: Double, pn: Double, limit: Double): Spot? = onEdge(edge, pe, pn, limit)
 
     private fun onEdge(k: Int, pe: Double, pn: Double, limit: Double): Spot? {
         if (!touches(k, pe - limit, pn - limit, pe + limit, pn + limit)) return null
@@ -256,13 +265,41 @@ class Network(data: ByteArray) {
         val starts = spots(fromE, fromN)
         val ends = spots(toE, toN)
         return starts.keys.filter { it in ends }.sortedBy { starts.getValue(it).away + ends.getValue(it).away }
-            .firstNotNullOfOrNull { way(starts.getValue(it), ends.getValue(it), dear(day)) }
+            .firstNotNullOfOrNull { way(listOf(starts.getValue(it)), listOf(ends.getValue(it)), dear(day)) }
     }
 
-    private fun way(a: Spot, b: Spot, dear: FloatArray): Route? {
+    /**
+     * The quickest way over lifts and pistes from anything that is near the start to anything near the goal.
+     * `dear` says how many times longer an edge seems; those with CLOSED_TODAY are not used at all, but who is `there` already may go down them.
+     */
+    fun skiRoute(fromE: Double, fromN: Double, toE: Double, toN: Double, dear: FloatArray, there: Boolean): Route? {
+        val starts = around(fromE, fromN, dear)
+        // Who stands on a piste that is too hard has to go down it at least to the next one
+        val least = (starts.minOfOrNull { it.away } ?: REACH) - 20
+        val here = if (!there) emptyList() else (0 until edges).filter { dear[it] >= CLOSED_TODAY && color(it) < Ski.LIFT }.mapNotNull { onEdge(it, fromE, fromN, AT_STATION) }.filter { it.away < least }
+        return way(starts + here, around(toE, toN, dear), dear, 1 / 60f)
+    }
+
+    private fun around(pe: Double, pn: Double, dear: FloatArray): List<Spot> {
+        val all = (0 until edges).filter { dear[it] < CLOSED_TODAY }.mapNotNull { onEdge(it, pe, pn, REACH) }
+        // Nobody gets on or off a lift on its way
+        val (lifts, pistes) = all.partition { color(it.edge) == Ski.LIFT }
+        val stations = lifts.filter { s -> s.away < AT_STATION && intArrayOf(first[s.edge], first[s.edge + 1] - 1).any { hypot(EAST + e[it] - s.e, NORTH + n[it] - s.n) < AT_STATION } }
+        // High over the land there is only the lift itself
+        val riding = lifts.filter { it.away < ON_LIFT }
+        if (riding.isNotEmpty() && pistes.none { it.away < 2 * ON_LIFT }) return riding
+        // At a station people walk around, elsewhere there may be a wood between two pistes
+        val some = (stations + pistes).ifEmpty { lifts }
+        val least = some.minOfOrNull { it.away } ?: return some
+        return some.filter { it.away <= if (stations.isEmpty()) least + 20 else max(AT_STATION, least + 20) }
+    }
+
+    /** From the best of the starts to the best of the ends; a metre to them on foot takes `walk` minutes. */
+    private fun way(starts: List<Spot>, ends: List<Spot>, dear: FloatArray, walk: Float = 0f): Route? {
         fun there(k: Int) = there[k] * dear[k]
         fun back(k: Int) = back[k] * dear[k]
         fun partly(s: Spot, along: Boolean) = minutesFrom(s, along) * dear[s.edge]
+        fun far(s: Spot) = (s.away * walk).toFloat()
         val best = FloatArray(links.size) { Float.MAX_VALUE }
         val by = IntArray(links.size) { -1 } // the edge that leads to a node
         val queue = PriorityQueue<Pair<Float, Int>>(compareBy { it.first })
@@ -273,9 +310,12 @@ class Network(data: ByteArray) {
                 queue.add(time to node)
             }
         }
-        val begin = partly(a, true)
-        reach(to[a.edge], begin, START)
-        if (!oneway[a.edge]) reach(from[a.edge], partly(a, false), START_BACK)
+        // Under START there are two numbers for every start: along its edge and back
+        for ((i, a) in starts.withIndex()) {
+            val seems = if (dear[a.edge] >= CLOSED_TODAY) 1f else dear[a.edge]
+            reach(to[a.edge], far(a) + minutesFrom(a, true) * seems, START - 2 * i)
+            if (!oneway[a.edge]) reach(from[a.edge], far(a) + minutesFrom(a, false) * seems, START - 2 * i - 1)
+        }
         while (queue.isNotEmpty()) {
             val (time, node) = queue.poll()!!
             if (time > best[node]) continue
@@ -285,20 +325,26 @@ class Network(data: ByteArray) {
             }
         }
         // The last edge is entered at one of its ends, or it is the first one too
-        val viaFrom = best[from[b.edge]] + there(b.edge) - partly(b, true)
-        val viaTo = if (oneway[b.edge]) Float.MAX_VALUE else best[to[b.edge]] + back(b.edge) - partly(b, false)
-        val direct = if (a.edge == b.edge) {
-            val forward = b.i + b.t >= a.i + a.t
-            if (forward) begin - partly(b, true) else if (oneway[a.edge]) Float.MAX_VALUE else partly(a, false) - partly(b, false)
-        } else Float.MAX_VALUE
-        if (minOf(viaFrom, viaTo, direct) > 1e6f) return null
+        class Found(val time: Float, val start: Spot?, val goal: Spot, val viaFrom: Boolean)
+        val last = ends.flatMap { b ->
+            listOfNotNull(
+                Found(best[from[b.edge]] + there(b.edge) - partly(b, true) + far(b), null, b, true),
+                if (oneway[b.edge]) null else Found(best[to[b.edge]] + back(b.edge) - partly(b, false) + far(b), null, b, false),
+            ) + starts.filter { it.edge == b.edge }.mapNotNull { a ->
+                if (b.i + b.t >= a.i + a.t) Found(partly(a, true) - partly(b, true) + far(a) + far(b), a, b, true)
+                else if (oneway[a.edge]) null else Found(partly(a, false) - partly(b, false) + far(a) + far(b), a, b, false)
+            }
+        }.sortedBy { if (it.start == null) 1 else 0 }.minByOrNull { it.time }?.takeIf { it.time < 1e6f } ?: return null
+        val b = last.goal
         val made = Maker()
-        made.add(a.edge, a)
-        if (direct <= viaFrom && direct <= viaTo) {
+        val a: Spot
+        if (last.start != null) {
+            a = last.start
+            made.add(a.edge, a)
             made.between(a.edge, a.i + a.t, b.i + b.t)
         } else {
             val edgesBack = ArrayList<Pair<Int, Boolean>>() // and whether along the edge
-            var node = if (viaFrom <= viaTo) from[b.edge] else to[b.edge]
+            var node = if (last.viaFrom) from[b.edge] else to[b.edge]
             while (by[node] >= 0) {
                 val k = by[node]
                 // A loop has the same node at both ends; then the quicker way round was taken
@@ -306,19 +352,22 @@ class Network(data: ByteArray) {
                 edgesBack.add(k to along)
                 node = if (along) from[k] else to[k]
             }
-            made.between(a.edge, a.i + a.t, if (by[node] == START) first[a.edge + 1] - 1.0 else first[a.edge].toDouble())
+            val begun = START - by[node]
+            a = starts[begun / 2]
+            made.add(a.edge, a)
+            made.between(a.edge, a.i + a.t, if (begun % 2 == 0) first[a.edge + 1] - 1.0 else first[a.edge].toDouble())
             for ((k, along) in edgesBack.asReversed()) {
-                val last = first[k + 1] - 1.0
-                if (along) made.between(k, first[k].toDouble(), last) else made.between(k, last, first[k].toDouble())
+                val end = first[k + 1] - 1.0
+                if (along) made.between(k, first[k].toDouble(), end) else made.between(k, end, first[k].toDouble())
             }
-            made.between(b.edge, if (viaFrom <= viaTo) first[b.edge].toDouble() else first[b.edge + 1] - 1.0, b.i + b.t)
+            made.between(b.edge, if (last.viaFrom) first[b.edge].toDouble() else first[b.edge + 1] - 1.0, b.i + b.t)
         }
         made.add(b.edge, b)
         return made.route(a.away, b.away)
     }
 
-    /** A place where a route comes to other trails: its point and the azimuths of those it does not take. */
-    class Junction(val i: Int, val others: List<Double>)
+    /** A place where a route comes to other trails: its point and the azimuths of those it does not take, which are `edges`. */
+    class Junction(val i: Int, val others: List<Double>, val node: Int, val edges: List<Int>)
 
     fun junctions(r: Route): List<Junction> {
         val found = ArrayList<Junction>()
@@ -329,15 +378,21 @@ class Network(data: ByteArray) {
             fun here(point: Int) = hypot(EAST + e[point] - r.e[i], NORTH + n[point] - r.n[i]) < 0.5
             val node = if (here(first[come])) from[come] else if (here(first[come + 1] - 1)) to[come] else continue
             val others = ArrayList<Double>()
+            val taken = ArrayList<Int>()
             for (k in links[node].distinct()) {
                 if (k == come || k == go) continue
+                // Pistes that only end here do not lead anywhere
+                if (!ski || from[k] == node || !oneway[k]) taken.add(k)
                 if (from[k] == node) others.add(azimuth(k, true))
                 if (to[k] == node) others.add(azimuth(k, false))
             }
-            if (others.isNotEmpty()) found.add(Junction(i, others))
+            if (others.isNotEmpty()) found.add(Junction(i, others, node, taken))
         }
         return found
     }
+
+    /** Where an edge leads from one of its ends. */
+    fun azimuth(k: Int, node: Int): Double = azimuth(k, from[k] == node)
 
     /** Where an edge leads from its start, or from its end back. */
     private fun azimuth(k: Int, along: Boolean): Double {
@@ -368,11 +423,13 @@ class Network(data: ByteArray) {
         private val ph = ArrayList<Float>()
         private val edge = ArrayList<Int>() // that leads to the point
         private val aid = ArrayList<Byte>()
+        private val time = ArrayList<Float>() // minutes from the last point
 
         fun add(k: Int, s: Spot) = put(k, s.e, s.n, s.h.toFloat(), 0)
 
         private fun put(k: Int, x: Double, y: Double, height: Float, m: Byte) {
             if (pe.isNotEmpty() && hypot(pe.last() - x, pn.last() - y) < 0.05) return
+            time.add(if (pe.isEmpty()) 0f else minutes(k, hypot(pe.last() - x, pn.last() - y), (height - ph.last()).toDouble()).toFloat())
             pe.add(x)
             pn.add(y)
             ph.add(height)
@@ -393,8 +450,9 @@ class Network(data: ByteArray) {
                 ph.add(ph[0])
                 edge.add(edge[0])
                 aid.add(0)
+                time.add(0f)
             }
-            return Route(pe.toDoubleArray(), pn.toDoubleArray(), ph.toFloatArray(), edge.toIntArray(), aid.toByteArray(), FloatArray(pe.size) { slower[edge[it]] }, periods, before, after)
+            return Route(pe.toDoubleArray(), pn.toDoubleArray(), ph.toFloatArray(), edge.toIntArray(), aid.toByteArray(), time.toFloatArray(), this@Network, before, after)
         }
     }
 
@@ -404,7 +462,10 @@ class Network(data: ByteArray) {
         private const val REACH = 3000.0
         private const val CLOSED = 4f
         private const val START = -2
-        private const val START_BACK = -3
+        /** An edge that seems so long is not used. */
+        const val CLOSED_TODAY = 1e12f
+        private const val AT_STATION = 60.0
+        private const val ON_LIFT = 25.0
     }
 }
 
@@ -415,10 +476,10 @@ object Walk {
 
 /** A planned way. `before` and `after` are the metres from its ends to the places it joins, away from marked trails. */
 class Route(
-    e: DoubleArray, n: DoubleArray, h: FloatArray, private val edge: IntArray, private val mark: ByteArray, private val slower: FloatArray, private val periods: List<Network.Period>,
-    val before: Double, val after: Double,
+    e: DoubleArray, n: DoubleArray, h: FloatArray, private val edge: IntArray, private val mark: ByteArray, /** Minutes from the last point. */ private val minutes: FloatArray,
+    /** Where its edges belong. */ val net: Network, val before: Double, val after: Double,
 ) : Line(e, n, h) {
-    private val time = DoubleArray(size).also { for (i in 1 until size) it[i] = it[i - 1] + Walk.minutes(at[i] - at[i - 1], (h[i] - h[i - 1]).toDouble()) * slower[i] }
+    private val time = DoubleArray(size).also { for (i in 1 until size) it[i] = it[i - 1] + minutes[i] }
 
     /** Minutes of walking from a distance to the end. */
     fun minutes(from: Double = 0.0): Double = time.last() - timeAt(from)
@@ -444,14 +505,15 @@ class Route(
         val all = LinkedHashMap<Network.Period, Double>()
         for (i in 1 until size) {
             val k = mark[i].toInt() and 0xFF shr 2
-            if (k > 0 && k == mark[i - 1].toInt() and 0xFF shr 2) all.merge(periods[k - 1], at[i] - at[i - 1], Double::plus)
+            if (k > 0 && k == mark[i - 1].toInt() and 0xFF shr 2) all.merge(net.periods[k - 1], at[i] - at[i - 1], Double::plus)
         }
         return all
     }
 
     /** This way and then the next one. */
     operator fun plus(next: Route): Route = Route(
-        e + next.e, n + next.n, h + next.h, edge + next.edge, mark + next.mark, slower + next.slower, periods, before, next.after,
+        e + next.e, n + next.n, h + next.h, edge + next.edge, mark + next.mark,
+        minutes + next.minutes.copyOf().also { it[0] = Walk.minutes(hypot(next.e[0] - e.last(), next.n[0] - n.last()), (next.h[0] - h.last()).toDouble()).toFloat() }, net, before, next.after,
     )
 
     class Stop(val name: String, val at: Double, val height: Int, val minutes: Double)

@@ -11,7 +11,9 @@ import kotlin.math.hypot
 class Step(val e: Double, val n: Double, val h: Double, val time: Long)
 
 /** Puts a hike together from positions. They come from the service on one thread and are read from another. */
-class Recorder(private val heightAt: (e: Double, n: Double) -> Double) {
+class Recorder(private val fastest: Double, private val heightAt: (e: Double, n: Double) -> Double) {
+    constructor(heightAt: (e: Double, n: Double) -> Double) : this(FASTEST, heightAt)
+
     private val steps = ArrayList<Step>()
     private var climb = Climb()
     private var moving = 0L // milliseconds
@@ -69,7 +71,7 @@ class Recorder(private val heightAt: (e: Double, n: Double) -> Double) {
         return Step(nowE, nowN, heightAt(nowE, nowN).takeIf { !it.isNaN() } ?: altitude, time).also(::put)
     }
 
-    private fun jump(metres: Double, milliseconds: Long) = milliseconds <= 0 || metres / milliseconds * 1000 > FASTEST
+    private fun jump(metres: Double, milliseconds: Long) = milliseconds <= 0 || metres / milliseconds * 1000 > fastest
 
     /** Forgets the only point when several positions refused because of it agree with each other. */
     private fun startAgain(e: Double, n: Double, time: Long) {
@@ -104,17 +106,18 @@ class Recorder(private val heightAt: (e: Double, n: Double) -> Double) {
         steps.add(s)
     }
 
-    private companion object {
-        const val WORST = 35.0 // metres of accuracy
-        const val FASTEST = 15.0 // metres per second, also for the bike
-        const val WALK = 1.2
-        const val AGREED = 4
+    companion object {
+        private const val WORST = 35.0 // metres of accuracy
+        private const val FASTEST = 15.0 // metres per second, also for the bike
+        const val SKIING = 40.0
+        private const val WALK = 1.2
+        private const val AGREED = 4
     }
 }
 
 /** Recorded hikes as files in the app: a line of sums, then one point on each line. */
 class Hikes(private val folder: File) {
-    class Saved(val file: File, val name: String, val start: Long, val seconds: Long, val moving: Long, val metres: Double, val up: Double, val down: Double)
+    class Saved(val file: File, val name: String, val start: Long, val seconds: Long, val moving: Long, val metres: Double, val up: Double, val down: Double, /** A day with the skis, most of its climb was on lifts. */ val ski: Boolean)
 
     /** The hike that is being recorded; it is written point by point, so that nothing is lost when the phone goes off. */
     val current = File(folder, "current.tsv")
@@ -140,7 +143,7 @@ class Hikes(private val folder: File) {
     }
 
     /** Ends the recording; null when there was nothing to keep. */
-    fun finish(name: (Line) -> String): Saved? {
+    fun finish(ski: Boolean = false, name: (Line) -> String): Saved? {
         val recorder = Recorder { _, _ -> Double.NaN }
         resume(recorder)
         val steps = recorder.steps()
@@ -151,7 +154,7 @@ class Hikes(private val folder: File) {
         val s = recorder.sums()
         val title = name(line(steps)).replace('\t', ' ')
         val file = File(folder, SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.ROOT).format(Date(s.start)) + ".tsv")
-        val head = String.format(Locale.ROOT, "#\t%s\t%d\t%d\t%d\t%.0f\t%.0f\t%.0f\n", title, s.start, s.seconds, s.moving, s.metres, s.up, s.down)
+        val head = String.format(Locale.ROOT, "#\t%s\t%d\t%d\t%d\t%.0f\t%.0f\t%.0f%s\n", title, s.start, s.seconds, s.moving, s.metres, s.up, s.down, if (ski) "\tski" else "")
         val whole = File(folder, "new.tmp")
         whole.writeText(head + steps.joinToString("", transform = ::line))
         check(whole.renameTo(file)) { "the hike cannot be saved" }
@@ -162,7 +165,7 @@ class Hikes(private val folder: File) {
     private fun read(file: File): Saved? {
         val f = file.bufferedReader().use { it.readLine() }?.split('\t') ?: return null
         if (f.size < 8 || f[0] != "#") return null
-        return Saved(file, f[1], f[2].toLong(), f[3].toLong(), f[4].toLong(), f[5].toDouble(), f[6].toDouble(), f[7].toDouble())
+        return Saved(file, f[1], f[2].toLong(), f[3].toLong(), f[4].toLong(), f[5].toDouble(), f[6].toDouble(), f[7].toDouble(), f.getOrNull(8) == "ski")
     }
 
     /** The newest first. */

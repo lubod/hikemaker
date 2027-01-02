@@ -50,6 +50,15 @@
         <item name="android:paddingEnd">16dp</item>
     </style>
 
+    <!-- The hardest piste somebody wants -->
+    <style name="Level" parent="Plain">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
     <!-- A picture without words -->
     <style name="Icon" parent="Plain">
         <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>

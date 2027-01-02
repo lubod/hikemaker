@@ -87,7 +87,8 @@ class Voice(private val context: Context, private val language: Tongue = Words.t
             val next = say.next
             return when (say.signal) {
                 Guide.Signal.TO_ROUTE -> text(R.string.say_to_route, Words.saidDistance(say.metres), Words.wholeSide(say.side))
-                Guide.Signal.START -> text(R.string.say_start, Words.saidDistance(say.metres), Words.saidTime(say.minutes), Words.wholeSide(say.side), Words.along(say.color))
+                Guide.Signal.START -> if (plan.legs != null) text(R.string.say_start_ski, Words.saidDistance(say.metres), Words.saidTime(say.minutes), plan.legs.last { it.from <= plan.route.length - say.metres }.let { Words.tongue.ski(Turn(0.0, 0.0, 0, down = it.down), it.run) })
+                else text(R.string.say_start, Words.saidDistance(say.metres), Words.saidTime(say.minutes), Words.wholeSide(say.side), Words.along(say.color))
                 Guide.Signal.SOON -> if (turn!!.post == null) text(R.string.say_soon, Words.saidDistance(say.metres), Words.turn(turn))
                 else text(R.string.say_soon_at, Words.saidDistance(say.metres), turn.post, Words.turn(turn))
                 Guide.Signal.NOW -> text(R.string.say_now, Words.turn(turn!!))

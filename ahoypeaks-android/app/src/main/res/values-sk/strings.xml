@@ -172,7 +172,7 @@
     <string name="names_small">v kamere a pri výhľade z miesta</string>
     <string name="ready">Hotovo</string>
     <string name="howto">Ako na to</string>
-    <string name="howto_text">TRASA\nŤukni na hľadanie a vyber, kam chceš ísť. Trasa sa začne tam, kde stojíš, alebo na najbližšom východisku, keď si ďaleko. Zmeníš to ťuknutím na riadok Odkiaľ.\n\nDOMA\nPrejdi si trasu v 3D: vlastnými očami, zozadu alebo z dronu. Prstom sa otáčaš, krúžkom vľavo zídeš z trasy.\n\nNA CHODNÍKU\nVyraz: mapa ťa vedie, hlas povie, kde odbočiť, a túra sa nahráva sama, aj so zhasnutou obrazovkou. Jedno tlačidlo všetko ukončí a túru uloží.\n\nKTORÝ JE TO KOPEC?\nOtvor kameru a namier ju na hory. Keď sú názvy vedľa vrchov, ťukni na „Názvy nesedia?“ a potiahni ich na miesto.\n\nHOCIJAKÉ MIESTO\nPrst podržaný na mape vyberie ľubovoľný bod.</string>
+    <string name="howto_text">TRASA\nŤukni na hľadanie a vyber, kam chceš ísť. Trasa sa začne tam, kde stojíš, alebo na najbližšom východisku, keď si ďaleko. Zmeníš to ťuknutím na riadok Odkiaľ.\n\nDOMA\nPrejdi si trasu v 3D: vlastnými očami, zozadu alebo z dronu. Prstom sa otáčaš, krúžkom vľavo zídeš z trasy.\n\nNA CHODNÍKU\nVyraz: mapa ťa vedie, hlas povie, kde odbočiť, a túra sa nahráva sama, aj so zhasnutou obrazovkou. Jedno tlačidlo všetko ukončí a túru uloží.\n\nKTORÝ JE TO KOPEC?\nOtvor kameru a namier ju na hory. Keď sú názvy vedľa vrchov, ťukni na „Názvy nesedia?“ a potiahni ich na miesto.\n\nNA LYŽIACH\nV zime je na mape Nízkych Tatier prepínač Pešo a Lyže, ktorý otvorí Jasnú. Vyber najťažšiu zjazdovku, po ktorej chceš ísť, a kam chceš prísť: trasa ide lanovkami hore a zjazdovkami dole. Hlas povie, kam nastúpiť a kde odbočiť, a keď prejdeš odbočku, nájde inú cestu. Ťuknutím označ, čo je dnes zatvorené. Platia tabule a pokyny strediska.\n\nHOCIJAKÉ MIESTO\nPrst podržaný na mape vyberie ľubovoľný bod.</string>
     <string name="accuracy">Presnosť a zdroje</string>
     <string name="accuracy_none">Poloha teraz nie je známa.</string>
     <string name="packs_title">Podrobné mapy pohorí</string>
@@ -213,6 +213,31 @@
     <string name="tomorrow">Zajtra</string>
     <string name="avalanches">Lavínová predpoveď</string>
     <string name="avalanches_small">laviny.sk, stránka horskej záchrannej služby</string>
+    <string name="on_foot">Pešo</string>
+    <string name="on_skis">Lyže</string>
+    <string name="search_ski">Stanica, lanovka, zjazdovka…</string>
+    <string name="station">Stanica lanovky</string>
+    <string name="hardest">Najťažšia zjazdovka, po ktorej chceš ísť</string>
+    <string name="blue">Modrá</string>
+    <string name="red">Červená</string>
+    <string name="black">Čierna</string>
+    <string name="ski_top">%1$s a späť</string>
+    <string name="ski_sums">%1$s dole · %2$s</string>
+    <string name="ski_day">%1$s, lyže</string>
+    <string name="running">Čo je dnes otvorené</string>
+    <string name="running_small">zatvorené označ na mape ťuknutím</string>
+    <string name="is_shut">Dnes zatvorené</string>
+    <string name="is_open">Je otvorené</string>
+    <string name="lift_hours">zvyčajne\u00A0%1$s\u00A0–\u00A0%2$s</string>
+    <string name="ski_going">● Lyžovanie sa nahráva: %1$s</string>
+    <string name="recording_ski">Nahrávam lyžovanie</string>
+    <string name="end_title_ski">Ukončiť lyžovanie?</string>
+    <string name="lift_late">%1$s zvyčajne premáva len od %2$s do %3$s.</string>
+    <string name="no_route_ski">Lanovkami a zjazdovkami sa tam odtiaľto teraz nedá dostať.</string>
+    <string name="route_before_ski">Začiatok je %1$s od najbližšej lanovky alebo zjazdovky.</string>
+    <string name="route_after_ski">Cieľ je %1$s od najbližšej lanovky alebo zjazdovky.</string>
+    <string name="way_end_ski">⚑ %1$s do cieľa %2$s</string>
+    <string name="say_start_ski">Do cieľa je to %1$s, asi %2$s. Najprv %3$s.</string>
     <!-- In the order of Sky in Weather.kt -->
     <string-array name="skies">
         <item>jasno</item>
@@ -252,5 +277,36 @@
         <item>Chaty</item>
         <item>Voda</item>
         <item>S príbehom</item>
+    </string-array>
+    <!-- In the order of Lift in Ski.kt -->
+    <string-array name="lifts">
+        <item>Kabínková lanovka</item>
+        <item>Pozemná lanovka</item>
+        <item>Sedačková lanovka</item>
+        <item>Vlek</item>
+        <item>Pohyblivý pás</item>
+    </string-array>
+    <!-- By the level of the piste -->
+    <string-array name="pistes">
+        <item>Veľmi ľahká zjazdovka</item>
+        <item>Modrá zjazdovka</item>
+        <item>Červená zjazdovka</item>
+        <item>Čierna zjazdovka</item>
+    </string-array>
+    <!-- When blue is not enough, and when red is not -->
+    <string-array name="harder">
+        <item>Len po modrých zjazdovkách sa tam nedá dostať, treba aj červenú.</item>
+        <item>Bez čiernej zjazdovky sa tam nedá dostať.</item>
+    </string-array>
+    <string-array name="allow">
+        <item>Povoliť červené</item>
+        <item>Povoliť čierne</item>
+    </string-array>
+    <string-array name="ski_chips">
+        <item>Všetko</item>
+        <item>Stanice</item>
+        <item>Lanovky a vleky</item>
+        <item>Zjazdovky</item>
+        <item>Chaty</item>
     </string-array>
 </resources>

@@ -23,6 +23,8 @@ abstract class Tongue(
 ) {
     /** The way behind a turn, as the rest of the sentence "in 100 m …". */
     abstract fun turn(t: Turn): String
+    /** The same where a lift or a piste begins. */
+    abstract fun ski(t: Turn, run: Run): String
     /** Distances and times as the voice should read them, without abbreviations. */
     abstract fun metres(n: Int): String
     abstract fun kilometres(whole: Int): String
@@ -55,6 +57,20 @@ object English : Tongue(
             else -> "sharp $side on $trail"
         }
     }
+
+    override fun ski(t: Turn, run: Run): String {
+        val a = Math.toDegrees(t.angle)
+        val side = if (a < 0) "left" else "right"
+        val name = run.title
+        return when {
+            run.lift != null -> "take the ${LIFTS[run.lift.ordinal]} $name" + if (t.down) " down" else ""
+            t.fork -> "keep $side and stay on $name"
+            else -> (if (t.off) "get off and " else "") + (if (abs(a) < 30) "go straight on to" else if (abs(a) > 150) "turn back onto" else "turn $side onto") + " the ${LEVELS[run.color]} piste $name"
+        }.trim()
+    }
+
+    private val LIFTS = listOf("gondola", "funicular", "chairlift", "drag lift", "moving carpet")
+    private val LEVELS = listOf("very easy", "blue", "red", "black")
 
     private fun count(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
 
@@ -139,6 +155,21 @@ object Slovak : Tongue(
             else -> "ostro $side $way"
         }
     }
+
+    /** "vľavo na modrú zjazdovku 5 Turistická" */
+    override fun ski(t: Turn, run: Run): String {
+        val a = Math.toDegrees(t.angle)
+        val side = if (a < 0) "vľavo" else "vpravo"
+        val name = run.title
+        return when {
+            run.lift != null -> "nastúp na ${LIFTS[run.lift.ordinal]} $name" + if (t.down) " smerom dole" else ""
+            t.fork -> "drž sa $side, zostaň na $name"
+            else -> (if (t.off) "vystúp a choď " else "") + (if (abs(a) < 30) "rovno" else if (abs(a) > 150) "späť" else side) + " na ${LEVELS[run.color]} zjazdovku $name"
+        }.trim()
+    }
+
+    private val LIFTS = listOf("kabínku", "pozemnú lanovku", "sedačku", "vlek", "pás")
+    private val LEVELS = listOf("ľahkú", "modrú", "červenú", "čiernu")
 
     private fun count(n: Int, one: String, few: String, many: String) = "$n " + if (n == 1) one else if (n in 2..4) few else many
 

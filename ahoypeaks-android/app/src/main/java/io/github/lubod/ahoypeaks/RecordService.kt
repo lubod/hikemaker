@@ -28,6 +28,7 @@ class RecordService : Service(), LocationListener {
     private var toldAt = 0L
     private var voice: Voice? = null
     private lateinit var maps: Maps
+    private var skiing = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -35,6 +36,7 @@ class RecordService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (recorder != null) return START_STICKY
         Words.use(this)
+        skiing = Slopes(prefs(this)).resort != null
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.recording), NotificationManager.IMPORTANCE_LOW),
         )
@@ -44,7 +46,7 @@ class RecordService : Service(), LocationListener {
             return START_NOT_STICKY
         }
         awake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ahoypeaks:record").apply { acquire() }
-        val made = Recorder(::heightAt)
+        val made = if (skiing) Recorder(Recorder.SKIING) { e, n -> maps.relief.height(e, n) } else Recorder(::heightAt)
         recorder = made
         worker.execute {
             maps = Maps.of(this)
@@ -52,7 +54,7 @@ class RecordService : Service(), LocationListener {
             // Android may have ended the app on the way
             val prefs = prefs(this)
             val places = if (guide == null && prefs.getBoolean(LEADING, false)) prefs.getString(MapPage.ROUTE, null)?.let(Plan::read) else null
-            val plan = places?.let { Plan.make(maps, it[0], it.drop(1), MapPage.today()) }
+            val plan = places?.let { if (skiing) Plan.ski(maps, it[0], it.drop(1), Slopes(prefs)) else Plan.make(maps, it[0], it.drop(1), MapPage.today()) }
             main.post {
                 if (plan != null && guide == null && recorder === made) guide = Guide(plan)
                 onChange?.invoke()
@@ -71,7 +73,8 @@ class RecordService : Service(), LocationListener {
         if (leader != null && fix.accuracy < 60) {
             val at = Utm.fromDegrees(fix.latitude, fix.longitude)
             leader.move(at.e, at.n, fix.accuracy.toDouble(), fix.time)?.let {
-                tell(it, leader.plan)
+                // A skier cannot go back up to the piste they have missed
+                if (it.signal == Guide.Signal.OFF && leader.plan.legs != null) again(leader, at, fix, it) else tell(it, leader.plan)
                 notice(fix, now)
                 onChange?.invoke()
             }
@@ -84,6 +87,22 @@ class RecordService : Service(), LocationListener {
                 onChange?.invoke()
                 if (recorder != null && fix.time - toldAt > 10_000) notice(fix, now)
             }
+        }
+    }
+
+    /** Finds another way to the goals that are left and says it. */
+    private fun again(old: Guide, at: Utm.Point, fix: Location, lost: Guide.Say) = worker.execute {
+        val here = Place(Kind.START, getString(R.string.my_place), at.e, at.n, 0.0, null, 0.0, MapPage.POINT)
+        val slopes = Slopes(prefs(this))
+        // When only a harder piste leads down from there, it is better to know about it
+        val plan = (slopes.hardest until Ski.LIFT).firstNotNullOfOrNull { Plan.ski(maps, here, old.left(), slopes, it) }
+        main.post {
+            if (guide !== old) return@post
+            if (plan == null) return@post tell(lost, old.plan)
+            val new = Guide(plan)
+            lead(this, new)
+            new.move(at.e, at.n, fix.accuracy.toDouble(), fix.time)?.let { tell(it, plan) }
+            onChange?.invoke()
         }
     }
 
@@ -105,7 +124,7 @@ class RecordService : Service(), LocationListener {
     override fun onProviderDisabled(provider: String) = Unit
 
     private fun notification(text: String, title: String? = null): Notification = Notification.Builder(this, CHANNEL)
-        .setSmallIcon(R.drawable.hike).setContentTitle(title ?: getString(R.string.recording_hike)).setContentText(text).setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(true)
+        .setSmallIcon(R.drawable.hike).setContentTitle(title ?: getString(if (skiing) R.string.recording_ski else R.string.recording_hike)).setContentText(text).setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(true)
         .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.MAP, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         .build()
 
@@ -160,7 +179,8 @@ class RecordService : Service(), LocationListener {
             val done = guide.done
             if (done == null || guide.astray) return context.getString(if (done == null) R.string.way_to_route else R.string.way_back, Words.distance(guide.away), Words.side(guide.side))
             val (turn, far) = guide.next() ?: return context.getString(R.string.route_reached)
-            return if (turn.last) context.getString(R.string.way_end, Words.distance(far), turn.goal!!.name, Words.along(guide.plan.colorAfter(done)))
+            return if (turn.last && guide.plan.legs != null) context.getString(R.string.way_end_ski, Words.distance(far), turn.goal!!.name)
+            else if (turn.last) context.getString(R.string.way_end, Words.distance(far), turn.goal!!.name, Words.along(guide.plan.colorAfter(done)))
             else way(context, turn, far)
         }
 

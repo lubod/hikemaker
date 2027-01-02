@@ -152,6 +152,30 @@ def even(values: list, lengths: list[float], least: float = 15.0) -> list:
     return out
 
 
+def pack(names, periods, nodes, edges, posts) -> bytearray:
+    """A network as the class Network of the app reads it."""
+    out = bytearray(struct.pack(">i", len(names)))
+
+    def text(s: str) -> bytes:
+        raw = s.encode()
+        return struct.pack(">H", len(raw)) + raw
+
+    for name in names:
+        out += text(name)
+    assert len(periods) < 64
+    out += struct.pack(">i", len(periods)) + b"".join(struct.pack(">HH", *p) for p in periods)
+    out += struct.pack(">ii", len(nodes), len(edges))
+    for name, color, mask, oneway, slower, a, b, points in edges:
+        out += struct.pack(">HBBBBiiHii", name, color, mask, oneway, slower, a, b, len(points), points[0][0], points[0][1])
+        # Heights and marks stand apart from the positions, they pack better so
+        out += b"".join(struct.pack(">hh", q[0] - p[0], q[1] - p[1]) for p, q in zip(points, points[1:]))
+        out += b"".join(struct.pack(">H", p[2]) for p in points) + bytes(p[3] for p in points)
+    out += struct.pack(">i", len(posts))
+    for name, e, n in posts:
+        out += text(name) + struct.pack(">ii", e, n)
+    return out
+
+
 def network(areas: list[Area]) -> None:
     edges, names, nodes, posts, periods = [], {}, {}, {}, {}
     shut = oneways = 0.0
@@ -213,25 +237,7 @@ def network(areas: list[Area]) -> None:
         for el in overpass.fetch(f"map_{a.dir.name}_posts", POSTS, bbox(a)):
             e, n = btr.latlon_to_utm34n(el["lat"], el["lon"])
             posts[" ".join(el["tags"]["name"].split()), round(e), round(n)] = None
-    out = bytearray(struct.pack(">i", len(names)))
-
-    def text(s: str) -> bytes:
-        raw = s.encode()
-        return struct.pack(">H", len(raw)) + raw
-
-    for name in names:
-        out += text(name)
-    assert len(periods) < 64
-    out += struct.pack(">i", len(periods)) + b"".join(struct.pack(">HH", *p) for p in periods)
-    out += struct.pack(">ii", len(nodes), len(edges))
-    for name, color, mask, oneway, slower, a, b, points in edges:
-        out += struct.pack(">HBBBBiiHii", name, color, mask, oneway, slower, a, b, len(points), points[0][0], points[0][1])
-        # Heights and marks stand apart from the positions, they pack better so
-        out += b"".join(struct.pack(">hh", q[0] - p[0], q[1] - p[1]) for p, q in zip(points, points[1:]))
-        out += b"".join(struct.pack(">H", p[2]) for p in points) + bytes(p[3] for p in points)
-    out += struct.pack(">i", len(posts))
-    for name, e, n in posts:
-        out += text(name) + struct.pack(">ii", e, n)
+    out = pack(names, periods, nodes, edges, posts)
     (OUT / "network.dat").write_bytes(out)
     print(f"[NETWORK] {length / 1000:.0f} km, {len(edges)} edges, {sum(len(e[7]) for e in edges)} points, {len(nodes)} nodes, {len(posts)} guideposts, {len(out) // 1024} KB; one way {oneways / 1000:.0f} km, closed for a part of the year {shut / 1000:.0f} km: {list(periods)}", flush=True)
 

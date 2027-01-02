@@ -56,6 +56,32 @@
                 android:src="@drawable/sign_menu" />
         </LinearLayout>
 
+        <!-- Only where there is a ski resort, in the winter -->
+        <LinearLayout
+            android:id="@+id/map_sports"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/box"
+            android:orientation="horizontal"
+            android:paddingHorizontal="3dp"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/sport_walk"
+                style="@style/Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/on_foot" />
+
+            <Button
+                android:id="@+id/sport_ski"
+                style="@style/Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/on_skis" />
+        </LinearLayout>
+
         <LinearLayout
             android:id="@+id/map_ends"
             android:layout_width="match_parent"
@@ -237,6 +263,47 @@
                 <include
                     android:id="@+id/map_weather"
                     layout="@layout/row" />
+
+                <include
+                    android:id="@+id/map_running"
+                    layout="@layout/row" />
+
+                <LinearLayout
+                    android:id="@+id/map_levels"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="4dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/levels_title"
+                        style="@style/Facts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/hardest" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/level_blue"
+                            style="@style/Level"
+                            android:text="@string/blue" />
+
+                        <Button
+                            android:id="@+id/level_red"
+                            style="@style/Level"
+                            android:text="@string/red" />
+
+                        <Button
+                            android:id="@+id/level_black"
+                            style="@style/Level"
+                            android:text="@string/black" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <HorizontalScrollView
                     android:id="@+id/map_tips"

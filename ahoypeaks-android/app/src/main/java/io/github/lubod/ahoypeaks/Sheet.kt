@@ -18,8 +18,15 @@ class Sheet @JvmOverloads constructor(context: Context, attrs: AttributeSet? = n
             field = value
         }
 
+    /** Less than that when the map matters more than the list under it. */
+    var part = 1f
+        set(value) {
+            if (field != value) requestLayout()
+            field = value
+        }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(heightMeasureSpec) * limit).toInt(), MeasureSpec.AT_MOST))
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(heightMeasureSpec) * if (limit == 1f) 1f else limit * part).toInt(), MeasureSpec.AT_MOST))
 }
 
 /** What is known about a place, with the things to do there. It looks the same on the map and in the camera. */
@@ -33,7 +40,7 @@ class PlaceCard(private val view: View) {
 
     fun show(place: Place, facts: String, story: Facts.Story?, acts: List<Act>, close: () -> Unit) {
         isVisible = true
-        find<TextView>(R.id.card_title).put("${place.kind.symbol} ${place.name}".takeIf { place.note != MapPage.POINT } ?: place.name)
+        find<TextView>(R.id.card_title).put("${place.sign} ${place.name}".takeIf { place.note != MapPage.POINT } ?: place.name)
         find<TextView>(R.id.card_facts).put(facts)
         find<View>(R.id.card_story).let {
             it.isVisible = story != null
@@ -54,12 +61,24 @@ class PlaceCard(private val view: View) {
     companion object {
         /** "Hut, 2,015 m a.s.l." */
         fun facts(context: Context, p: Place): String {
+            if (p is SkiPlace) return facts(context, p)
             val kind = if (p.note.isEmpty() || p.note == MapPage.POINT) context.resources.getStringArray(R.array.kind_names)[p.kind.ordinal] else Words.tongue.note(p.note)
             return when {
                 p.note == MapPage.POINT -> if (p.height > 0) context.getString(R.string.above_sea, Words.metres(p.height)) else ""
                 p.height > 0 -> context.getString(R.string.place_facts, kind, Words.metres(p.height))
                 else -> kind
             }
+        }
+
+        /** "Red piste · 1.6 km · ↓ 420 m" */
+        private fun facts(context: Context, p: SkiPlace): String {
+            val run = p.run ?: return context.getString(R.string.place_facts, context.getString(R.string.station), Words.metres(p.height))
+            val drop = run.top.ground - run.bottom.ground
+            return listOfNotNull(
+                if (run.lift != null) context.resources.getStringArray(R.array.lifts)[run.lift.ordinal] else context.resources.getStringArray(R.array.pistes)[run.color],
+                Words.distance(run.metres), if (run.lift != null) Words.up(drop) else Words.down(drop),
+                run.hours?.let { context.getString(R.string.lift_hours, Words.clock(it.first), Words.clock(it.last)) },
+            ).joinToString(" · ")
         }
     }
 }

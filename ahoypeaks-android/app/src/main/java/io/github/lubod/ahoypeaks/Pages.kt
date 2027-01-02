@@ -46,7 +46,9 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
     private val page: View = activity.findViewById(R.id.search_page)
     private val field: EditText = activity.findViewById(R.id.search)
     private val rows = Rows(activity, activity.findViewById(R.id.search_list))
-    private val chips: List<Button>
+    private var chips: List<Button> = emptyList()
+    private var resort: Ski.Resort? = null
+    private val ofResort by lazy { maps.ski.resorts.associateWith { r -> r.stations + r.runs.map { it.place } + maps.places.filter { it.kind == Kind.HUT && r.away(it.e, it.n) == 0.0 } } }
     private val all by lazy { (maps.places.filter { maps.land.mapped(it.e, it.n) && (it.kind != Kind.PEAK || it.alone > 150) } + maps.posts) }
     private val known by lazy { all.sortedByDescending { if (it.note == Maps.POST) 0 else (if (it.note.isEmpty()) 0 else 4000) + (if (it.kind == Kind.PEAK) it.height else 1500) } }
 
@@ -66,8 +68,17 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
 
     init {
         activity.findViewById<View>(R.id.search_back).setOnClickListener { close() }
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable) = fill()
+        })
+    }
+
+    private fun chips(names: Int) {
         val row = activity.findViewById<LinearLayout>(R.id.search_chips)
-        chips = activity.resources.getStringArray(R.array.chips).mapIndexed { i, words ->
+        row.removeAllViews()
+        chips = activity.resources.getStringArray(names).mapIndexed { i, words ->
             (activity.layoutInflater.inflate(R.layout.chip, row, false) as Button).also {
                 it.text = words
                 it.setOnClickListener {
@@ -77,18 +88,15 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
                 row.addView(it)
             }
         }
-        field.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable) = fill()
-        })
     }
 
     /**
      * `near` is where the nearest places are looked for; `here` tells that the person stands there, so the distances make sense.
-     * With `starts` it offers trailheads until somebody writes something else.
+     * With `starts` it offers trailheads until somebody writes something else, with `resort` only what is in it.
      */
-    fun show(hint: Int, near: Utm.Point, here: Boolean, starts: Boolean, extra: List<Row>, then: (Place) -> Unit) {
+    fun show(hint: Int, near: Utm.Point, here: Boolean, starts: Boolean, resort: Ski.Resort?, extra: List<Row>, then: (Place) -> Unit) {
+        if (chips.isEmpty() || this.resort !== resort) chips(if (resort == null) R.array.chips else R.array.ski_chips)
+        this.resort = resort
         this.near = near
         this.here = here
         this.starts = starts
@@ -120,15 +128,34 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
         else -> true
     }
 
+    private fun fits(p: Place, run: Run?) = when (chip) {
+        1 -> p is SkiPlace && run == null
+        2 -> run?.lift != null
+        3 -> run != null && run.lift == null
+        4 -> p.kind == Kind.HUT
+        else -> true
+    }
+
+    /** Stations, lifts and pistes by what is written on their boards. */
+    private fun inResort(resort: Ski.Resort, wanted: String): List<Place> = ofResort.getValue(resort).filter { fits(it, (it as? SkiPlace)?.run) && (wanted.isEmpty() || wanted in it.plain) }.let { all ->
+        if (wanted.isNotEmpty()) all.sortedByDescending { it.plain.startsWith(wanted) }
+        else all.sortedWith(compareBy({ (it as? SkiPlace)?.run != null }, { (it as? SkiPlace)?.run?.lift == null }, { if (it is SkiPlace && it.run != null) number(it.run.ref) else far(it) }, { it.name }))
+    }
+
+    /** 1, 1a, 2, 10: by the number, lifts by their letter first. */
+    private fun number(ref: String): Double = (Regex("\\d+").find(ref)?.value?.toDouble() ?: 999.0) + if (ref.isNotEmpty() && ref[0].isLetter()) (ref[0] - 'A') * 100.0 else 0.0
+
     private fun far(p: Place) = hypot(p.e - near.e, p.n - near.n)
 
     private fun fill() {
         for ((i, c) in chips.withIndex()) c.isSelected = i == chip
         val wanted = Place.plain(field.text.toString().trim())
-        found = if (wanted.isEmpty()) all.filter { it.note != Maps.POST && (it.kind != Kind.PEAK || it.alone > 300) && fits(it) && (!starts || chip != 0 || it.kind == Kind.START) }.sortedBy(::far).take(100)
+        val skiing = resort
+        found = if (skiing != null) inResort(skiing, wanted)
+        else if (wanted.isEmpty()) all.filter { it.note != Maps.POST && (it.kind != Kind.PEAK || it.alone > 300) && fits(it) && (!starts || chip != 0 || it.kind == Kind.START) }.sortedBy(::far).take(100)
         else known.filter { wanted in it.plain && fits(it) }.sortedByDescending { it.plain.startsWith(wanted) }.take(200)
         rows.show((if (wanted.isEmpty() && chip == 0) extra else emptyList()) + found.map { p ->
-            Row(if (p.note == Maps.POST) "•" else p.kind.symbol, p.name, PlaceCard.facts(activity, p), if (here) Words.distance(far(p)) else "") {
+            Row(if (p.note == Maps.POST) "•" else p.sign, p.name, PlaceCard.facts(activity, p), if (here) Words.distance(far(p)) else "") {
                 close()
                 then(p)
             }
@@ -149,7 +176,7 @@ class HikesPage(private val activity: ComponentActivity, private val open: (Hike
         val date = SimpleDateFormat(Words.tongue.date, Locale.ENGLISH) // in Slovak it has only numbers
         activity.findViewById<TextView>(R.id.hikes_sums).put(
             if (all.isEmpty()) activity.getString(R.string.no_hikes)
-            else activity.getString(R.string.hikes_sums, Words.distance(all.sumOf { it.metres }), Words.time(all.sumOf { it.seconds } / 60.0), Words.up(all.sumOf { it.up })),
+            else activity.getString(R.string.hikes_sums, Words.distance(all.sumOf { it.metres }), Words.time(all.sumOf { it.seconds } / 60.0), Words.up(all.sumOf { if (it.ski) 0.0 else it.up })),
         )
         rows.show(all.map { h -> Row("", h.name, "${date.format(Date(h.start))} · ${Words.time(h.seconds / 60.0)}", Words.distance(h.metres)) { open(h) } })
     }

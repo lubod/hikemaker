@@ -39,8 +39,8 @@ class EnglishTest : Phone() {
         assertEquals(slovak.keys, english.keys - setOf("app_name", "privacy_link"))
         val holes = Regex("%\\d\\\$[sd]")
         for ((name, text) in slovak) assertEquals(name, holes.findAll(text).map { it.value }.sorted().toList(), holes.findAll(english.getValue(name)).map { it.value }.sorted().toList())
-        // ÚGKK is the office that measures the heights
-        for ((name, text) in english) assertFalse("$name: $text", Regex("[áäčďéíĺľňóôŕšťúýž]").containsMatchIn(text))
+        // ÚGKK is the office that measures the heights, Jasná a ski resort
+        for ((name, text) in english) assertFalse("$name: $text", Regex("[áäčďéíĺľňóôŕšťúýž]").containsMatchIn(text.replace("Jasná", "")))
         Words.use(activity)
         for (note in (Data.maps.places.map { it.note } + Maps.POST).toSet() - "") assertTrue("the note $note", Words.tongue.note(note) != note)
     }
