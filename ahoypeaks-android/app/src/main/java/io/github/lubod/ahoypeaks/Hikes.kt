@@ -108,7 +108,8 @@ class Recorder(private val fastest: Double, private val heightAt: (e: Double, n:
 
     companion object {
         private const val WORST = 35.0 // metres of accuracy
-        private const val FASTEST = 15.0 // metres per second, also for the bike
+        private const val FASTEST = 15.0 // metres per second
+        const val RIDING = 25.0
         const val SKIING = 40.0
         private const val WALK = 1.2
         private const val AGREED = 4
@@ -117,7 +118,10 @@ class Recorder(private val fastest: Double, private val heightAt: (e: Double, n:
 
 /** Recorded hikes as files in the app: a line of sums, then one point on each line. */
 class Hikes(private val folder: File) {
-    class Saved(val file: File, val name: String, val start: Long, val seconds: Long, val moving: Long, val metres: Double, val up: Double, val down: Double, /** A day with the skis, most of its climb was on lifts. */ val ski: Boolean)
+    class Saved(val file: File, val name: String, val start: Long, val seconds: Long, val moving: Long, val metres: Double, val up: Double, val down: Double, val sport: Sport) {
+        /** Most of the climb was on lifts. */
+        val ski get() = sport == Sport.SKI
+    }
 
     /** The hike that is being recorded; it is written point by point, so that nothing is lost when the phone goes off. */
     val current = File(folder, "current.tsv")
@@ -143,7 +147,7 @@ class Hikes(private val folder: File) {
     }
 
     /** Ends the recording; null when there was nothing to keep. */
-    fun finish(ski: Boolean = false, name: (Line) -> String): Saved? {
+    fun finish(sport: Sport = Sport.FOOT, name: (Line) -> String): Saved? {
         val recorder = Recorder { _, _ -> Double.NaN }
         resume(recorder)
         val steps = recorder.steps()
@@ -154,7 +158,7 @@ class Hikes(private val folder: File) {
         val s = recorder.sums()
         val title = name(line(steps)).replace('\t', ' ')
         val file = File(folder, SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.ROOT).format(Date(s.start)) + ".tsv")
-        val head = String.format(Locale.ROOT, "#\t%s\t%d\t%d\t%d\t%.0f\t%.0f\t%.0f%s\n", title, s.start, s.seconds, s.moving, s.metres, s.up, s.down, if (ski) "\tski" else "")
+        val head = String.format(Locale.ROOT, "#\t%s\t%d\t%d\t%d\t%.0f\t%.0f\t%.0f%s\n", title, s.start, s.seconds, s.moving, s.metres, s.up, s.down, if (sport == Sport.FOOT) "" else "\t${sport.name.lowercase()}")
         val whole = File(folder, "new.tmp")
         whole.writeText(head + steps.joinToString("", transform = ::line))
         check(whole.renameTo(file)) { "the hike cannot be saved" }
@@ -165,7 +169,7 @@ class Hikes(private val folder: File) {
     private fun read(file: File): Saved? {
         val f = file.bufferedReader().use { it.readLine() }?.split('\t') ?: return null
         if (f.size < 8 || f[0] != "#") return null
-        return Saved(file, f[1], f[2].toLong(), f[3].toLong(), f[4].toLong(), f[5].toDouble(), f[6].toDouble(), f[7].toDouble(), f.getOrNull(8) == "ski")
+        return Saved(file, f[1], f[2].toLong(), f[3].toLong(), f[4].toLong(), f[5].toDouble(), f[6].toDouble(), f[7].toDouble(), Sport.entries.firstOrNull { it.name.lowercase() == f.getOrNull(8) } ?: Sport.FOOT)
     }
 
     /** The newest first. */

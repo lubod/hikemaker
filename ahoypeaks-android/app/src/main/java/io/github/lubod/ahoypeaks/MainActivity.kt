@@ -166,7 +166,9 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         worker.execute {
             val read = Maps.of(this)
             if (Ski.season(MapPage.today())) read.ski
+            if (Sport.of(prefs) == Sport.BIKE) read.bike
             main.post { if (!isDestroyed) loaded(read) }
+            read.bike // so that the switch on the map does not wait for it
             read.facts // so that the first place does not wait for them
         }
     }
@@ -632,6 +634,10 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
         val height = maps.relief.height(at.e, at.n).let { if (it.isNaN()) fix.altitude else it }
         val first = getString(R.string.position, Words.metres(height.toInt()), fix.accuracy.toInt())
         val place = maps.near(at.e, at.n, 3000.0)?.let { (p, d) -> if (d < 40) p.name else "${p.name} ${Words.distance(d)}" }
+        val cycling = page?.bike
+        if (cycling != null) return listOfNotNull(listOfNotNull(first, place).joinToString(" · "), cycling.near(at.e, at.n, 2000.0)?.let { (way, away) ->
+            getString(R.string.cycle_route, way.title).let { if (away < maxOf(25f, fix.accuracy * 1.5f)) it else getString(R.string.cycle_away, Words.distance(away), way.title) }
+        }).joinToString("\n")
         val trail = maps.network.nearest(at.e, at.n, 2000.0)?.let {
             val name = "${Words.color(maps.network.color(it.edge))}: ${maps.network.name(it.edge)}"
             if (it.away < maxOf(25f, fix.accuracy * 1.5f)) name else getString(R.string.trail_away, Words.distance(it.away), name)
@@ -722,7 +728,7 @@ class MainActivity : ComponentActivity(), MapPage.Host, MenuPage.Host {
     override fun search(hint: Int, goal: Place?, extra: List<Row>, then: (Place) -> Unit) {
         val at = position.fix?.takeIf { page?.covered == true }?.let { Utm.fromDegrees(it.latitude, it.longitude) }
         val near = goal?.let { Utm.Point(it.e, it.n) } ?: at ?: page!!.map.middle
-        search.show(hint, near, at != null && goal == null, goal != null, page?.resort, extra, then)
+        search.show(hint, near, at != null && goal == null, goal != null, page?.resort, page?.bike, extra, then)
     }
 
     override fun hikes() = show(Screen.HIKES)

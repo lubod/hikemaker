@@ -64,7 +64,7 @@ class Ski(data: ByteArray) {
 
     init {
         val b = ByteBuffer.wrap(data)
-        network = Network(ByteArray(b.int).also { b.get(it) }, true)
+        network = Network(ByteArray(b.int).also { b.get(it) }, Sport.SKI)
         val heads = ByteArray(b.short.toInt()).also { b.get(it) }.toString(Charsets.UTF_8).lines().map { it.split('\t') }
         surfaces = List(b.int) {
             val level = b.get().toInt()

@@ -61,7 +61,7 @@ object Words {
     fun wholeSide(azimuth: Double): String = tongue.wholeSides[number(azimuth)]
 
     /** The way behind a turn: "left on the blue trail". */
-    fun turn(t: Turn): String = t.run?.let { tongue.ski(t, it) } ?: tongue.turn(t)
+    fun turn(t: Turn): String = t.run?.let { tongue.ski(t, it) } ?: t.stretch?.let { tongue.ride(t, it) } ?: tongue.turn(t)
 
     fun arrow(t: Turn): String {
         val a = Math.toDegrees(t.angle)
@@ -79,6 +79,9 @@ object Words {
     }
 
     fun along(color: Int): String = tongue.along[color]
+
+    /** What a cycle route is called aloud; some have only a name, and a long one would take the whole way to the turn. */
+    fun said(way: Way): String = way.ref.ifEmpty { way.name.takeIf { it.length < 32 && !it.contains("cyklo", true) } ?: "" }
 
     /** A distance as the voice should read it, without abbreviations. */
     fun saidDistance(d: Double): String {

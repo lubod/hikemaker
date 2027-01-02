@@ -10,6 +10,7 @@ Západné a Vysoké Tatry, Nízke Tatry, Slovenský raj a Malé Karpaty od Deví
 • Turistická mapa: vrstevnice, lesy, skaly, značené chodníky s farbami, rázcestníky a výškový profil.
 • Trasy: najrýchlejšia cesta cez viac miest, čas ako na žltých smerovníkoch, prevýšenie a rozpis so značkami. Upozorní na reťaze, stúpačky, rebríky a na chodníky zavreté v zime.
 • Počasie: predpoveď na vrcholoch aj pod nimi na štyri dni.
+• Bicykel: mapa 457 cyklotrás s číslami. Prejdi celú trasu alebo choď na ľubovoľné miesto: aplikácia uprednostní značené a pokojné cesty a ukáže, koľko je asfaltu a koľko hrubého povrchu. Vyber si trekingový alebo horský bicykel.
 • Lyžovanie v Jasnej: v zime sa mapa zmení na lanovky a zjazdovky. Vyber najťažšiu zjazdovku, po ktorej chceš ísť, a aplikácia ťa vedie lanovkami hore a zjazdovkami dole, povie každú odbočku, a keď ju prejdeš, nájde inú cestu. Čo je dnes zatvorené, označíš ťuknutím.
 • 3D prechádzka: postava prejde tvoju trasu krajinou s lesmi, skalami a plesami. Pozeráš sa jej očami, zozadu alebo z dronu a môžeš sa aj voľne túlať.
 • Navigácia: vyrazíš jedným ťuknutím. Slovenský hlas a vibrovanie povedia odbočku a farbu značky, aj keď je obrazovka zhasnutá. Keď zídeš z trasy, ukáže cestu späť.

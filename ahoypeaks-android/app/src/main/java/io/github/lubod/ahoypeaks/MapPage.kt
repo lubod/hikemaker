@@ -81,7 +81,13 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     /** The ski resort the map is about; null on foot. */
     var resort: Ski.Resort? = null
         private set
-    private var near: Ski.Resort? = null // the one whose switch is on the map
+    private val rides = Rides(prefs)
+    /** Cycle routes and roads when the map is that for the bike, otherwise null. */
+    var bike: Bike? = null
+        private set
+    private val sport get() = if (resort != null) Sport.SKI else if (bike != null) Sport.BIKE else Sport.FOOT
+    /** What routes go on. */
+    private val network get() = resort?.let { maps.ski.network } ?: bike?.network ?: maps.network
     private val levels = intArrayOf(R.id.level_blue, R.id.level_red, R.id.level_black).map { activity.findViewById<Button>(it) }
 
     val open: Boolean get() = page.isVisible || walk.open
@@ -366,7 +372,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         val facts = arrayListOf(PlaceCard.facts(activity, p))
         me?.let { facts.add(activity.getString(R.string.place_away, Words.distance(hypot(p.e - it.e, p.n - it.n)), Words.side(atan2(p.e - it.e, p.n - it.n)))) }
         if (p.note == POINT) maps.near(p.e, p.n, 3000.0)?.let { (q, d) -> facts.add("${q.name} ${Words.distance(d)}") }
-        val trail = if (p is SkiPlace) null else maps.network.nearest(p.e, p.n, 40.0)?.let { "${Words.color(maps.network.color(it.edge))}: ${maps.network.name(it.edge)}" }
+        val trail = if (p is SkiPlace || p is WayPlace) null else if (bike != null) bike!!.near(p.e, p.n, 60.0)?.let { (way, _) -> activity.getString(R.string.cycle_route, way.title) } else maps.network.nearest(p.e, p.n, 40.0)?.let { "${Words.color(maps.network.color(it.edge))}: ${maps.network.name(it.edge)}" }
         return listOfNotNull(facts.filter { it.isNotEmpty() }.joinToString(" · "), trail).filter { it.isNotEmpty() }.joinToString("\n")
     }
 
@@ -378,15 +384,15 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         private set
 
     @Synchronized
-    private fun tips(): Tips = today().let { day -> tips?.takeIf { it.day == day } ?: Tips(maps, day).also { tips = it } }
+    private fun tips(): Tips = today().let { day -> tips?.takeIf { it.fits(day, bike != null, rides.mountain) } ?: Tips(maps, day, bike != null, rides.mountain).also { tips = it } }
 
     /** Looks for new tips when the person or the map has moved far enough. */
     private fun think() {
         val at = me
-        val here = if (at != null && maps.network.nearest(at.e, at.n, AT_TRAIL) != null) here() else null
+        val here = if (at != null && network.nearest(at.e, at.n, AT_TRAIL) != null) here() else null
         val range = map.middle.let { Range.at(maps.land, it.e, it.n) }
-        val key = "${today()} " + if (here != null) "${(here.e / 700).toInt()} ${(here.n / 700).toInt()}" else range.name
-        text(R.id.map_title, if (here != null) activity.getString(R.string.tips_here) else activity.getString(R.string.tips_range, activity.getString(range.title)))
+        val key = "${today()} $sport ${rides.mountain} " + if (here != null) "${(here.e / 700).toInt()} ${(here.n / 700).toInt()}" else range.name
+        text(R.id.map_title, if (here != null) activity.getString(R.string.tips_here) else activity.getString(if (bike == null) R.string.tips_range else R.string.tips_bike, activity.getString(range.title)))
         if (key == tipsFor) return
         tipsFor = key
         thinker.execute {
@@ -400,7 +406,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         val row = activity.findViewById<LinearLayout>(R.id.map_tips_row)
         row.removeAllViews()
         for (t in found) Button(activity).apply {
-            val name = t.to.name
+            val name = t.way?.let { w -> w.name.ifEmpty { activity.getString(R.string.cycle_route, w.ref) } } ?: t.to.name
             text = SpannableString("$name\n" + activity.getString(R.string.tip_facts, Words.time(t.minutes), Words.distance(t.metres))).apply {
                 setSpan(StyleSpan(Typeface.BOLD), 0, name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(ForegroundColorSpan(activity.getColor(R.color.soft)), name.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -409,7 +415,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             setPadding((14 * density()).toInt(), 0, (14 * density()).toInt(), 0)
             setOnClickListener {
-                start = null
+                start = t.from.takeIf { t.way != null }
                 plan(t.from, listOf(t.to))
             }
             row.addView(this, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
@@ -424,13 +430,20 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
 
     /** Where the phone is, when a hike to the place can begin there. */
     private fun hereFor(goal: Place): Place? =
-        here()?.takeIf { hypot(it.e - goal.e, it.n - goal.n) < DAY_AWAY && maps.network.nearest(it.e, it.n, AT_TRAIL) != null }
+        here()?.takeIf { hypot(it.e - goal.e, it.n - goal.n) < DAY_AWAY * (if (bike == null) 1 else 2) && network.nearest(it.e, it.n, AT_TRAIL) != null }
 
     fun routeTo(place: Place) = plan(start, goals(place))
 
     private fun goals(place: Place): List<Place> = (place as? SkiPlace)?.run?.goals ?: listOf(place)
 
-    private val hint get() = if (resort == null) R.string.search_hint else R.string.search_ski
+    /** From one end of a cycle route to the other, or from where the phone is on it. */
+    private fun ride(way: Way) {
+        val at = here()?.takeIf { h -> !way.round && way.edges.any { network.nearestOn(it, h.e, h.n, ON_WAY) != null } }
+        start = if (at == null) Plan.end(maps, way, true) else null
+        plan(at ?: start, listOf(Plan.end(maps, way, false)))
+    }
+
+    private val hint get() = intArrayOf(R.string.search_hint, R.string.search_bike, R.string.search_ski)[sport.ordinal]
 
     /** Adds a place where it makes the route the least longer. */
     private fun addStop(place: Place) {
@@ -463,13 +476,15 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private fun plan(from: Place?, to: List<Place>, look: Boolean = true, adding: List<Place> = emptyList()) {
         val number = ++asked
         val ski = resort
+        val cycling = bike != null
         val near = if (from != null) null else if (ski != null) skier() else hereFor(to[0])
         note = activity.getString(R.string.route_counting)
         refresh()
         worker.execute {
             val day = today()
             var hardest = slopes.hardest
-            fun through(begin: Place, goals: List<Place>) = if (ski != null) Plan.ski(maps, begin, goals, slopes, hardest) else Plan.make(maps, begin, goals, day)
+            fun through(begin: Place, goals: List<Place>) = if (ski != null) Plan.ski(maps, begin, goals, slopes, hardest)
+            else if (cycling) Plan.bike(maps, begin, goals, day, rides.mountain) else Plan.make(maps, begin, goals, day)
             fun make(begin: Place): Plan? = if (adding.isEmpty()) through(begin, to) else
                 (to.size downTo 0).mapNotNull { i -> through(begin, to.take(i) + adding + to.drop(i)) }.let { all ->
                     // Further on is the first choice, unless it means to come back
@@ -492,7 +507,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
                     return@post askHarder(hardest) { plan(from, to, look, adding) }
                 }
                 if (made == null) {
-                    say(activity.getString(if (ski == null) R.string.no_route else R.string.no_route_ski))
+                    say(activity.getString(intArrayOf(R.string.no_route, R.string.no_route_bike, R.string.no_route_ski)[sport.ordinal]))
                     return@post refresh()
                 }
                 known()
@@ -528,6 +543,12 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             late(new.plan, legs),
             if (r.before > 100) activity.getString(R.string.route_before_ski, Words.distance(r.before)) else null,
             if (r.after > 100) activity.getString(R.string.route_after_ski, Words.distance(r.after)) else null,
+        ).joinToString("\n") else if (new.plan.sport == Sport.BIKE) listOfNotNull(
+            closures(r),
+            maps.bike.busy(r).takeIf { it > 300 }?.let { activity.getString(R.string.route_busy, Words.distance(it)) },
+            maps.bike.surfaces(r).let { it[Bike.ROUGH] + it[3] }.takeIf { it > 300 && !rides.mountain }?.let { activity.getString(R.string.route_rough, Words.distance(it)) },
+            if (r.before > 100) activity.getString(R.string.route_before_bike, Words.distance(r.before)) else null,
+            if (r.after > 100) activity.getString(R.string.route_after_bike, Words.distance(r.after)) else null,
         ).joinToString("\n") else {
             val kinds = activity.resources.getStringArray(R.array.aids)
             listOfNotNull(
@@ -548,6 +569,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             now.any { it.key.from == 101 && it.key.to == 1231 } -> activity.getString(R.string.route_closed_always, Words.distance(now.sumOf { it.value }))
             now.isNotEmpty() -> activity.getString(R.string.route_closed, Words.distance(now.sumOf { it.value }), Words.tongue.day(now[0].key.to))
             later.isNotEmpty() -> activity.getString(R.string.route_closes, Words.tongue.day(later[0].key.from), Words.tongue.day(later[0].key.to), Words.distance(later.sumOf { it.value }))
+            bike != null -> if (r.high > 700 && Tips.winter(day)) activity.getString(R.string.route_winter_bike) else null
             r.high > Tips.HIGH && Tips.winter(day) -> activity.getString(R.string.route_winter)
             else -> null
         }
@@ -603,7 +625,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             if (!prefs.contains(AHEAD)) turnMap(true)
         }
         begin()
-        me?.let { map.centre(it.e, it.n, min(map.mpp, (if (resort == null) WALKING else SKIING) / density())) }
+        me?.let { map.centre(it.e, it.n, min(map.mpp, doubleArrayOf(WALKING, RIDING, SKIING)[sport.ordinal] / density())) }
         host.fix?.let(::onFix)
     }
 
@@ -664,7 +686,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             activity.getString(R.string.end_text, Words.distance(sums.metres), Words.time(sums.seconds / 60.0)),
             led?.done?.takeIf { !led.reached }?.let { activity.getString(R.string.end_left, Words.distance(led.plan.route.length - it)) },
         ).joinToString(" ")
-        AlertDialog.Builder(activity).setTitle(if (resort == null) R.string.end_title else R.string.end_title_ski).setMessage(words)
+        AlertDialog.Builder(activity).setTitle(intArrayOf(R.string.end_title, R.string.end_title_bike, R.string.end_title_ski)[sport.ordinal]).setMessage(words)
             .setPositiveButton(R.string.end_save) { _, _ -> RecordService.stop(activity, ::finish) }
             .setNegativeButton(R.string.go_on, null)
             .apply {
@@ -688,8 +710,9 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private fun finish() {
         cancelRoute()
         val ski = resort
+        val sport = sport
         worker.execute {
-            val saved = runCatching { hikes.finish(ski != null) { if (ski != null) activity.getString(R.string.ski_day, ski.name) else Hikes.title(maps, it) ?: activity.getString(R.string.hike) } }
+            val saved = runCatching { hikes.finish(sport) { if (ski != null) activity.getString(R.string.ski_day, ski.name) else Hikes.title(maps, it) ?: activity.getString(if (sport == Sport.BIKE) R.string.ride else R.string.hike) } }
             main.post {
                 recordedMore()
                 saved.onFailure { android.util.Log.e("AhoyPeaks", "The hike stays in the unfinished file", it) }
@@ -736,7 +759,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
 
     /** Distance and time of the hike that is being recorded. */
     private fun sums(): String? = RecordService.recorder?.sums()?.let { now ->
-        if (now.points < 2) activity.getString(R.string.recording_waits, host.trouble() ?: "") else activity.getString(if (resort == null) R.string.hike_going else R.string.ski_going, "${Words.distance(now.metres)}, ${Words.time(now.seconds / 60.0)}")
+        if (now.points < 2) activity.getString(R.string.recording_waits, host.trouble() ?: "") else activity.getString(intArrayOf(R.string.hike_going, R.string.bike_going, R.string.ski_going)[sport.ordinal], "${Words.distance(now.metres)}, ${Words.time(now.seconds / 60.0)}")
     }
 
     fun refresh() {
@@ -752,11 +775,14 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         shown(R.id.map_ranges, now == State.FIRST)
         val ski = resort
         val range = if (now == State.HOME) (ski?.base?.let { Utm.Point(it.e, it.n) } ?: map.middle).let { Range.at(maps.land, it.e, it.n) } else null
-        near = if (range == null) null else ski ?: if (Ski.season(today())) maps.ski.resorts.firstOrNull { Range.at(maps.land, it.base.e, it.base.n) == range } else null
         activity.findViewById<Sheet>(R.id.map_panel).part = if (ski != null && now == State.ROUTE) 0.84f else 1f
-        shown(R.id.map_sports, near != null)
-        activity.findViewById<View>(R.id.sport_walk).isSelected = ski == null
-        activity.findViewById<View>(R.id.sport_ski).isSelected = ski != null
+        shown(R.id.map_sports, now == State.HOME)
+        shown(R.id.sport_ski, ski != null || Ski.season(today()))
+        for ((i, id) in intArrayOf(R.id.sport_walk, R.id.sport_bike, R.id.sport_ski).withIndex()) activity.findViewById<View>(id).isSelected = sport.ordinal == i
+        shown(R.id.map_bikes, bike != null && (now == State.HOME || now == State.ROUTE))
+        shown(R.id.bike_note, now == State.HOME)
+        activity.findViewById<View>(R.id.bike_trekking).isSelected = !rides.mountain
+        activity.findViewById<View>(R.id.bike_mountain).isSelected = rides.mountain
         shown(R.id.map_levels, ski != null && (now == State.HOME || now == State.ROUTE))
         shown(R.id.levels_title, now == State.HOME)
         for ((i, b) in levels.withIndex()) b.isSelected = slopes.hardest == i + 1
@@ -797,10 +823,12 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
                 text(R.id.map_facts, note ?: "")
                 profile(null)
                 val run = (place as? SkiPlace)?.run
+                val way = (place as? WayPlace)?.way
                 card.show(place!!, describe(place), maps.facts[place], listOfNotNull(
+                    way?.takeIf { it.line.isNotEmpty() }?.let { PlaceCard.Act(R.string.whole_way) { ride(it) } },
                     PlaceCard.Act(R.string.route_here) { routeTo(place) }.takeIf { run == null || !slopes.shut(run) },
                     run?.let { PlaceCard.Act(if (slopes.shut(it)) R.string.is_open else R.string.is_shut) { shut(it) } },
-                    PlaceCard.Act(R.string.view_from) { host.look(place) }.takeIf { run == null && maps.land.mapped(place.e, place.n) },
+                    PlaceCard.Act(R.string.view_from) { host.look(place) }.takeIf { run == null && way == null && maps.land.mapped(place.e, place.n) },
                     PlaceCard.Act(R.string.add_stop) { addStop(place) }.takeIf { plan != null },
                 )) { choose(null) }
                 actions(emptyList())
@@ -820,7 +848,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
                 text(R.id.route_to_name, p.goals.map { it.name }.let { all -> all.filterIndexed { i, name -> i == 0 || all[i - 1] != name } }.joinToString(" › "))
                 val down = p.down
                 text(R.id.map_title, big(Words.time(p.route.minutes()), if (down.first > 0) activity.getString(R.string.ski_sums, Words.distance(down.first), Words.down(down.second)) else activity.getString(R.string.route_sums, Words.distance(p.route.length), Words.up(p.route.climb().first))))
-                text(R.id.map_facts, pointed() ?: note ?: "")
+                text(R.id.map_facts, pointed() ?: note ?: if (p.stretches == null) "" else listOfNotNull(p.whole?.title, surfaces(p.route)).joinToString("\n"))
                 profile(p.route.takeIf { p.legs == null }, led.done) // on skis the list of lifts and pistes says more
                 // On the trail people want to go, at home to look
                 val there = hiking || me?.let { hypot(it.e - p.route.e[0], it.n - p.route.n[0]) < AT_START } == true || led.done != null && !led.astray
@@ -913,21 +941,28 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         val box = activity.findViewById<LinearLayout>(R.id.map_stops)
         box.removeAllViews()
         if (p.legs != null) return steps(p, p.legs, box)
+        // What a ride leads on stands between the places where it changes
+        val changes = ArrayDeque(p.stretches ?: emptyList())
         for (s in p.stops) {
+            while (s !== p.stops[0] && changes.isNotEmpty() && changes[0].from <= s.at) ride(p, changes.removeFirst(), box)
             val far = Words.distance(s.at)
-            Row(String.format(Locale.ROOT, "%d:%02d", s.minutes.toInt() / 60, s.minutes.toInt() % 60), s.name, if (s === p.stops.last()) far else activity.getString(R.string.stop_next, far, Words.color(p.colorAfter(s.at + 40))), Words.metres(s.height)) {
-                val spot = p.route.spot(s.at)
-                map.following = false
-                map.show(spot.e, spot.n, min(map.mpp, NEAR / density()))
-            }.add(box).findViewById<View>(R.id.row_sign).let { it.layoutParams = it.layoutParams.apply { width = (52 * density()).toInt() } }
+            Row(String.format(Locale.ROOT, "%d:%02d", s.minutes.toInt() / 60, s.minutes.toInt() % 60), s.name, if (s === p.stops.last() || p.stretches != null) far else activity.getString(R.string.stop_next, far, Words.color(p.colorAfter(s.at + 40))), Words.metres(s.height)) { show(p, s.at) }
+                .add(box).findViewById<View>(R.id.row_sign).let { it.layoutParams = it.layoutParams.apply { width = (52 * density()).toInt() } }
         }
     }
 
     // --- skiing ---
 
     private fun sports() {
-        click(R.id.sport_walk) { sport(null) }
-        click(R.id.sport_ski) { sport(near) }
+        click(R.id.sport_walk) { sport(null, false) }
+        click(R.id.sport_bike) { sport(null, true) }
+        click(R.id.sport_ski) { sport(maps.ski.resorts.minBy { it.away(map.e, map.n) }, false) }
+        for ((id, mountain) in listOf(R.id.bike_trekking to false, R.id.bike_mountain to true)) click(id) {
+            if (rides.mountain == mountain) return@click
+            rides.mountain = mountain
+            refresh()
+            plan?.let { plan(start, it.goals) }
+        }
         for ((i, b) in levels.withIndex()) {
             b.background = level(i + 1)
             b.setOnClickListener {
@@ -936,6 +971,10 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
                 refresh()
                 plan?.let { plan(start, it.goals) }
             }
+        }
+        if (rides.on) {
+            bike = maps.bike
+            map.bike = bike
         }
         val kept = slopes.resort ?: return
         // In the summer the app begins on foot again
@@ -947,14 +986,21 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         map.ski(resort, slopes.shutEdges(maps.ski))
     }
 
-    /** Skiing in a resort, or hiking with null. */
-    private fun sport(new: Ski.Resort?) {
-        if (new === resort) return
+    /** Skiing in a resort, or cycling or hiking without one. */
+    private fun sport(new: Ski.Resort?, cycling: Boolean) {
+        if (new === resort && cycling == (bike != null)) return
         known()
-        resort = new
-        slopes.resort = new?.id
+        bike = if (cycling) maps.bike else null
+        rides.on = cycling
+        map.bike = bike
         start = null
-        map.ski(new, slopes.shutEdges(maps.ski))
+        tipsShown = emptyList() // those of the other sport
+        tipsFor = ""
+        if (new !== resort) {
+            resort = new
+            slopes.resort = new?.id
+            map.ski(new, slopes.shutEdges(maps.ski))
+        }
         refresh()
         if (new != null) show(new)
     }
@@ -1019,31 +1065,48 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         setStroke((width * density()).toInt().coerceAtLeast(1), edge)
     }
 
+    /** One line of the itinerary with the number on its board. */
+    private fun board(row: Row, color: Int, wide: Int, box: LinearLayout) = row.add(box).findViewById<TextView>(R.id.row_sign).let {
+        it.layoutParams = (it.layoutParams as LinearLayout.LayoutParams).apply {
+            width = (wide * density()).toInt()
+            marginEnd = (10 * density()).toInt()
+        }
+        it.background = board(color, 0xFFFFFFFF.toInt(), 1.2, 6.0)
+        it.gravity = Gravity.CENTER
+        it.maxLines = 1
+        it.textSize = 14f
+        it.setTypeface(null, Typeface.BOLD)
+        it.setPadding(0, (3 * density()).toInt(), 0, (3 * density()).toInt())
+        it.setTextColor(if (color == MapPainter.TRAILS[3]) 0xFF202020.toInt() else 0xFFFFFFFF.toInt())
+    }
+
+    private fun show(p: Plan, at: Double) {
+        val spot = p.route.spot(at)
+        map.following = false
+        map.show(spot.e, spot.n, min(map.mpp, NEAR / density()))
+    }
+
+    /** What a part of a ride leads on, with the number of the cycle route as on its boards. */
+    private fun ride(p: Plan, s: Stretch, box: LinearLayout) {
+        val (up, down) = p.route.climb(s.from, s.to)
+        val kind = if (s.way != null) activity.resources.getStringArray(R.array.cycle_routes)[s.way.color] else activity.resources.getStringArray(R.array.roads)[s.kind - Bike.ROAD]
+        board(Row(s.way?.ref?.takeIf { it.length < 7 } ?: " ", s.way?.name?.ifEmpty { null } ?: kind, listOfNotNull(
+            kind.takeIf { s.way?.name?.isNotEmpty() == true }, Words.distance(s.metres), Words.climb(up, down).takeIf { up + down > 20 },
+        ).joinToString(" · "), Words.time(p.route.timeAt(s.to) - p.route.timeAt(s.from))) { show(p, (s.from + s.to) / 2) }, MapPainter.CYCLING[s.way?.color ?: s.kind], 52, box)
+    }
+
+    /** "asphalt 12 km · rough surface 3 km" */
+    private fun surfaces(r: Route): String = maps.bike.surfaces(r).zip(activity.resources.getStringArray(R.array.surfaces)).filter { it.first > 50 }.joinToString(" · ") { (metres, name) -> "$name ${Words.distance(metres)}" }
+
     /** Lifts and pistes one after another, with their numbers as on the boards. */
     private fun steps(p: Plan, legs: List<Leg>, box: LinearLayout) {
-        fun show(at: Double) {
-            val spot = p.route.spot(at)
-            map.following = false
-            map.show(spot.e, spot.n, min(map.mpp, NEAR / density()))
-        }
         for (l in legs) {
             val run = l.run
             val kind = if (run.lift != null) activity.resources.getStringArray(R.array.lifts)[run.lift.ordinal] else activity.resources.getStringArray(R.array.pistes)[run.color]
             val (up, down) = p.route.climb(l.from, l.to)
-            Row(run.ref.ifEmpty { if (run.lift != null) "⇡" else "⇣" }, run.name.ifEmpty { kind }, listOfNotNull(
+            board(Row(run.ref.ifEmpty { if (run.lift != null) "⇡" else "⇣" }, run.name.ifEmpty { kind }, listOfNotNull(
                 kind.takeIf { run.name.isNotEmpty() }, Words.distance(l.metres), if (run.lift != null && !l.down) Words.up(up) else Words.down(down),
-            ).joinToString(" · "), Words.time(p.route.timeAt(l.to) - p.route.timeAt(l.from))) { show((l.from + l.to) / 2) }.add(box).findViewById<TextView>(R.id.row_sign).let {
-                it.layoutParams = (it.layoutParams as LinearLayout.LayoutParams).apply {
-                    width = (42 * density()).toInt()
-                    marginEnd = (10 * density()).toInt()
-                }
-                it.background = board(MapPainter.PISTES[run.color], 0xFFFFFFFF.toInt(), 1.2, 6.0)
-                it.gravity = Gravity.CENTER
-                it.textSize = 14f
-                it.setTypeface(null, Typeface.BOLD)
-                it.setPadding(0, (3 * density()).toInt(), 0, (3 * density()).toInt())
-                it.setTextColor(0xFFFFFFFF.toInt())
-            }
+            ).joinToString(" · "), Words.time(p.route.timeAt(l.to) - p.route.timeAt(l.from))) { show(p, (l.from + l.to) / 2) }, MapPainter.PISTES[run.color], 42, box)
         }
     }
 
@@ -1120,7 +1183,9 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
 
         private const val NEAR = 12.0 // metres in a dp when a place is looked up
         private const val WALKING = 5.0 // and when the route is walked
+        private const val RIDING = 7.0
         private const val SKIING = 9.0
+        private const val ON_WAY = 300.0
         private const val AT_END = 40.0 // metres
         private const val AT_START = 3000.0
         private const val AT_TRAIL = 1500.0

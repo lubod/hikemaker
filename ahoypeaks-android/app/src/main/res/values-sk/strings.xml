@@ -172,7 +172,7 @@
     <string name="names_small">v kamere a pri výhľade z miesta</string>
     <string name="ready">Hotovo</string>
     <string name="howto">Ako na to</string>
-    <string name="howto_text">TRASA\nŤukni na hľadanie a vyber, kam chceš ísť. Trasa sa začne tam, kde stojíš, alebo na najbližšom východisku, keď si ďaleko. Zmeníš to ťuknutím na riadok Odkiaľ.\n\nDOMA\nPrejdi si trasu v 3D: vlastnými očami, zozadu alebo z dronu. Prstom sa otáčaš, krúžkom vľavo zídeš z trasy.\n\nNA CHODNÍKU\nVyraz: mapa ťa vedie, hlas povie, kde odbočiť, a túra sa nahráva sama, aj so zhasnutou obrazovkou. Jedno tlačidlo všetko ukončí a túru uloží.\n\nKTORÝ JE TO KOPEC?\nOtvor kameru a namier ju na hory. Keď sú názvy vedľa vrchov, ťukni na „Názvy nesedia?“ a potiahni ich na miesto.\n\nNA LYŽIACH\nV zime je na mape Nízkych Tatier prepínač Pešo a Lyže, ktorý otvorí Jasnú. Vyber najťažšiu zjazdovku, po ktorej chceš ísť, a kam chceš prísť: trasa ide lanovkami hore a zjazdovkami dole. Hlas povie, kam nastúpiť a kde odbočiť, a keď prejdeš odbočku, nájde inú cestu. Ťuknutím označ, čo je dnes zatvorené. Platia tabule a pokyny strediska.\n\nHOCIJAKÉ MIESTO\nPrst podržaný na mape vyberie ľubovoľný bod.</string>
+    <string name="howto_text">TRASA\nŤukni na hľadanie a vyber, kam chceš ísť. Trasa sa začne tam, kde stojíš, alebo na najbližšom východisku, keď si ďaleko. Zmeníš to ťuknutím na riadok Odkiaľ.\n\nDOMA\nPrejdi si trasu v 3D: vlastnými očami, zozadu alebo z dronu. Prstom sa otáčaš, krúžkom vľavo zídeš z trasy.\n\nNA CHODNÍKU\nVyraz: mapa ťa vedie, hlas povie, kde odbočiť, a túra sa nahráva sama, aj so zhasnutou obrazovkou. Jedno tlačidlo všetko ukončí a túru uloží.\n\nKTORÝ JE TO KOPEC?\nOtvor kameru a namier ju na hory. Keď sú názvy vedľa vrchov, ťukni na „Názvy nesedia?“ a potiahni ich na miesto.\n\nNA BICYKLI\nPrepni hore na mape na Bicykel: uvidíš cyklotrasy s číslami. Ťukni na niektorú a prejdi ju celú, alebo si vyber miesto. Trasa ide radšej po značených a pokojných cestách a pri trekingovom bicykli sa vyhýba hrubému povrchu. V národných parkoch vedie len po cestách a vyznačených cyklotrasách, v lese po lesných cestách. Ako ťažká je cesta, mapa často nevie, a zákaz na značke platí vždy.\n\nNA LYŽIACH\nOd 15. novembra do 30. apríla je hore aj prepínač Lyže, ktorý otvorí Jasnú. Vyber najťažšiu zjazdovku, po ktorej chceš ísť, a kam chceš prísť: trasa ide lanovkami hore a zjazdovkami dole. Hlas povie, kam nastúpiť a kde odbočiť, a keď prejdeš odbočku, nájde inú cestu. Ťuknutím označ, čo je dnes zatvorené. Platia tabule a pokyny strediska.\n\nHOCIJAKÉ MIESTO\nPrst podržaný na mape vyberie ľubovoľný bod.</string>
     <string name="accuracy">Presnosť a zdroje</string>
     <string name="accuracy_none">Poloha teraz nie je známa.</string>
     <string name="packs_title">Podrobné mapy pohorí</string>
@@ -236,8 +236,60 @@
     <string name="no_route_ski">Lanovkami a zjazdovkami sa tam odtiaľto teraz nedá dostať.</string>
     <string name="route_before_ski">Začiatok je %1$s od najbližšej lanovky alebo zjazdovky.</string>
     <string name="route_after_ski">Cieľ je %1$s od najbližšej lanovky alebo zjazdovky.</string>
-    <string name="way_end_ski">⚑ %1$s do cieľa %2$s</string>
+    <string name="way_end_short">⚑ %1$s do cieľa %2$s</string>
     <string name="say_start_ski">Do cieľa je to %1$s, asi %2$s. Najprv %3$s.</string>
+    <string name="on_bike">Bicykel</string>
+    <string name="search_bike">Miesto alebo cyklotrasa…</string>
+    <string name="which_bike">Aký bicykel</string>
+    <string name="bike_trekking">Trekingový</string>
+    <string name="bike_mountain">Horský</string>
+    <string name="bike_note">Mapa nemusí poznať všetky zákazy, platia značky.</string>
+    <string name="tips_bike">Tipy na bicykel: %1$s</string>
+    <string name="cycle_route">Cyklotrasa %1$s</string>
+    <string name="cycle_away">Cyklotrasa je %1$s odtiaľto, %2$s</string>
+    <string name="cycle_long">na našej mape %1$s</string>
+    <string name="whole_way">Prejsť celú trasu</string>
+    <string name="recording_bike">Nahrávam jazdu</string>
+    <string name="bike_going">● Jazda sa nahráva: %1$s</string>
+    <string name="end_title_bike">Ukončiť jazdu?</string>
+    <string name="ride">Jazda na bicykli</string>
+    <string name="by_bike">bicykel</string>
+    <string name="by_ski">lyže</string>
+    <string name="no_route_bike">Na bicykli sa tam odtiaľto nedá dostať, alebo sa tam nesmie.</string>
+    <string name="route_before_bike">Začiatok je %1$s od cesty, po ktorej sa smie na bicykli.</string>
+    <string name="route_after_bike">Cieľ je %1$s od cesty, po ktorej sa smie na bicykli. Ďalej len pešo.</string>
+    <string name="route_rough">%1$s trasy má hrubý povrch (kamene, tráva, blato), ten sadne skôr horskému bicyklu.</string>
+    <string name="route_busy">Pozor, %1$s trasy vedie po hlavnej ceste s premávkou.</string>
+    <string name="route_winter_bike">V zime môže byť na lesných cestách sneh a ľad, over si podmienky.</string>
+    <string name="say_start_bike">Do cieľa je to %1$s, asi %2$s. Vyraz na %3$s, %4$s.</string>
+    <!-- By the colour of the marks, the last one without any, see Bike.kt -->
+    <string-array name="cycle_routes">
+        <item>Červená cyklotrasa</item>
+        <item>Modrá cyklotrasa</item>
+        <item>Zelená cyklotrasa</item>
+        <item>Žltá cyklotrasa</item>
+        <item>Cyklotrasa</item>
+    </string-array>
+    <string-array name="roads">
+        <item>Cesta</item>
+        <item>Lesná či poľná cesta</item>
+        <item>Chodník</item>
+        <item>Cyklochodník</item>
+    </string-array>
+    <!-- From the smoothest surface to the worst one -->
+    <string-array name="surfaces">
+        <item>asfalt</item>
+        <item>spevnený povrch</item>
+        <item>hrubý povrch</item>
+        <item>horský chodník</item>
+    </string-array>
+    <string-array name="bike_chips">
+        <item>Všetko</item>
+        <item>Cyklotrasy</item>
+        <item>Vrchy</item>
+        <item>Chaty</item>
+        <item>Voda</item>
+    </string-array>
     <!-- In the order of Sky in Weather.kt -->
     <string-array name="skies">
         <item>jasno</item>

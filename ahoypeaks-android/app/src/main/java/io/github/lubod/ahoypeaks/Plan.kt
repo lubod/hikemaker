@@ -20,6 +20,10 @@ class Turn(
     val run: Run? = null, val off: Boolean = false,
     /** The lift is taken to its lower station. */
     val down: Boolean = false,
+    /** What the bike rides on behind it. */
+    val stretch: Stretch? = null,
+    /** The bike stays on what it has come on. */
+    val stays: Boolean = false,
 )
 
 /** A route with the places it joins and with its turns. */
@@ -28,22 +32,28 @@ class Plan private constructor(
     /** Minutes that the way around closed trails takes longer. */ val around: Double, maps: Maps,
 ) {
     private val network = route.net
-    /** Lifts and pistes one after another; null on a hike. */
-    val legs: List<Leg>? = if (route.net.ski) maps.ski.legs(route) else null
+    val sport get() = network.sport
+    /** Lifts and pistes one after another; null without skis. */
+    val legs: List<Leg>? = if (sport == Sport.SKI) maps.ski.legs(route) else null
+    /** Cycle routes and roads one after another; null without the bike. */
+    val stretches: List<Stretch>?
+    /** The cycle route that is ridden whole. */
+    val whole: Way? = if (sport == Sport.BIKE) goals.firstNotNullOfOrNull { wayOf(maps, it)?.first } else null
 
     /** Named places on the way with both ends. */
     val stops: List<Route.Stop>
     val turns: List<Turn>
 
     init {
+        stretches = if (sport == Sport.BIKE) maps.bike.stretches(route, whole) else null
         val to = goals.last()
         val inside = legs?.map { Route.Stop(it.run.title, it.from, route.spot(it.from).h.toInt(), route.timeAt(it.from)) }
-            ?: route.stops(maps.places, maps.network.posts).filter { it.at > 150 && it.at < route.length - 150 && it.name != from.name && it.name != to.name }
+            ?: route.stops(maps.places, if (sport == Sport.FOOT) maps.network.posts else emptyList()).filter { it.at > 150 && it.at < route.length - 150 && it.name != from.name && it.name != to.name }
         stops = listOf(Route.Stop(from.name, 0.0, route.h[0].toInt(), 0.0)) + inside + Route.Stop(to.name, route.length, route.h.last().toInt(), route.minutes())
-        turns = legs?.let { skiTurns(it, maps.ski) } ?: turns()
+        turns = legs?.let { skiTurns(it, maps.ski) } ?: turns(maps)
     }
 
-    private fun turns(): List<Turn> {
+    private fun turns(maps: Maps): List<Turn> {
         val found = ArrayList<Turn>()
         // Junctions a few steps apart are one
         val groups = ArrayList<ArrayList<Network.Junction>>()
@@ -58,6 +68,10 @@ class Plan private constructor(
             val coming = heading(a - min(LOOK, a - (groups.getOrNull(g - 1)?.let { route.at[it.last().i] } ?: 0.0)), a)
             val leaving = heading(b, b + min(LOOK, (groups.getOrNull(g + 1)?.let { route.at[it.first().i] } ?: route.length) - b))
             val angle = Heading.wrap(leaving - coming)
+            if (stretches != null) {
+                rideTurn(maps.bike, group, a, b, coming, angle)?.let(found::add)
+                continue
+            }
             val before = network.color(route.edgeAt(group.first().i))
             val edge = route.edgeAt(group.last().i + 1)
             val same = network.colors(edge) shr before and 1 != 0
@@ -73,9 +87,40 @@ class Plan private constructor(
         for ((i, end) in ends.withIndex()) {
             val last = i == ends.lastIndex
             val angle = if (last) 0.0 else Heading.wrap(heading(end, min(route.length, end + LOOK)) - heading(end - min(LOOK, end), end))
-            found.add(Turn(end, angle, colorAfter(end), goal = goals[i], last = last))
+            found.add(Turn(end, angle, colorAfter(end), goal = goals[i], last = last, stretch = stretches?.let { stretch(end) }, stays = stretches != null && stretch(end) === stretch((end - 5).coerceAtLeast(0.0))))
         }
         return found.sortedBy { it.at }
+    }
+
+    /** What the bike rides on behind a distance. */
+    fun stretch(at: Double): Stretch = stretches!!.let { all -> all.firstOrNull { it.to > at + 1 } ?: all.last() }
+
+    /** Roads meet often, so only what a cyclist could miss is told: bends where others lead on, forks with a road that is as good, and the ends of cycle routes. */
+    private fun rideTurn(bike: Bike, group: List<Network.Junction>, a: Double, b: Double, coming: Double, angle: Double): Turn? {
+        val edge = route.edgeAt(group.last().i + 1)
+        val next = stretch(b)
+        val before = stretch((a - 5).coerceAtLeast(0.0))
+        val changed = next !== before
+        val others = group.flatMap { j -> j.edges.map { rank(bike, it) to Heading.wrap(network.azimuth(it, j.node) - coming) } }
+        // Nobody thinks of another way when theirs goes on the straightest of all
+        if (!changed && abs(angle) < WIND - 10 * PI / 180 && others.none { (rank, way) -> rank >= rank(bike, edge) - 1 && abs(way) < abs(angle) + BEND }) return null
+        // On a better way than all the others people stay by themselves, also where it bends
+        val equal = others.filter { it.first >= rank(bike, edge) }.map { it.second }
+        val near = equal.filter { abs(it) < FORK && abs(Heading.wrap(it - angle)) < 2 * FORK }
+        if (abs(angle) < BEND) {
+            val better = near.filter { abs(it) < abs(angle) + 10 * PI / 180 }
+            if (better.isNotEmpty()) return Turn(a, angle - better.minBy { abs(Heading.wrap(it - angle)) }, 0, fork = true, stretch = next, stays = !changed)
+            return if (changed && (next.way != null || before.way != null)) Turn(a, angle, 0, stretch = next) else null
+        }
+        return if (!changed && equal.isEmpty() && abs(angle) < WIND) null else Turn(a, angle, 0, stretch = next, stays = !changed)
+    }
+
+    /** How much a way draws people on. */
+    private fun rank(bike: Bike, edge: Int): Int = when (bike.kind(edge)) {
+        Bike.ROAD -> 4 + Bike.traffic(network, edge)
+        Bike.CYCLEWAY -> 4
+        Bike.TRACK -> 3 - Bike.level(network, edge).coerceAtMost(2)
+        else -> 0
     }
 
     /** On skis everything that changes has to be told: where to get on a lift, where off and which piste is the next one. */
@@ -122,6 +167,9 @@ class Plan private constructor(
         private const val ONE = 15.0
         private const val BEND = 30 * PI / 180
         private const val FORK = 45 * PI / 180
+        private const val WIND = 60 * PI / 180
+        private const val ALONG = "along "
+        private const val BACK = "back along "
 
         /** The quickest way over all the goals on a day of the year; null when marked trails do not lead there. */
         fun make(maps: Maps, from: Place, goals: List<Place>, day: Int): Plan? {
@@ -158,7 +206,36 @@ class Plan private constructor(
             return Plan(from, goals, whole ?: return null, ends, 0.0, maps)
         }
 
-        fun write(from: Place, goals: List<Place>): String = (listOf(from) + goals).joinToString("\n") { "${it.kind.key}\t${it.name}\t${it.e}\t${it.n}\t${it.ground}\t${if (it.note == MapPage.POINT) MapPage.POINT else ""}" }
+        /** With the bike on a day of the year; null when it may not go there. */
+        fun bike(maps: Maps, from: Place, goals: List<Place>, day: Int, mountain: Boolean): Plan? {
+            var whole: Route? = null
+            val ends = ArrayList<Double>()
+            var last = from
+            for (goal in goals) {
+                val leg = wayOf(maps, goal)?.let { (way, back) -> maps.bike.along(way, back, last, day, mountain) } ?: maps.bike.route(last, goal, day, mountain) ?: return null
+                whole = whole?.plus(leg) ?: leg
+                ends.add(whole.length)
+                last = goal
+            }
+            return Plan(from, goals, whole ?: return null, ends, 0.0, maps)
+        }
+
+        /** An end of a cycle route: as a goal it means to ride along the route and not the shortest way. */
+        fun end(maps: Maps, way: Way, back: Boolean): Place {
+            val p = if (back) way.line.first() else way.line.last()
+            val name = maps.places.filter { it.kind == Kind.START && hypot(it.e - p.e, it.n - p.n) < 2500 }.minByOrNull { hypot(it.e - p.e, it.n - p.n) }?.name ?: maps.near(p.e, p.n, 3000.0)?.first?.name ?: way.title
+            return Place(Kind.START, name, p.e, p.n, 0.0, null, 0.0, (if (back) BACK else ALONG) + way.key)
+        }
+
+        /** The cycle route that a goal stands for, and whether it is ridden back. */
+        fun wayOf(maps: Maps, goal: Place): Pair<Way, Boolean>? {
+            val back = goal.note.startsWith(BACK)
+            if (!back && !goal.note.startsWith(ALONG)) return null
+            val key = goal.note.removePrefix(if (back) BACK else ALONG)
+            return maps.bike.ways.firstOrNull { it.key == key && it.line.isNotEmpty() }?.let { it to back }
+        }
+
+        fun write(from: Place, goals: List<Place>): String = (listOf(from) + goals).joinToString("\n") { "${it.kind.key}\t${it.name}\t${it.e}\t${it.n}\t${it.ground}\t${if (it.note == MapPage.POINT || it.note.startsWith(ALONG) || it.note.startsWith(BACK)) it.note else ""}" }
 
         /** The start and the goals, null when there is no route in the text. */
         fun read(text: String): List<Place>? = text.lines().mapNotNull { line ->

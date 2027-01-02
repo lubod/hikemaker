@@ -62,6 +62,9 @@ class PlaceCard(private val view: View) {
         /** "Hut, 2,015 m a.s.l." */
         fun facts(context: Context, p: Place): String {
             if (p is SkiPlace) return facts(context, p)
+            if (p is WayPlace) return listOfNotNull(
+                context.resources.getStringArray(R.array.cycle_routes)[p.way.color] + ", " + context.getString(R.string.cycle_long, Words.distance(p.way.metres)), p.way.about.takeIf { it.isNotEmpty() },
+            ).joinToString("\n")
             val kind = if (p.note.isEmpty() || p.note == MapPage.POINT) context.resources.getStringArray(R.array.kind_names)[p.kind.ordinal] else Words.tongue.note(p.note)
             return when {
                 p.note == MapPage.POINT -> if (p.height > 0) context.getString(R.string.above_sea, Words.metres(p.height)) else ""

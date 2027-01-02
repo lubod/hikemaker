@@ -15,7 +15,7 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /** Draws squares of the map: shaded land with its cover, contours, water, roads and marked trails. `density` is pixels per dp. */
-class MapPainter(private val maps: Maps, private val density: Float, /** Winter with pistes and lifts. */ private val ski: Ski? = null, private val closed: Set<Int> = emptySet()) {
+class MapPainter(private val maps: Maps, private val density: Float, /** Winter with pistes and lifts. */ private val ski: Ski? = null, private val closed: Set<Int> = emptySet(), /** Cycle routes instead of the trails. */ private val bike: Bike? = null) {
     private fun line(color: Int, width: Float, vararg dash: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
@@ -65,7 +65,8 @@ class MapPainter(private val maps: Maps, private val density: Float, /** Winter 
         val margin = 8 * density * mpp
         val all = maps.lines.inside(west - margin, north - SIZE * mpp - margin, west + SIZE * mpp + margin, north + margin)
         lines(canvas, all, k, west, north, mpp)
-        if (ski == null) trails(canvas, k, west, north, mpp, margin) else {
+        if (bike != null) cycling(canvas, bike, k, west, north, mpp, margin)
+        else if (ski == null) trails(canvas, k, west, north, mpp, margin) else {
             trails(canvas, max(k, 5), west, north, mpp, margin)
             canvas.drawColor(0x59F7FAFF) // under the snow everything is paler
             pistes(canvas, ski, k, west, north, mpp, margin)
@@ -240,6 +241,24 @@ class MapPainter(private val maps: Maps, private val density: Float, /** Winter 
         }
     }
 
+    private val cycleEdge = line(0xF2FFFFFF.toInt(), 6.2f)
+    private val cycles = CYCLING.map { line(it, 3.6f) }
+    private val cycleDashes = CYCLING.map { line(it, 3.6f, 9f, 9f) }
+    private val thinCycles = CYCLING.map { line(it, 2f) }
+
+    private fun cycling(canvas: Canvas, bike: Bike, k: Int, west: Double, north: Double, mpp: Double, margin: Double) {
+        val net = bike.network
+        val found = (0 until net.edges).filter { net.color(it) <= Bike.OTHER && net.touches(it, west - margin, north - SIZE * mpp - margin, west + SIZE * mpp + margin, north + margin) }
+            .sortedByDescending { net.color(it) }
+        val ways = found.map { edge -> Path().also { add(it, net.e, net.n, net.first[edge], net.first[edge + 1], west, north, mpp) } }
+        if (k <= 5) for (p in ways) canvas.drawPath(p, cycleEdge)
+        for ((i, edge) in found.withIndex()) {
+            canvas.drawPath(ways[i], (if (k <= 5) cycles else thinCycles)[net.color(edge)])
+            // The colours of the other routes on the same road alternate with the first one
+            if (k <= 4) for (c in bike.ways(edge).map { it.color }.distinct()) if (c != net.color(edge) && c != Bike.OTHER) canvas.drawPath(ways[i], cycleDashes[c])
+        }
+    }
+
     private fun trails(canvas: Canvas, k: Int, west: Double, north: Double, mpp: Double, margin: Double) {
         val net = maps.network
         val found = (0 until net.edges).filter { net.touches(it, west - margin, north - SIZE * mpp - margin, west + SIZE * mpp + margin, north + margin) }
@@ -296,6 +315,8 @@ class MapPainter(private val maps: Maps, private val density: Float, /** Winter 
         private const val STEP = 2 // pixels between heights
         private const val NOTHING = 0xFFE4E6E2.toInt()
         val TRAILS = intArrayOf(0xFFD92B2B.toInt(), 0xFF1F5FBF.toInt(), 0xFF2A8A38.toInt(), 0xFFF2B400.toInt()) // red, blue, green, yellow as in network.dat
+        /** The same colours for cycle routes, one without them, a road, a track, a path and a cycleway. */
+        val CYCLING = TRAILS + intArrayOf(0xFF37424A.toInt(), 0xFF6E6E6E.toInt(), 0xFF8C6C48.toInt(), 0xFFB5651D.toInt(), 0xFF2F7FA8.toInt())
         /** Land beyond the maps, forest, dwarf pine, grass, scree, rock, fields and meadows, houses. */
         private val COVER = intArrayOf(0xE6E7E1, 0xC6DDAE, 0xD6E3B4, 0xEBEFCB, 0xE2DED6, 0xD3CFC9, 0xF6F2DC, 0xE9D9CF)
         private val WINTER = intArrayOf(0xEEF0F2, 0xC9D8CD, 0xDAE5DD, 0xF2F6F8, 0xE6E9EE, 0xD6DAE1, 0xF7F9FA, 0xE6DAD4)

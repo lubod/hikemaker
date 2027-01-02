@@ -50,9 +50,17 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     private var closed: Set<Int> = emptySet()
 
+    /** Cycle routes instead of the trails for walking, null without the bike. */
+    var bike: Bike? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            repaint()
+        }
+
     /** The old squares stay until the new ones are painted. */
     private fun repaint() {
-        painter = maps?.let { MapPainter(it, density, if (resort == null) null else it.ski, closed) }
+        painter = maps?.let { MapPainter(it, density, if (resort == null) null else it.ski, closed, bike) }
         anew()
     }
     /** A tap on a name, or on the empty map with null. */
@@ -107,7 +115,8 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     var route: Route? = null
         set(value) {
             field = value
-            ridden = value?.takeIf { it.net.ski }?.let { r -> maps?.ski?.legs(r)?.map { it.run }?.toSet() } ?: emptySet()
+            ridden = value?.takeIf { it.net.sport == Sport.SKI }?.let { r -> maps?.ski?.legs(r)?.map { it.run }?.toSet() } ?: emptySet()
+            cycled = value?.takeIf { it.net.sport == Sport.BIKE }?.let { r -> maps?.bike?.stretches(r)?.mapNotNull { it.way }?.toSet() } ?: emptySet()
             invalidate()
         }
     var track: Line? = null
@@ -122,6 +131,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         }
     /** The lifts and pistes of the route. */
     private var ridden: Set<Run> = emptySet()
+    private var cycled: Set<Way> = emptySet()
     /** A point shown by the finger on the profile. */
     var pointer: Line.Spot? = null
         set(value) {
@@ -314,7 +324,9 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         squares(canvas)
         // Of dozens of lines only those of the route should be seen first
         if (resort != null && route != null) canvas.drawColor(0x8CF2F5FA.toInt())
-        (chosen as? SkiPlace)?.run?.let { glow(canvas, it) }
+        if (bike != null && route != null) canvas.drawColor(0x66F4F5F0)
+        (chosen as? SkiPlace)?.run?.let { glow(canvas, maps!!.ski.network, it.edges, MapPainter.PISTES[it.color]) }
+        (chosen as? WayPlace)?.way?.let { glow(canvas, maps!!.bike.network, it.edges, MapPainter.CYCLING[it.color]) }
         // The colour of the marks to follow is in the middle of the route
         route?.let { along(canvas, it, ROUTE, BAND, 7f) }
         track?.let { along(canvas, it, 0xE0FFFFFF.toInt(), if (resort == null) TRACK else ON_SNOW, 4f) }
@@ -325,7 +337,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         names(canvas)
         canvas.save()
         canvas.rotate(Math.toDegrees(-top).toFloat(), width / 2f, height / 2f)
-        chosen?.takeIf { (it as? SkiPlace)?.run == null }?.let { ring(canvas, xOf(it.e), yOf(it.n), 13f, 0xFFC62828.toInt()) }
+        chosen?.takeIf { (it as? SkiPlace)?.run == null && it !is WayPlace }?.let { ring(canvas, xOf(it.e), yOf(it.n), 13f, 0xFFC62828.toInt()) }
         pointer?.let {
             fill.color = Color.WHITE
             canvas.drawCircle(xOf(it.e), yOf(it.n), 9 * density, fill)
@@ -426,11 +438,10 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         }
     }
 
-    /** The chosen lift or piste. */
-    private fun glow(canvas: Canvas, run: Run) {
-        val net = maps!!.ski.network
+    /** The chosen lift, piste or cycle route. */
+    private fun glow(canvas: Canvas, net: Network, edges: IntArray, color: Int) {
         visible.rewind()
-        for (k in run.edges) for (i in net.first[k] until net.first[k + 1]) {
+        for (k in edges) for (i in net.first[k] until net.first[k + 1]) {
             val x = xOf(net.e[i] + Network.EAST)
             val y = yOf(net.n[i] + Network.NORTH)
             if (i == net.first[k]) visible.moveTo(x, y) else visible.lineTo(x, y)
@@ -441,20 +452,20 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         stroke.color = GOLD
         stroke.strokeWidth = 7 * density
         canvas.drawPath(visible, stroke)
-        stroke.color = MapPainter.PISTES[run.color]
+        stroke.color = color
         stroke.strokeWidth = 3 * density
         canvas.drawPath(visible, stroke)
     }
 
     private val visible = Path()
-    private val marks = Array(MapPainter.PISTES.size) { Path() }
+    private val marks = Array(maxOf(MapPainter.PISTES.size, MapPainter.CYCLING.size)) { Path() }
 
     /** Only what is on the screen is made into a path, a whole day's walk would be slow. Parts of a route are sorted by the colour of their marks. */
     private fun along(canvas: Canvas, line: Line, edge: Int, band: Int, width: Float) {
         visible.rewind()
         marks.forEach { it.rewind() }
         val network = (line as? Route)?.net
-        val colors = if (network?.ski == true) MapPainter.PISTES else MapPainter.TRAILS
+        val colors = when (network?.sport) { Sport.SKI -> MapPainter.PISTES; Sport.BIKE -> MapPainter.CYCLING; else -> MapPainter.TRAILS }
         val m = 20 * density
         val reach = reach()
         val left = reach.left - m
@@ -580,7 +591,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     fun names(): List<String> = shown.map { it.place.name }
 
     /** Importance of a place at a scale of `dp` metres in a dp, 0 when it is not shown. */
-    private fun rank(p: Place, dp: Double): Double = if (p is SkiPlace) {
+    private fun rank(p: Place, dp: Double): Double = if (p is WayPlace) (if (p.way.ref.isNotEmpty()) 2.35 + min(1.0, p.way.metres / 60_000) else if (dp < 6 || route != null) 1.5 else 0.0) else if (p is SkiPlace) {
         val run = p.run
         if (run == null) (if (dp > 40) 0.0 else if (p === resort?.base || p === resort?.top) 5.0 else 4.0)
         else if (run.ref.isEmpty() || dp > 24 || route != null && run !in ridden) 0.0 else 2.5 + min(1.0, run.metres / 4000)
@@ -617,7 +628,13 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         resort?.let { r ->
             r.stations.forEach(::look)
             r.runs.forEach { look(it.place) }
-        } ?: if (dp < 7) maps!!.posts.forEach(::look) else Unit
+        }
+        bike?.let { b ->
+            // The farther the map, the fewer boards of the same route
+            val step = (dp / 12).toInt().coerceAtLeast(1)
+            for (w in b.ways) if (w in cycled || route == null && w.metres > dp * 130) for (i in step / 2 until w.places.size step step) look(w.places[i])
+        }
+        if (resort == null && bike == null && dp < 7) maps!!.posts.forEach(::look)
         found.sortByDescending { it.first }
         text.textAlign = Paint.Align.CENTER
         // Places under the buttons and the scale stay without names
@@ -631,7 +648,11 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             val (x, y) = turned(xOf(p.e), yOf(p.n))
             val run = (p as? SkiPlace)?.run
             if (run != null) {
-                badge(canvas, p, run, x, y, taken)
+                badge(canvas, p, run.ref, MapPainter.PISTES[run.color], x, y, taken, run.edges[0] in closed)
+                continue
+            }
+            if (p is WayPlace) {
+                badge(canvas, p, p.way.board, MapPainter.CYCLING[p.way.color], x, y, taken, false)
                 continue
             }
             val post = p.note == Maps.POST
@@ -673,22 +694,22 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         else -> 0.0
     }
 
-    /** The number of a piste or a lift on its colour, as on the boards at the pistes. */
-    private fun badge(canvas: Canvas, p: Place, run: Run, x: Float, y: Float, taken: ArrayList<RectF>) {
+    /** The number of a piste, a lift or a cycle route on its colour, as on their boards. */
+    private fun badge(canvas: Canvas, p: Place, words: String, color: Int, x: Float, y: Float, taken: ArrayList<RectF>, shut: Boolean) {
         text.textSize = 12 * font
-        val wide = max(text.measureText(run.ref) / 2 + 5 * density, 10 * density)
+        val wide = max(text.measureText(words) / 2 + 5 * density, 10 * density)
         val b = RectF(x - wide, y - 9 * font, x + wide, y + 9 * font)
         if (taken.any { RectF.intersects(it, b) }) return
         taken.add(b)
         shown.add(Name(p, x, y, b))
         fill.color = Color.WHITE
         canvas.drawRoundRect(b.left - 1.5f * density, b.top - 1.5f * density, b.right + 1.5f * density, b.bottom + 1.5f * density, 6 * density, 6 * density, fill)
-        fill.color = MapPainter.PISTES[run.color]
+        fill.color = color
         canvas.drawRoundRect(b, 5 * density, 5 * density, fill)
         text.style = Paint.Style.FILL
-        text.color = Color.WHITE
-        canvas.drawText(run.ref, x, y + 4.3f * font, text)
-        if (run.edges[0] in closed) {
+        text.color = if (color == MapPainter.TRAILS[3]) 0xFF202020.toInt() else Color.WHITE // white on yellow cannot be read
+        canvas.drawText(words, x, y + 4.3f * font, text)
+        if (shut) {
             stroke.color = Color.WHITE
             stroke.strokeWidth = 4 * density
             canvas.drawLine(b.left, b.bottom, b.right, b.top, stroke)
@@ -747,9 +768,12 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         override fun onSingleTapConfirmed(ev: MotionEvent): Boolean {
             performClick()
             val near = shown.filter { it.box.contains(ev.x, ev.y) || hypot(it.x - ev.x, it.y - ev.y) < 26 * density }.minByOrNull { hypot(it.x - ev.x, it.y - ev.y) }
-            // A lift or a piste can be tapped anywhere
+            // A lift, a piste or a cycle route can be tapped anywhere
             val (x, y) = upright(ev.x, ev.y)
-            onPlace(near?.place ?: if (resort == null) null else maps?.ski?.at(eastAt(x), northAt(y), 18 * density * mpp)?.place)
+            onPlace(near?.place ?: if (resort != null) maps?.ski?.at(eastAt(x), northAt(y), 18 * density * mpp)?.place else bike?.at(eastAt(x), northAt(y), 18 * density * mpp)?.let { all ->
+                // The next tap chooses the next route on the same road
+                all.getOrNull((all.indexOf((chosen as? WayPlace)?.way) + 1) % maxOf(all.size, 1))?.nearest(eastAt(x), northAt(y))
+            })
             return true
         }
 

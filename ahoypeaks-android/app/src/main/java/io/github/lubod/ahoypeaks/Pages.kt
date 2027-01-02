@@ -48,6 +48,7 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
     private val rows = Rows(activity, activity.findViewById(R.id.search_list))
     private var chips: List<Button> = emptyList()
     private var resort: Ski.Resort? = null
+    private var bike: Bike? = null
     private val ofResort by lazy { maps.ski.resorts.associateWith { r -> r.stations + r.runs.map { it.place } + maps.places.filter { it.kind == Kind.HUT && r.away(it.e, it.n) == 0.0 } } }
     private val all by lazy { (maps.places.filter { maps.land.mapped(it.e, it.n) && (it.kind != Kind.PEAK || it.alone > 150) } + maps.posts) }
     private val known by lazy { all.sortedByDescending { if (it.note == Maps.POST) 0 else (if (it.note.isEmpty()) 0 else 4000) + (if (it.kind == Kind.PEAK) it.height else 1500) } }
@@ -92,11 +93,12 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
 
     /**
      * `near` is where the nearest places are looked for; `here` tells that the person stands there, so the distances make sense.
-     * With `starts` it offers trailheads until somebody writes something else, with `resort` only what is in it.
+     * With `starts` it offers trailheads until somebody writes something else, with `resort` only what is in it, with `bike` also cycle routes.
      */
-    fun show(hint: Int, near: Utm.Point, here: Boolean, starts: Boolean, resort: Ski.Resort?, extra: List<Row>, then: (Place) -> Unit) {
-        if (chips.isEmpty() || this.resort !== resort) chips(if (resort == null) R.array.chips else R.array.ski_chips)
+    fun show(hint: Int, near: Utm.Point, here: Boolean, starts: Boolean, resort: Ski.Resort?, bike: Bike?, extra: List<Row>, then: (Place) -> Unit) {
+        if (chips.isEmpty() || this.resort !== resort || this.bike !== bike) chips(if (resort != null) R.array.ski_chips else if (bike != null) R.array.bike_chips else R.array.chips)
         this.resort = resort
+        this.bike = bike
         this.near = near
         this.here = here
         this.starts = starts
@@ -120,7 +122,7 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
 
     private fun keyboard() = activity.getSystemService(InputMethodManager::class.java)
 
-    private fun fits(p: Place) = when (chip) {
+    private fun fits(p: Place) = when (if (bike != null && chip > 0) chip - 1 else chip) {
         1 -> p.kind == Kind.PEAK
         2 -> p.kind == Kind.HUT
         3 -> p.kind == Kind.WATER
@@ -145,15 +147,21 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
     /** 1, 1a, 2, 10: by the number, lifts by their letter first. */
     private fun number(ref: String): Double = (Regex("\\d+").find(ref)?.value?.toDouble() ?: 999.0) + if (ref.isNotEmpty() && ref[0].isLetter()) (ref[0] - 'A') * 100.0 else 0.0
 
+    /** Cycle routes by what is on their boards or in their names, the nearest first. */
+    private fun cycling(bike: Bike, wanted: String): List<Place> = bike.ways.filter { wanted.isEmpty() || wanted in it.places[0].plain || wanted in Place.plain(it.about) }
+        .sortedWith(compareBy({ !it.places[0].plain.startsWith(wanted) }, { it.away(near.e, near.n) })).map { it.nearest(near.e, near.n) }
+
     private fun far(p: Place) = hypot(p.e - near.e, p.n - near.n)
 
     private fun fill() {
         for ((i, c) in chips.withIndex()) c.isSelected = i == chip
         val wanted = Place.plain(field.text.toString().trim())
         val skiing = resort
+        val cycling = bike
         found = if (skiing != null) inResort(skiing, wanted)
+        else if (cycling != null && (chip == 1 || chip == 0 && wanted.isNotEmpty() && wanted.all { it.isDigit() })) cycling(cycling, wanted)
         else if (wanted.isEmpty()) all.filter { it.note != Maps.POST && (it.kind != Kind.PEAK || it.alone > 300) && fits(it) && (!starts || chip != 0 || it.kind == Kind.START) }.sortedBy(::far).take(100)
-        else known.filter { wanted in it.plain && fits(it) }.sortedByDescending { it.plain.startsWith(wanted) }.take(200)
+        else known.filter { wanted in it.plain && fits(it) && (cycling == null || it.note != Maps.POST) }.sortedByDescending { it.plain.startsWith(wanted) }.take(200) + if (cycling != null && chip == 0) cycling(cycling, wanted).take(50) else emptyList()
         rows.show((if (wanted.isEmpty() && chip == 0) extra else emptyList()) + found.map { p ->
             Row(if (p.note == Maps.POST) "•" else p.sign, p.name, PlaceCard.facts(activity, p), if (here) Words.distance(far(p)) else "") {
                 close()
@@ -168,6 +176,7 @@ class SearchPage(private val activity: ComponentActivity, private val maps: Maps
 class HikesPage(private val activity: ComponentActivity, private val open: (Hikes.Saved) -> Unit) {
     private val page: View = activity.findViewById(R.id.hikes_page)
     private val rows = Rows(activity, activity.findViewById(R.id.hikes_list))
+    private val sports = listOf(null, R.string.by_bike, R.string.by_ski) // in the order of Sport
 
     fun show(on: Boolean) {
         page.isVisible = on
@@ -178,7 +187,7 @@ class HikesPage(private val activity: ComponentActivity, private val open: (Hike
             if (all.isEmpty()) activity.getString(R.string.no_hikes)
             else activity.getString(R.string.hikes_sums, Words.distance(all.sumOf { it.metres }), Words.time(all.sumOf { it.seconds } / 60.0), Words.up(all.sumOf { if (it.ski) 0.0 else it.up })),
         )
-        rows.show(all.map { h -> Row("", h.name, "${date.format(Date(h.start))} · ${Words.time(h.seconds / 60.0)}", Words.distance(h.metres)) { open(h) } })
+        rows.show(all.map { h -> Row("", h.name, listOfNotNull(date.format(Date(h.start)), Words.time(h.seconds / 60.0), sports[h.sport.ordinal]?.let(activity::getString)).joinToString(" · "), Words.distance(h.metres)) { open(h) } })
     }
 }
 

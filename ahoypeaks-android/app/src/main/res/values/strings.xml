@@ -175,7 +175,7 @@
     <string name="names_small">in the camera and in the view from a place</string>
     <string name="ready">Done</string>
     <string name="howto">How it works</string>
-    <string name="howto_text">ROUTE\nTap the search and choose where you want to go. The route begins where you stand, or at the nearest trailhead when you are far away. Tap the line From to change it.\n\nAT HOME\nWalk the route in 3D: with your own eyes, from behind or from a drone. A finger turns the view, the circle on the left walks off the route.\n\nON THE TRAIL\nSet off: the map leads you, the voice tells you where to turn and the hike records itself, also with the screen off. One button ends everything and saves the hike.\n\nWHICH PEAK IS THAT?\nOpen the camera and point it at the mountains. When the names are beside the peaks, tap “Names do not fit?” and drag them where they belong.\n\nSKIING\nIn the winter the map of the Low Tatras has a switch On foot and Skiing, which opens Jasná. Choose the hardest piste you want and where you want to get: the route goes up by lifts and down by pistes. The voice tells you where to get on and where to turn, and when you miss a turn, it finds another way. Tap what is closed today to mark it. The boards and the staff of the resort have the last word.\n\nANY PLACE\nA finger held on the map chooses any point.</string>
+    <string name="howto_text">ROUTE\nTap the search and choose where you want to go. The route begins where you stand, or at the nearest trailhead when you are far away. Tap the line From to change it.\n\nAT HOME\nWalk the route in 3D: with your own eyes, from behind or from a drone. A finger turns the view, the circle on the left walks off the route.\n\nON THE TRAIL\nSet off: the map leads you, the voice tells you where to turn and the hike records itself, also with the screen off. One button ends everything and saves the hike.\n\nWHICH PEAK IS THAT?\nOpen the camera and point it at the mountains. When the names are beside the peaks, tap “Names do not fit?” and drag them where they belong.\n\nON THE BIKE\nSwitch to Bike at the top of the map: you will see cycle routes with their numbers. Tap one and ride the whole of it, or choose a place. The route prefers marked and quiet ways, and for a trekking bike it avoids rough surfaces. In national parks it keeps to roads and marked cycle routes, in forests to forest roads. The map often does not know how hard a way is, and a ban on a sign always holds.\n\nSKIING\nFrom 15 November to 30 April there is also a switch Skiing at the top, which opens Jasná. Choose the hardest piste you want and where you want to get: the route goes up by lifts and down by pistes. The voice tells you where to get on and where to turn, and when you miss a turn, it finds another way. Tap what is closed today to mark it. The boards and the staff of the resort have the last word.\n\nANY PLACE\nA finger held on the map chooses any point.</string>
     <string name="accuracy">Accuracy and sources</string>
     <string name="accuracy_none">The position is not known now.</string>
     <string name="packs_title">Detailed maps of the mountains</string>
@@ -239,8 +239,60 @@
     <string name="no_route_ski">Lifts and pistes do not lead there from here now.</string>
     <string name="route_before_ski">The start is %1$s from the nearest lift or piste.</string>
     <string name="route_after_ski">The finish is %1$s from the nearest lift or piste.</string>
-    <string name="way_end_ski">⚑ %1$s to %2$s</string>
+    <string name="way_end_short">⚑ %1$s to %2$s</string>
     <string name="say_start_ski">It is %1$s to the finish, about %2$s. First %3$s.</string>
+    <string name="on_bike">Bike</string>
+    <string name="search_bike">Place or cycle route…</string>
+    <string name="which_bike">Which bike</string>
+    <string name="bike_trekking">Trekking</string>
+    <string name="bike_mountain">Mountain</string>
+    <string name="bike_note">The map may not know every ban, follow the signs.</string>
+    <string name="tips_bike">Ideas for rides: %1$s</string>
+    <string name="cycle_route">Cycle route %1$s</string>
+    <string name="cycle_away">Cycle route %1$s from here, %2$s</string>
+    <string name="cycle_long">%1$s on our map</string>
+    <string name="whole_way">Ride the whole route</string>
+    <string name="recording_bike">Recording the ride</string>
+    <string name="bike_going">● Recording the ride: %1$s</string>
+    <string name="end_title_bike">End the ride?</string>
+    <string name="ride">Bike ride</string>
+    <string name="by_bike">bike</string>
+    <string name="by_ski">skiing</string>
+    <string name="no_route_bike">A bike cannot get there from here, or it is not allowed to.</string>
+    <string name="route_before_bike">The start is %1$s from a road where you may ride.</string>
+    <string name="route_after_bike">The finish is %1$s from a road where you may ride. The rest is on foot.</string>
+    <string name="route_rough">%1$s of the route has a rough surface (stones, grass, mud), better for a mountain bike.</string>
+    <string name="route_busy">Careful, %1$s of the route is on a main road with traffic.</string>
+    <string name="route_winter_bike">There may be snow and ice on forest roads in the winter, check the conditions.</string>
+    <string name="say_start_bike">It is %1$s to the finish, about %2$s. Set off to the %3$s, %4$s.</string>
+    <!-- By the colour of the marks, the last one without any, see Bike.kt -->
+    <string-array name="cycle_routes">
+        <item>Red cycle route</item>
+        <item>Blue cycle route</item>
+        <item>Green cycle route</item>
+        <item>Yellow cycle route</item>
+        <item>Cycle route</item>
+    </string-array>
+    <string-array name="roads">
+        <item>Road</item>
+        <item>Track</item>
+        <item>Path</item>
+        <item>Cycleway</item>
+    </string-array>
+    <!-- From the smoothest surface to the worst one -->
+    <string-array name="surfaces">
+        <item>asphalt</item>
+        <item>firm surface</item>
+        <item>rough surface</item>
+        <item>mountain path</item>
+    </string-array>
+    <string-array name="bike_chips">
+        <item>All</item>
+        <item>Cycle routes</item>
+        <item>Peaks</item>
+        <item>Huts</item>
+        <item>Water</item>
+    </string-array>
     <!-- In the order of Sky in Weather.kt -->
     <string-array name="skies">
         <item>clear</item>

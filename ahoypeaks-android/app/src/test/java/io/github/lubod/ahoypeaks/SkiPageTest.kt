@@ -61,10 +61,8 @@ class SkiPageTest : Phone() {
         begin(Range.NIZKE_TATRY)
         map.show(Data.maps.land.areas.filter { it.name == "tatry" })
         idle()
-        page().refresh()
-        assertFalse("no skiing of ours in the Tatras", find<View>(R.id.map_sports).isVisible)
-        map.show(Data.maps.land.areas.filter { it.name == "nizke_tatry" })
-        waitFor("the switch anywhere in the Low Tatras") { page().refresh(); find<View>(R.id.map_sports).isVisible }
+        // The switch is there wherever the map is
+        assertTrue(find<View>(R.id.map_sports).isVisible && find<View>(R.id.sport_ski).isVisible)
         waitFor("the tips") { page().tipsShown.isNotEmpty() }
         mapPicture("ski_offer")
         click(R.id.sport_ski)
@@ -199,7 +197,8 @@ class SkiPageTest : Phone() {
         map.show(jasna.base.e, jasna.base.n, 10.0)
         idle()
         page().refresh()
-        assertFalse(find<View>(R.id.map_sports).isVisible)
+        assertTrue(find<View>(R.id.map_sports).isVisible)
+        assertFalse(find<View>(R.id.sport_ski).isVisible)
     }
 
     /** Sets off, goes up by two lifts, misses the piste and is led another way, all of it recorded as a day on the skis. */

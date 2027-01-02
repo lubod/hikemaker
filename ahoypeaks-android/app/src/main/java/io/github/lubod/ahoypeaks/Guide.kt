@@ -40,10 +40,10 @@ class Guide(val plan: Plan) {
     var reached = false
         private set
 
-    /** On skis everything comes sooner, pistes are wide and nobody goes back up them. */
-    private val skiing = plan.legs != null
-    private val soon = if (skiing) 250.0 else 120.0 // metres before a turn
-    private val now = if (skiing) 60.0 else 20.0
+    /** On skis and on the bike everything comes sooner. Pistes are wide and nobody goes back up them. */
+    private val skiing = plan.sport == Sport.SKI
+    private val soon = when (plan.sport) { Sport.FOOT -> 120.0; Sport.BIKE -> 220.0; Sport.SKI -> 250.0 } // metres before a turn
+    private val now = when (plan.sport) { Sport.FOOT -> 20.0; Sport.BIKE -> 45.0; Sport.SKI -> 60.0 }
     private val tracker = Tracker(plan.route, plan.legs)
     private var lastTime = 0L
     private val told = IntArray(plan.turns.size) { if (plan.turns[it].goal != null) SAID_SOON else 0 }
@@ -131,7 +131,7 @@ class Guide(val plan: Plan) {
             return Say(Signal.WRONG)
         }
         top = max(top, s)
-        backs = if (!skiing && s < top - 50 && tracker.backwards() > 0.9) backs + 1 else 0
+        backs = if (!skiing && s < top - (if (plan.sport == Sport.BIKE) 90 else 50) && tracker.backwards() > 0.9) backs + 1 else 0
         if (backs >= 3) {
             backs = 0
             wrong = true
@@ -180,8 +180,8 @@ class Guide(val plan: Plan) {
  */
 private class Tracker(route: Route, legs: List<Leg>?) {
     private val skiing = legs != null
-    private val fastest = if (skiing) 24.0 else 4.0 // metres per second
-    private val usual = if (skiing) 14.0 else 2.0
+    private val fastest = when (route.net.sport) { Sport.FOOT -> 4.0; Sport.BIKE -> 18.0; Sport.SKI -> 24.0 } // metres per second
+    private val usual = when (route.net.sport) { Sport.FOOT -> 2.0; Sport.BIKE -> 8.0; Sport.SKI -> 14.0 }
     private val count = (route.length / CELL).toInt() + 1
     private val e = DoubleArray(count) { route.spot(it * CELL).e }
     private val n = DoubleArray(count) { route.spot(it * CELL).n }
