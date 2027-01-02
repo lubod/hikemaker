@@ -213,9 +213,12 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** Shows a rectangle of the land as large as the free part of the screen allows. */
     fun frame(west: Double, south: Double, east: Double, north: Double) {
         val freeWidth = (width - leftInset - 48 * density).coerceAtLeast(100f)
-        val under = bottomInset + 36 * density // the button for the position stands there
-        val freeHeight = (height - topInset - under - 64 * density).coerceAtLeast(100f)
-        val scale = max(max((east - west) / freeWidth, (north - south) / freeHeight), 1.5 / density * 2)
+        // Margins above and below, and the button for the position; on a small screen the panel leaves no place for all of it
+        val room = (height - topInset - bottomInset).toFloat()
+        val spare = min(1f, room * 0.35f / (100 * density)).coerceAtLeast(0f)
+        val under = bottomInset + 36 * density * spare
+        val freeHeight = (room - 100 * density * spare).coerceAtLeast(60f)
+        val scale = max(max((east - west) / freeWidth, (north - south) / freeHeight), 3.0 / density).coerceAtMost(FARTHEST / density)
         following = false
         top = 0.0
         centre((east + west) / 2 - leftInset / 2 * scale, (north + south) / 2 + (topInset - under) / 2 * scale, scale)
