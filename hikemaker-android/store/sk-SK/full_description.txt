@@ -13,13 +13,15 @@ Západné a Vysoké Tatry, Nízke Tatry, Slovenský raj a Malé Karpaty od Deví
 • Nahrávanie túry: dĺžka, čas v pohybe, prevýšenie a profil. Túru si uložíš ako GPX.
 • Zaujímavosti: názvy, história a povesti viac než 2 000 miest zo slovenskej Wikipédie.
 
+Slovensky a anglicky, podľa jazyka telefónu.
+
 SÚKROMIE
 Bez účtu, bez reklám, bez sledovania. Poloha, obraz z kamery ani nahrané túry neopustia telefón.
 
 Pri nahrávaní a navigácii aplikácia používa polohu aj so zhasnutou obrazovkou, aby túru zaznamenala celú. Robí to len od spustenia po ukončenie a celý čas to ukazuje oznámenie. Dlhé používanie GPS zrýchli vybíjanie batérie.
 
 DÔLEŽITÉ V HORÁCH
-Aplikácia je pomôcka, nie náhrada mapy a úsudku. Nepozná počasie, sneh, lavíny ani uzávery z posledných dní. Poľské chodníky v nej nie sú. Presnosť názvov v kamere závisí od kompasu telefónu, obrys hôr sa dá zarovnať prstom. Hlas potrebuje slovenský hlas nainštalovaný v telefóne.
+Aplikácia je pomôcka, nie náhrada mapy a úsudku. Nepozná počasie, sneh, lavíny ani uzávery z posledných dní. Poľské chodníky v nej nie sú. Presnosť názvov v kamere závisí od kompasu telefónu, obrys hôr sa dá zarovnať prstom. Navigácia potrebuje hlas nainštalovaný v telefóne.
 
 ZDROJE
-Výšky: ÚGKK SR, DMR 5.0. Chodníky a miesta: © prispievatelia OpenStreetMap. Texty: slovenská Wikipédia, CC BY-SA 4.0. Aplikácia je slobodný softvér pod licenciou GNU GPL 3.0, zdrojový kód je na github.com/lubod/hikemaker.
+Výšky: ÚGKK SR, DMR 5.0. Chodníky a miesta: © prispievatelia OpenStreetMap. Texty: Wikipédia, CC BY-SA 4.0. Aplikácia je slobodný softvér pod licenciou GNU GPL 3.0, zdrojový kód je na github.com/lubod/hikemaker.

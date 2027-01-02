@@ -6,6 +6,7 @@ import android.location.Location
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.text.format.DateFormat
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -14,7 +15,6 @@ import androidx.core.content.edit
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
-import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -267,7 +267,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         me?.let { facts.add("${Words.distance(hypot(p.e - it.e, p.n - it.n))} ${Words.side(kotlin.math.atan2(p.e - it.e, p.n - it.n))}") }
         if (p.note == POINT) maps.near(p.e, p.n, 3000.0)?.let { (q, d) -> facts.add("${q.name} ${Words.distance(d)}") }
         val trail = maps.network.nearest(p.e, p.n, 40.0)?.let { "${Words.color(maps.network.color(it.edge))}: ${maps.network.name(it.edge)}" }
-        return listOfNotNull(p.note.takeIf { it.isNotEmpty() && it != POINT }, facts.joinToString(" · "), trail).filter { it.isNotEmpty() }.joinToString("\n")
+        return listOfNotNull(p.note.takeIf { it.isNotEmpty() && it != POINT }?.let(Words.tongue::note), facts.joinToString(" · "), trail).filter { it.isNotEmpty() }.joinToString("\n")
     }
 
     // --- route ---
@@ -345,11 +345,10 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
     private fun closures(r: Route): String? {
         val day = today()
         val (now, later) = r.closed.entries.filter { it.value > 30 }.sortedByDescending { it.value }.partition { it.key.holds(day) }
-        fun date(d: Int) = "${d % 100}. ${d / 100}."
         return when {
             now.any { it.key.from == 101 && it.key.to == 1231 } -> activity.getString(R.string.route_closed_always, Words.distance(now.sumOf { it.value }))
-            now.isNotEmpty() -> activity.getString(R.string.route_closed, Words.distance(now.sumOf { it.value }), date(now[0].key.to))
-            later.isNotEmpty() -> activity.getString(R.string.route_closes, date(later[0].key.from), date(later[0].key.to), Words.distance(later.sumOf { it.value }))
+            now.isNotEmpty() -> activity.getString(R.string.route_closed, Words.distance(now.sumOf { it.value }), Words.tongue.day(now[0].key.to))
+            later.isNotEmpty() -> activity.getString(R.string.route_closes, Words.tongue.day(later[0].key.from), Words.tongue.day(later[0].key.to), Words.distance(later.sumOf { it.value }))
             r.high > HIGH && (day >= 1101 || day <= 531) -> activity.getString(R.string.route_winter)
             else -> null
         }
@@ -419,7 +418,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         refresh()
     }
 
-    /** Once, when the navigation has found out that the phone does not speak Slovak. */
+    /** Once, when the navigation has found out that the phone does not speak the language of the app. */
     private fun tellAboutVoice() {
         if (!leading || Voice.missing != true || !open || prefs.getBoolean("voice_told", false)) return
         prefs.edit { putBoolean("voice_told", true) }
@@ -513,7 +512,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         val all = hikes.all()
         if (all.isEmpty()) return say(R.string.no_hikes)
         AlertDialog.Builder(activity).setTitle(R.string.my_hikes)
-            .setItems(all.map { "${DATE.format(Date(it.start))}   ${it.name}, ${Words.distance(it.metres)}" }.toTypedArray()) { _, i -> load(all[i]) }
+            .setItems(all.map { "${date().format(Date(it.start))}   ${it.name}, ${Words.distance(it.metres)}" }.toTypedArray()) { _, i -> load(all[i]) }
             .setNegativeButton(R.string.close, null).show()
     }
 
@@ -563,7 +562,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
             hike != null -> {
                 text(R.id.map_title, hike.name)
                 text(R.id.map_facts, pointed() ?: activity.getString(
-                    R.string.hike_facts, DATE.format(Date(hike.start)), Words.distance(hike.metres), Words.time(hike.seconds / 60.0), Words.time(hike.moving / 60.0), Words.climb(hike.up, hike.down)))
+                    R.string.hike_facts, date().format(Date(hike.start)), Words.distance(hike.metres), Words.time(hike.seconds / 60.0), Words.time(hike.moving / 60.0), Words.climb(hike.up, hike.down)))
                 profile(viewedLine)
                 actions(R.string.export to { host.export(hike) }, R.string.delete to { askToDelete(hike) }, R.string.close to { view(null, null) })
             }
@@ -597,7 +596,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         }
         val story = place?.takeIf { note == null }?.let { maps.facts[it] }
         activity.findViewById<View>(R.id.map_story).isVisible = story != null
-        text(R.id.map_story_text, story?.short ?: "")
+        text(R.id.map_story_text, story?.brief(activity) ?: "")
         val now = RecordService.recorder?.sums()
         text(R.id.map_recording, if (now == null) "" else if (now.points < 2) activity.getString(R.string.recording_waits, host.trouble() ?: "") else activity.getString(R.string.recording_sums, Words.sums(now)))
         text(R.id.map_record, activity.getString(if (now == null) R.string.record else R.string.record_end))
@@ -615,7 +614,7 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         if (at < 30 && !leading) return routeFacts
         val (up, down) = way.climb(at)
         val minutes = way.minutes(at)
-        val arrival = DateFormat.getTimeInstance(DateFormat.SHORT, Locale.forLanguageTag("sk")).format(Date(System.currentTimeMillis() + (minutes * 60_000).toLong()))
+        val arrival = DateFormat.getTimeFormat(activity).format(Date(System.currentTimeMillis() + (minutes * 60_000).toLong()))
         val whole = activity.getString(R.string.route_arrival, activity.getString(R.string.route_left, Words.distance(way.length - at), Words.time(minutes), Words.climb(up, down)), arrival)
         val next = led.plan.stops.firstOrNull { it.at > at + AT_END } ?: return whole
         return whole + "\n" + activity.getString(R.string.route_next, next.name, Words.distance(next.at - at), Words.time(next.minutes - way.timeAt(at)), Words.color(led.plan.colorAfter(at + 40)))
@@ -655,6 +654,8 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
 
     private fun click(id: Int, action: () -> Unit) = activity.findViewById<View>(id).setOnClickListener { action() }
 
+    private fun date() = SimpleDateFormat(Words.tongue.date, Locale.ENGLISH) // in Slovak it has only numbers
+
     private fun density() = activity.resources.displayMetrics.density.toDouble()
 
     companion object {
@@ -672,6 +673,5 @@ class MapPage(private val activity: ComponentActivity, private val maps: Maps, p
         private const val HIGH = 1500 // metres above sea level
         private const val START_E = 325000.0 // all the maps together
         private const val START_N = 5380000.0
-        private val DATE = SimpleDateFormat("d. M. yyyy", Locale.ROOT)
     }
 }

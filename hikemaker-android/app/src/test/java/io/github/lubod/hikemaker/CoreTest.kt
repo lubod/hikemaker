@@ -29,8 +29,11 @@ object Data {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [35], application = android.app.Application::class, qualifiers = "sk")
 class CoreTest {
+    @org.junit.Before
+    fun language() = Words.use(org.robolectric.RuntimeEnvironment.getApplication())
+
     @Test
     fun coordinatesAgreeWithTheMapTools() {
         // Made by latlon_to_utm34n of hikemaker-godot/tools/build_tatry_route.py

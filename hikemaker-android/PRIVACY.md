@@ -1,6 +1,32 @@
+# Privacy policy of the HikeMaker app
+
+Effective from 1 January 2027. *(Po slovensky nižšie.)*
+
+**HikeMaker does not collect, send or sell any data.** The app has no permission to use the internet, no accounts, no advertisements, no analytics and no trackers.
+
+| What the app uses | What for | Where it stays |
+| --- | --- | --- |
+| **Precise location** | Shows where you are, finds a route, leads you along it and records the hike | Only in the phone |
+| **Location with the screen off or the app closed** | Recording of a hike and navigation, only from the moment you start them until you end them. A notification shows it all the time. | Only in the phone |
+| **Camera** | Writes the names of the mountains over the live picture | Nowhere, the picture is not saved |
+| **Compass, gyroscope** | Tell where the phone points | Nowhere |
+| **Notifications** | Show the recording and the next turn | Only in the phone |
+
+**Recorded hikes, the planned route and the settings** are in the internal storage of the app. They are not saved in the cloud backup of Android and move only when you copy your old phone directly to a new one. Delete a hike in "My hikes", or everything at once by uninstalling the app.
+
+**When data can leave the app:** only when you do it yourself. You can save a hike as a GPX file where you choose. The buttons "Whole article" and "Privacy policy" open a page in your browser, where the rules of that page apply. Directions are read by the voice in your phone; the app chooses only a voice that does not need the internet.
+
+**Google Play** may give the developer summary statistics about installations and crashes, depending on the settings of your phone. Google does this under [its own policy](https://policies.google.com/privacy), not the app.
+
+**Children:** the app collects data about nobody, so neither about children.
+
+**Changes and questions:** changes of this policy are visible in the history of this file. Ask in the [issues of the project](https://github.com/lubod/hikemaker/issues); the place is public, so do not write personal data there. The e-mail of the developer is on the page of the app in Google Play.
+
+---
+
 # Zásady ochrany súkromia aplikácie HikeMaker
 
-Platné od 1. januára 2027. *(English below.)*
+Platné od 1. januára 2027.
 
 **HikeMaker nezbiera, neposiela ani nepredáva žiadne údaje.** Aplikácia nemá povolenie na prístup k internetu, nemá účty, reklamy, analytiku ani sledovacie nástroje.
 
@@ -21,29 +47,3 @@ Platné od 1. januára 2027. *(English below.)*
 **Deti:** aplikácia nezbiera údaje o nikom, teda ani o deťoch.
 
 **Zmeny a otázky:** zmeny týchto zásad vidno v histórii tohto súboru. Otázky napíš do [hlásení projektu](https://github.com/lubod/hikemaker/issues), je to verejné miesto, preto tam nedávaj osobné údaje. E-mail vývojára je na stránke aplikácie v Google Play.
-
----
-
-# Privacy policy of the HikeMaker app
-
-Effective from 1 January 2027.
-
-**HikeMaker does not collect, send or sell any data.** The app has no permission to use the internet, no accounts, no advertisements, no analytics and no trackers.
-
-| What the app uses | What for | Where it stays |
-| --- | --- | --- |
-| **Precise location** | Shows where you are, finds a route, leads you along it and records the hike | Only in the phone |
-| **Location with the screen off or the app closed** | Recording of a hike and navigation, only from the moment you start them until you end them. A notification shows it all the time. | Only in the phone |
-| **Camera** | Writes the names of the mountains over the live picture | Nowhere, the picture is not saved |
-| **Compass, gyroscope** | Tell where the phone points | Nowhere |
-| **Notifications** | Show the recording and the next turn | Only in the phone |
-
-**Recorded hikes, the planned route and the settings** are in the internal storage of the app. They are not saved in the cloud backup of Android and move only when you copy your old phone directly to a new one. Delete a hike in "Moje túry", or everything at once by uninstalling the app.
-
-**When data can leave the app:** only when you do it yourself. You can save a hike as a GPX file where you choose. The buttons "Celý článok" and "Zásady súkromia" open a page in your browser, where the rules of that page apply. Directions are read by the voice in your phone; the app chooses only a voice that does not need the internet.
-
-**Google Play** may give the developer summary statistics about installations and crashes, depending on the settings of your phone. Google does this under [its own policy](https://policies.google.com/privacy), not the app.
-
-**Children:** the app collects data about nobody, so neither about children.
-
-**Changes and questions:** changes of this policy are visible in the history of this file. Ask in the [issues of the project](https://github.com/lubod/hikemaker/issues); the place is public, so do not write personal data there. The e-mail of the developer is on the page of the app in Google Play.

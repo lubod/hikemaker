@@ -44,6 +44,7 @@ import java.util.concurrent.Executors
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity(), MapPage.Host {
     private val worker = Executors.newSingleThreadExecutor()
@@ -93,6 +94,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Words.use(this)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContentView(R.layout.main)
         sky = findViewById(R.id.sky)
@@ -523,13 +525,13 @@ class MainActivity : ComponentActivity(), MapPage.Host {
     }
 
     private fun details(fix: Location?): String = buildString {
-        fun signed(v: Double) = String.format(java.util.Locale.ROOT, "%+.1f°", Math.toDegrees(v)).replace('.', ',')
-        if (fix != null) appendLine(String.format(java.util.Locale.ROOT, "%.5f, %.5f · GPS výška %.0f m · ±%.0f m", fix.latitude, fix.longitude, fix.altitude, fix.accuracy))
-        appendLine("Kompas: " + (compass.error?.let { "±%.0f°".format(it) } ?: "presnosť neudáva") + (if (compass.poor) ", slabý" else "") +
-            " · oprava ${signed(heading.correction)}, sklon ${signed(lift)}")
+        fun signed(v: Double) = Words.decimal("%+.1f°", Math.toDegrees(v))
+        if (fix != null) appendLine(getString(R.string.info_position, String.format(java.util.Locale.ROOT, "%.5f, %.5f", fix.latitude, fix.longitude), fix.altitude.roundToInt(), fix.accuracy.roundToInt()))
+        val error = compass.error?.let { "±${it.roundToInt()}°" } ?: getString(R.string.info_unknown)
+        appendLine(getString(R.string.info_compass, if (compass.poor) getString(R.string.info_poor, error) else error, signed(heading.correction), signed(lift)))
         val f = sky.focal()
-        if (f > 0) appendLine("Záber %.0f° · mierka %.2f · výhľad za %d ms · %d miest".format(
-            Math.toDegrees(2 * kotlin.math.atan(maxOf(sky.width, sky.height) / 2 / f)), camera.correction, took, sky.panorama?.seen?.size ?: 0))
+        if (f > 0) appendLine(getString(R.string.info_view,
+            Math.toDegrees(2 * kotlin.math.atan(maxOf(sky.width, sky.height) / 2 / f)).roundToInt(), Words.decimal("%.2f", camera.correction), took, sky.panorama?.seen?.size ?: 0))
         append(getString(R.string.sources))
     }
 
@@ -544,7 +546,7 @@ class MainActivity : ComponentActivity(), MapPage.Host {
             getString(R.string.above_sea, Words.metres(s.place.height)), Words.distance(s.distance),
             "${Words.side(way)} ${Words.degrees(way)}°", getString(if (rise >= 0) R.string.higher else R.string.lower, Words.metres(kotlin.math.abs(rise))),
         ).joinToString(" · ")
-        text(R.id.card_facts, if (s.place.note.isEmpty()) facts else "${s.place.note}\n$facts")
+        text(R.id.card_facts, if (s.place.note.isEmpty()) facts else "${Words.tongue.note(s.place.note)}\n$facts")
         val story = maps.facts[s.place]
         findViewById<View>(R.id.card_story).isVisible = story != null
         text(R.id.card_story_text, story?.short ?: "")

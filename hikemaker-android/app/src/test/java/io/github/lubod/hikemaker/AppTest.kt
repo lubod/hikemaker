@@ -31,7 +31,7 @@ import java.time.Duration
 /** Goes through the app without a camera and without sensors. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w400dp-h880dp-xhdpi")
+@Config(sdk = [35], qualifiers = "sk-w400dp-h880dp-xhdpi")
 class AppTest : Phone() {
     @Test
     fun lookFromAChosenPlace() {
@@ -137,7 +137,7 @@ class AppTest : Phone() {
 
     /** Both buttons of a window are whole also in a narrow phone. */
     @Test
-    @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
+    @Config(sdk = [35], qualifiers = "sk-w360dp-h740dp-xhdpi")
     fun aboutInANarrowPhone() {
         waitFor("the maps") { find<View>(R.id.start).isVisible }
         click(R.id.start_about)
@@ -149,7 +149,7 @@ class AppTest : Phone() {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w880dp-h400dp-land-xhdpi")
+    @Config(sdk = [35], qualifiers = "sk-w880dp-h400dp-land-xhdpi")
     fun mapInALowWindow() {
         RuntimeEnvironment.getApplication().getSharedPreferences("hikemaker", Context.MODE_PRIVATE).edit()
             .putString("route", "start\tPodlesok\t${RouteTest.place("Podlesok").e}\t${RouteTest.place("Podlesok").n}\t540\t\nsight\tKláštorisko\t${RouteTest.place("Kláštorisko").e}\t${RouteTest.place("Kláštorisko").n}\t760\t").commit()

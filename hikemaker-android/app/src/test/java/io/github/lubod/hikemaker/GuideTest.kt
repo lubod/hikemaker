@@ -15,8 +15,11 @@ import kotlin.random.Random
 
 /** Walks along real trails with the errors of the satellites and listens to what the navigation says. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [35], application = android.app.Application::class, qualifiers = "sk")
 class GuideTest {
+    @org.junit.Before
+    fun language() = Words.use(org.robolectric.RuntimeEnvironment.getApplication())
+
     private val hrebienok = RouteTest.place("Hrebienok")
     private val teryho = RouteTest.place("Téryho chata")
 

@@ -4,18 +4,20 @@ Point the phone at the mountains and the app writes their names, heights and dis
 
 It is a native app (Kotlin, CameraX) and not a part of the Godot game, but it uses the same heights and trails: Gradle takes them from `hikemaker-godot/assets/terrain` when it builds the app. Only the Little Carpathians, which the game does not have, are kept here in `land/`, with a height every 10 m.
 
+The app is in English and in Slovak. It follows the language of the phone; since Android 13 its language can be chosen in the settings of the app.
+
 ## What it can do
 
 - **Camera:** outlines of the ridges and the names of the summits, huts, passes, tarns and sights that no terrain hides. Tap a name for its details.
-- **Zarovnať (align):** a phone compass is often wrong by several degrees. Drag the outline until it lies on the real mountains, pinch it to change its size. After that the gyroscope keeps it in place and the compass has almost no say.
+- **Align:** a phone compass is often wrong by several degrees. Drag the outline until it lies on the real mountains, pinch it to change its size. After that the gyroscope keeps it in place and the compass has almost no say.
 - **Position:** height above sea level from the terrain data (more exact than that of GPS), the nearest marked trail and place.
-- **Pozrieť sa z… (look from):** the drawn view from any summit, hut or tarn, turned by the phone or by a finger. This works also at home.
-- **Mapa:** a hiking map with contours, forests, rocks, roads, streams, marked trails and guideposts, the position and the direction of the phone. Tap a name or press long on any point.
+- **Look from…:** the drawn view from any summit, hut or tarn, turned by the phone or by a finger. This works also at home.
+- **Map:** a hiking map with contours, forests, rocks, roads, streams, marked trails and guideposts, the position and the direction of the phone. Tap a name or press long on any point.
 - **Route:** the quickest way over marked trails, also through several places: kilometres, hours as on the yellow signs, climb, profile, itinerary with the colours of the marks. It warns about chains, rungs and ladders and walks the gorges of the Slovak Paradise only in the allowed direction. On the way it says how much is left, what comes next and when you have left the route.
-- **Navigovať (lead):** leads along the chosen route also with the screen off: a Slovak voice and trembling tell every turn with the colour of the marks, that the person has left the route or walks it the other way, and the goals. The notification shows the next turn on the locked screen, the map turns by the direction of walking and a dashed line leads back to the route. The hike is recorded on the way. The voice is the one of the phone and only such that works without the internet; without it the phone only trembles.
-- **3D (walk):** the land of the maps in 3D with forests, rocks, tarns, huts and the names of places. The person walks along the chosen route, a recorded hike or freely by the stick from any place, 1 to 80 times faster than a hiker, seen from behind, by their own eyes or from a drone. The text says the turns as the navigation does, a finger on the profile jumps to another part. While navigating the person stands where the phone is, and one button changes the 3D land for the camera.
-- **Nahrávať (record):** records the hike also with the screen off, with its profile and the time in motion. Every point is written at once, so that nothing is lost when the phone goes off. Hikes stay in the phone, each can be saved as GPX.
-- **Stories:** the name, history, legends, first climbs and views of more than 2,000 summits, huts, tarns, castles, caves and villages, shortened from the Slovak Wikipedia and kept in the app. They open from the map, from the camera picture and from the list of places nearby, and the phone can read them aloud.
+- **Navigate:** leads along the chosen route also with the screen off: a voice and trembling tell every turn with the colour of the marks, that the person has left the route or walks it the other way, and the goals. The notification shows the next turn on the locked screen, the map turns by the direction of walking and a dashed line leads back to the route. The hike is recorded on the way. The voice is the one of the phone and only such that works without the internet; without it the phone only trembles.
+- **3D:** the land of the maps in 3D with forests, rocks, tarns, huts and the names of places. The person walks along the chosen route, a recorded hike or freely by the stick from any place, 1 to 80 times faster than a hiker, seen from behind, by their own eyes or from a drone. The text says the turns as the navigation does, a finger on the profile jumps to another part. While navigating the person stands where the phone is, and one button changes the 3D land for the camera.
+- **Record:** records the hike also with the screen off, with its profile and the time in motion. Every point is written at once, so that nothing is lost when the phone goes off. Hikes stay in the phone, each can be saved as GPX.
+- **Stories:** the name, history, legends, first climbs and views of more than 2,000 summits, huts, tarns, castles, caves and villages, shortened from the Slovak Wikipedia and kept in the app. About 200 of them are also in English; the English app says when a story is only in Slovak. They open from the map, from the camera picture and from the list of places nearby, and the phone can read them aloud.
 - **Info:** what the phone says about its compass and GPS, the corrections and the angle of the lens. Useful with reports about a wrong position of the names.
 
 Not done yet: the release in Google Play. What is ready for it and what is left is in [`PLAY.md`](PLAY.md), the privacy policy in [`PRIVACY.md`](PRIVACY.md).
@@ -28,7 +30,7 @@ Needs JDK 17 and the Android SDK (platform 36, its path in `local.properties` or
 
 ```bash
 cd hikemaker-android
-./gradlew testReleaseUnitTest   # 65 tests; pictures of the screens and of the 3D walk are in app/build/pictures
+./gradlew testReleaseUnitTest   # 68 tests; pictures of the screens and of the 3D walk are in app/build/pictures
 ./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk, about 190 MB with all the maps
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
@@ -48,6 +50,7 @@ The APK is signed with the debug key of the computer that builds it, the bundle 
 | `Plan.kt` | The route with its goals, stops and turns at the junctions of trails |
 | `Guide.kt`, `Voice.kt` | The navigation: finds the place on the route (also in serpentines, with a hidden Markov model), decides what to say and says it |
 | `Facts.kt` | Stories of places |
+| `Words.kt`, `Tongue.kt` | Numbers, directions and sentences in English and in Slovak, besides `values/strings.xml` and `values-sk/strings.xml` |
 | `Maps.kt`, `MapPainter.kt` | Heights, cover and lines for the map, squares of the map drawn in the phone |
 | `MapView.kt`, `ProfileView.kt`, `MapPage.kt` | The map under the fingers, the profile and the page around them |
 | `Hikes.kt`, `RecordService.kt` | Recording and navigation in the background, smoothing of the position, saved hikes, GPX |
@@ -61,9 +64,9 @@ The APK is signed with the debug key of the computer that builds it, the bundle 
 | `tools/dmr_zip.py` | Reads pieces of DMR 5.0 from the national ZIP of 183 GB without downloading it all |
 | `tools/build_map.py` | Makes `assets/map/`: the network of trails, roads and waters from OpenStreetMap, rough heights and the cover of the land |
 | `tools/build_places.py` | Makes `assets/places.tsv` with about 8,900 names from OpenStreetMap and the maps of the game |
-| `tools/build_facts.py` | Makes `assets/facts.tsv` with the stories and `assets/sights.tsv` with 136 caves, castles, tarns… from Wikidata and the dump of the Slovak Wikipedia |
+| `tools/build_facts.py` | Makes `assets/facts.tsv` with the stories, `assets/facts_en.tsv` with those that the English Wikipedia has too, and `assets/sights.tsv` with 136 caves, castles, tarns… from Wikidata and the dump of the Slovak Wikipedia |
 | `tools/build_walk.py` | Makes `assets/walk/`: pictures of trees, textures of the ground and the walking person from the game |
 
 ## Data
 
-Heights: ÚGKK SR, DMR 5.0 (CC BY 4.0), and AWS Terrain Tiles. Names and trails: © OpenStreetMap contributors; `places.tsv`, `assets/map/` and `land/*/map.json` are databases derived from OpenStreetMap and stay under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [`ATTRIBUTION.md`](../hikemaker-godot/assets/terrain/ATTRIBUTION.md). The stories in `facts.tsv` are shortened articles of the [Slovak Wikipedia](https://sk.wikipedia.org) (dump of 1 January 2027) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the app names the article under every story and leads to it, its authors are in the history of the article. `sights.tsv` comes from Wikidata (CC0). `assets/walk/` is made from the textures of the game (Poly Haven, CC0, and those made by `tools/generate_pbr_assets.gd`) and from its visitor (Quaternius, CC0). The code is under the GPL 3.0 or later like the rest of the project.
+Heights: ÚGKK SR, DMR 5.0 (CC BY 4.0), and AWS Terrain Tiles. Names and trails: © OpenStreetMap contributors; `places.tsv`, `assets/map/` and `land/*/map.json` are databases derived from OpenStreetMap and stay under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [`ATTRIBUTION.md`](../hikemaker-godot/assets/terrain/ATTRIBUTION.md). The stories in `facts.tsv` are shortened articles of the [Slovak Wikipedia](https://sk.wikipedia.org) (dump of 1 January 2027), those in `facts_en.tsv` of the [English Wikipedia](https://en.wikipedia.org) (2 January 2027), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the app names the article under every story and leads to it, its authors are in the history of the article. `sights.tsv` comes from Wikidata (CC0). `assets/walk/` is made from the textures of the game (Poly Haven, CC0, and those made by `tools/generate_pbr_assets.gd`) and from its visitor (Quaternius, CC0). The code is under the GPL 3.0 or later like the rest of the project.

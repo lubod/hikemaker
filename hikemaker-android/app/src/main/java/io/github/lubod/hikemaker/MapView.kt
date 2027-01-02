@@ -341,7 +341,7 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         text.textSize = 15 * density
         text.style = Paint.Style.FILL
         text.color = 0xFF202020.toInt()
-        canvas.drawText("S", x, y + 9 * density, text)
+        canvas.drawText(Words.side(0.0), x, y + 9 * density, text)
         canvas.restore()
     }
 

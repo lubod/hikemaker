@@ -8,9 +8,10 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 
 /** Tells the person where to go by voice and by trembling, so that the phone can stay in the pocket. */
-class Voice(private val context: Context, private val onMissing: () -> Unit = {}) {
+class Voice(private val context: Context, private val language: Tongue = Words.tongue, private val onMissing: () -> Unit = {}) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val sound = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(sound).build()
@@ -21,9 +22,9 @@ class Voice(private val context: Context, private val onMissing: () -> Unit = {}
     private fun begin(works: Boolean) {
         // Only a voice that is in the phone: what it says would tell others where the person is, and there is no signal in the mountains
         val voice = if (works) runCatching {
-            speech.voices?.filter { it.locale.language in LANGUAGE && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }?.maxByOrNull { it.quality }
+            speech.voices?.filter { it.locale.language in language.voices && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }?.maxWithOrNull(compareBy({ near(it.locale.country) }, { it.quality }))
         }.getOrNull() else null
-        missing = voice == null
+        if (language === Words.tongue) missing = voice == null
         if (voice == null) onMissing()
         if (voice != null) {
             speech.voice = voice
@@ -39,6 +40,9 @@ class Voice(private val context: Context, private val onMissing: () -> Unit = {}
         }
         waiting = null
     }
+
+    /** English has voices of many countries: first the one of the phone, then the most usual ones. */
+    private fun near(country: String) = if (country == Locale.getDefault().country) 2 else if (country == "GB" || country == "US") 1 else 0
 
     private fun quiet() {
         if (!speech.isSpeaking) audio.abandonAudioFocusRequest(focus)
@@ -72,9 +76,7 @@ class Voice(private val context: Context, private val onMissing: () -> Unit = {}
     }
 
     companion object {
-        private val LANGUAGE = listOf("sk", "slk")
-
-        /** Whether the phone has no Slovak voice; null until it is known. */
+        /** Whether the phone has no voice for the language of the app; null until it is known. */
         var missing: Boolean? = null
             private set
 

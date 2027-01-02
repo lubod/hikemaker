@@ -10,7 +10,7 @@ import kotlin.math.hypot
 class Maps(files: Files) {
     val land = Land(files)
     val places: List<Place> = Place.read(files.read("places.tsv").toString(Charsets.UTF_8)) + Place.read(files.read("sights.tsv").toString(Charsets.UTF_8))
-    val facts by lazy { Facts(files.read("facts.tsv").toString(Charsets.UTF_8)) }
+    val facts by lazy { Facts(files.read("facts.tsv").toString(Charsets.UTF_8), files.read("facts_en.tsv").toString(Charsets.UTF_8)) }
     val network = Network(files.read("map/network.dat"))
     val relief = Relief(land, files)
     val lines by lazy { MapLines(files.read("map/lines.dat")) }

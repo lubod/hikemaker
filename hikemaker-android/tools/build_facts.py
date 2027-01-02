@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Builds app/src/main/assets/facts.tsv: what there is to know about the places of places.tsv, from the Slovak Wikipedia,
-and app/src/main/assets/sights.tsv: caves, castles, tarns… which only Wikipedia knows, in the format of places.tsv.
+app/src/main/assets/sights.tsv: caves, castles, tarns… which only Wikipedia knows, in the format of places.tsv,
+and app/src/main/assets/facts_en.tsv: the same stories from the English Wikipedia, where it has them (about one in seven).
 
-Usage: build_facts.py (after build_places.py)
+Usage: build_facts.py [--english] (after build_places.py); with --english only the English stories, from the finished facts.tsv
 
 Wikidata tells which articles lie where. The articles come from the dump of the whole Slovak Wikipedia (370 MB), because its API is not
-meant for thousands of texts. Both are kept in ~/.cache/hikemaker. Of every article only the interesting parts are taken (the beginning,
+meant for thousands of texts; the few hundred English ones are asked from the API, 40 at a time. All are kept in ~/.cache/hikemaker. Of every article only the interesting parts are taken (the beginning,
 the name, history, views, climbs…), without sentences about districts and cadastres that the map shows better.
 
 Lines: title of the article, places it belongs to (category|name|easting|northing, separated by ;), text with paragraphs separated by ¶;
@@ -21,6 +22,7 @@ import math
 import re
 import subprocess
 import sys
+import time
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -55,6 +57,22 @@ PARTS = (
 DULL = re.compile(
     r"katastráln|Najbližší(mi|m|e) (sídl|obc)|geomorfologick|v okrese|okresov|okresoch|Banskobystrick\w+ kraj|Prešovsk\w+ kraj|Žilinsk\w+ kraj|Trenčiansk\w+ kraj|Trnavsk\w+ kraj|Košick\w+ kraj|"
     r"^Nachádza sa v [^.]*časti|patrí do (Národného parku|Chránenej krajinnej)|Súradnice|Commons|tabuľk|nasledujúc|Obyvateľstvo|počet obyvateľov|PSČ", re.I)
+# The same for the English Wikipedia
+ENGLISH_PARTS = (
+    (r"legend|myth|trivia|in culture|symbol", 500),
+    (r"name|etymology|toponym", 350),
+    (r"histor|origin|constru", 800),
+    (r"climb|ascent|mountaineer|alpin", 350),
+    (r"landmark|monument|sights|architect|attraction|points of interest|culture", 350),
+    (r"nature|flora|fauna|wildlife|ecolog|protect|geolog|climate|cave", 350),
+    (r"view|panorama", 320),
+    (r"descri|character|geograph|topograph|location|touris|hiking|access|recreation", 320),
+)
+ENGLISH_DULL = re.compile(
+    r"population|inhabitants|first mentioned in 19|municipality lies at|covers an area|census|postal|genealog|Roman Catholic Church records|cadastral|ethnic|religio|"
+    r"\b(District|Region)\b[^.]*\b(of|in)\b[^.]*Slovakia|Kingdom of Hungary[^.]*until 19|Before the establishment of independent Czechoslovakia|From 1939 to 1945|"
+    r"On \d+ \w+ 19(44|45)[^.]*Red Army|once again part of Czechoslovakia|coordinates|twin town|is twinned|see also", re.I)
+ENGLISH_GENERIC = re.compile(r"^[^.]{0,120} (is|are) (a|an|the) [^.]{0,60}?(mountain|peak|hill|summit|pass|village|town|municipality)[^.]* (in|of|on|above) [^.]*$")
 # Articles about places worth a visit that are not in places.tsv yet
 SIGHT = re.compile(
     r"\b(hrad|hrádok|zámok|hradisko|jaskyňa|priepasť|vodopády?|pamätník|pomník|múzeum|tiesňava|roklina|kalvária|mohyla|cintorín|mlyn|štôlňa|pleso|plesá|jazero|skala|skaly|skalky|kameň|kaštieľ|"
@@ -168,6 +186,10 @@ def template(text: str) -> str:
     f = [a.strip() for a in text.split("|")]
     name = f[0].lower().replace("\xa0", " ")
     args = [a for a in f[1:] if "=" not in a]
+    if name in ("convert", "cvt") and len(args) > 1:
+        return f"{args[0]} {args[1]}"
+    if name in ("circa", "c.") and args:
+        return f"c. {args[0]}"
     if not args:
         return {"--": "–", "·": "·", "mnm": "m n. m.", "m": "m", "km": "km", "ha": "ha"}.get(name, "")
     units = {"mnm": "m n. m.", "m": "m", "km": "km", "ha": "ha", "km2": "km²", "m2": "m²", "m3": "m³", "km²": "km²", "m²": "m²", "m³": "m³"}
@@ -209,12 +231,12 @@ SHORT = r"(?<!\bn)(?<!\bm)(?<!\bsv)(?<!\btzv)(?<!\bnapr)(?<!\br)(?<!\bst)(?<!\bs
 
 
 def sentences(text: str) -> list[str]:
-    text = re.sub(r"\(\s*[,;·–\s]*\)", "", " ".join(text.split()))
+    text = " ".join(re.sub(r"\(\s*[,;·–\s]*\)", "", " ".join(text.split())).split())
     text = re.sub(r"\s+([,.;:)])", r"\1", text).replace("..", ".")
     return [s.strip() for s in re.split(SHORT + r"\.\s+(?=[A-ZÁČĎÉÍĽŇÓŠŤÚÝŽ„])|(?<=n\. m)\.\s+(?=[A-ZÁČĎÉÍĽŇÓŠŤÚÝŽ])", text) if s.strip()]
 
 
-def choose(part: str, most: int, weak: bool) -> str:
+def choose(part: str, most: int, weak: bool, dull: re.Pattern[str]) -> str:
     """Whole sentences up to a length, without the dull ones."""
     kept: list[str] = []
     size = 0
@@ -225,7 +247,7 @@ def choose(part: str, most: int, weak: bool) -> str:
             # Lists of old names and numbers
             if s.count(",") > 7 and len(re.findall(r"\d{4}", s)) > 4:
                 continue
-            if DULL.search(s) or SPELLING.search(s) or weak and WEAK.search(s) or len(s) < 12 or not s[0].isupper() and not s[0].isdigit() and s[0] not in "„\"":
+            if dull.search(s) or SPELLING.search(s) or weak and WEAK.search(s) or len(s) < 12 or not s[0].isupper() and not s[0].isdigit() and s[0] not in "„\"":
                 continue
             s = s.rstrip(".:;, ") + "."
             if size + len(s) > most:
@@ -238,22 +260,29 @@ def choose(part: str, most: int, weak: bool) -> str:
 GENERIC = re.compile(r"^[^.]{0,80}(\([^)]*\))?[^.]{0,20} (je|sú) [^.]{0,60}?(vrch|kopec|vrchol|štít|sedlo|obec|veža)[^.]* (v|vo|na|nad|medzi) [^.]*\.?$")
 
 
-def tell(wikitext: str, kind: str) -> str:
+def tell(wikitext: str, kind: str, english: bool = False) -> str:
     """The interesting text of an article, paragraphs separated by ¶; empty when there is nothing that the map does not show."""
     text = strip(wikitext)
+    if english:  # what the left out templates leave behind
+        text = re.sub(r"\(\s*(?:[,;]\s*|(?:or|also|and|in)\b\s*(?=[,;)]|or\b|in\b))+", "(", re.sub(r",(\s*,)+", ",", text))
+        text = re.sub(r"[,;]\s*\)", ")", re.sub(r"\(\s*\)", "", text))
+        text = re.sub(r"\(\s+(?:or|also)\s+", "(", text)
     pieces = re.split(r"^(==+)\s*(.*?)\s*==+\s*$", text, flags=re.M)
-    lead = choose(pieces[0], 420, False)
+    parts, dull, generic = (ENGLISH_PARTS, ENGLISH_DULL, ENGLISH_GENERIC) if english else (PARTS, DULL, GENERIC)
+    lead = choose(pieces[0], 420, False, dull)
+    if english and lead and not sentences(pieces[0])[0].startswith(lead[:12]):
+        lead = ""  # the rest of a beginning does not say what it is about
     sections = [(pieces[i + 1], pieces[i + 2]) for i in range(1, len(pieces) - 2, 3)]
     out = [lead] if lead else []
     size = len(lead)
     used: set[int] = set()
     extra = 0
-    for pattern, most in PARTS:
+    for pattern, most in parts:
         for i, (head, body) in enumerate(sections):
             if i in used or not re.search(pattern, head, re.I) or size > LONGEST - 120:
                 continue
-            weak = pattern.startswith("opis") or pattern.startswith("výhľad")
-            got = choose(body, min(most, LONGEST - size), pattern.startswith("opis"))
+            weak = pattern.startswith(("opis", "výhľad", "descri", "view"))
+            got = choose(body, min(most, LONGEST - size), pattern.startswith("opis"), dull)
             used.add(i)
             if len(got) > 40:
                 out.append(f"{head.strip().rstrip(':').replace('|', ' ')}|{got}")
@@ -261,15 +290,58 @@ def tell(wikitext: str, kind: str) -> str:
                 extra += len(got) if not weak else len(got) // 2
     # "X is a hill above Y" alone says nothing new
     first = sentences(lead)
-    rest = [s for s in first if not GENERIC.match(s + ".") and not re.match(r"Leží (nad|medzi|približne|v)", s)]
+    rest = [s for s in first if not generic.match(s + ("" if english else ".")) and not re.match(r"Leží (nad|medzi|približne|v)", s)]
     if kind in ("peak", "pass") and extra < 40 and sum(map(len, rest)) < 60:
         return ""
-    if kind == "start" and size < 80:
+    if kind == "start" and (size < 80 or english and extra < 60 and sum(map(len, rest)) < 60):
         return ""
     return "¶".join(out)
 
 
+def english() -> None:
+    """The stories of facts.tsv once more, from the English articles about the same things."""
+    rows = [line.split("\t") for line in (ASSETS / "facts.tsv").read_text(encoding="utf-8").splitlines()]
+    links = {}
+    for i, (w, s, e, n) in enumerate(BOXES):
+        path = CACHE / f"wikidata_english_{i}.json"
+        if not path.exists():
+            query = f"""SELECT ?article ?english WHERE {{
+              SERVICE wikibase:box {{ ?item wdt:P625 ?coord . bd:serviceParam wikibase:cornerSouthWest "Point({w} {s})"^^geo:wktLiteral .
+                bd:serviceParam wikibase:cornerNorthEast "Point({e} {n})"^^geo:wktLiteral . }}
+              ?article schema:about ?item ; schema:isPartOf <https://sk.wikipedia.org/> .
+              ?english schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> . }}"""
+            path.write_bytes(ask("https://query.wikidata.org/sparql", {"query": query, "format": "json"}))
+        for b in json.loads(path.read_text(encoding="utf-8"))["results"]["bindings"]:
+            there, here = (urllib.parse.unquote(b[k]["value"].rsplit("/wiki/", 1)[1]).replace("_", " ") for k in ("article", "english"))
+            links[there] = here
+    kept = CACHE / "enwiki_texts.json"
+    texts = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
+    missing = sorted({links[r[0]] for r in rows if r[0] in links} - set(texts))
+    for i in range(0, len(missing), 40):
+        query = {"action": "query", "format": "json", "formatversion": "2", "prop": "revisions", "rvprop": "content", "rvslots": "main", "maxlag": "5", "titles": "|".join(missing[i:i + 40])}
+        for page in json.loads(ask("https://en.wikipedia.org/w/api.php", query))["query"]["pages"]:
+            if "revisions" in page:
+                texts[page["title"]] = page["revisions"][0]["slots"]["main"]["content"]
+        kept.write_text(json.dumps(texts, ensure_ascii=False), encoding="utf-8")
+        time.sleep(4)
+    out = []
+    for title, where, _ in rows:
+        text = tell(texts.get(links.get(title, ""), ""), where.split("|")[0], True)
+        if text:
+            out.append("\t".join((links[title], where, text)))
+    (ASSETS / "facts_en.tsv").write_text("\n".join(out) + "\n", encoding="utf-8")
+    print(f"[FACTS] {len(out)} of {len(rows)} stories also in English")
+
+
+def ask(url: str, query: dict[str, str]) -> bytes:
+    request = urllib.request.Request(url, data=urllib.parse.urlencode(query).encode(), headers=AGENT | {"Accept": "application/json"})
+    return urllib.request.urlopen(request, timeout=90).read()
+
+
 def main() -> int:
+    if "--english" in sys.argv[1:]:
+        english()
+        return 0
     places = [line.split("\t") for line in (ASSETS / "places.tsv").read_text(encoding="utf-8").splitlines()]
     articles = coordinates()
     found = match(places, articles)
@@ -293,6 +365,7 @@ def main() -> int:
     all_kinds = Counter(p[0] for p in places)
     print(f"[FACTS] {len(new)} new places from Wikipedia")
     print(f"[FACTS] {len(rows)} of {len(found)} articles have something to tell, {out.stat().st_size // 1024} KB; " + ", ".join(f"{k} {told[k]} of {all_kinds[k]}" for k in all_kinds))
+    english()
     return 0
 
 

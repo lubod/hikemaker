@@ -1,5 +1,6 @@
 package io.github.lubod.hikemaker
 
+import android.content.Context
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -7,25 +8,31 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Numbers and directions as they are written in Slovak. */
+/** Numbers, directions and marks as they are written in the language of the app. */
 object Words {
     private const val GAP = '\u00A0'
-    private val SIDES = listOf("S", "SV", "V", "JV", "J", "JZ", "Z", "SZ")
-    private val WHOLE_SIDES = listOf("sever", "severovýchod", "východ", "juhovýchod", "juh", "juhozápad", "západ", "severozápad")
-    private val COLORS = listOf("červená", "modrá", "zelená", "žltá")
-    private val ALONG = listOf("červenej", "modrej", "zelenej", "žltej")
+
+    @Volatile var tongue: Tongue = English
+        private set
+
+    /** Takes the language of the texts that Android has chosen, so that they never mix. */
+    fun use(context: Context) {
+        tongue = if (context.getString(R.string.language) == Slovak.code) Slovak else English
+    }
 
     fun metres(v: Int): String {
         val digits = abs(v).toString()
-        val text = if (digits.length > 3) digits.dropLast(3) + GAP + digits.takeLast(3) else digits
+        val text = if (digits.length > 3) digits.dropLast(3) + tongue.thousands + digits.takeLast(3) else digits
         return (if (v < 0) "−" else "") + text + GAP + "m"
     }
 
     fun distance(d: Double): String = when {
         d < 1000 -> metres((d / 10).roundToInt() * 10)
-        d < 20000 -> String.format(Locale.ROOT, "%.1f", d / 1000).replace('.', ',') + GAP + "km"
+        d < 20000 -> decimal("%.1f", d / 1000) + GAP + "km"
         else -> "${(d / 1000).roundToInt()}${GAP}km"
     }
+
+    fun decimal(format: String, v: Double): String = String.format(Locale.ROOT, format, v).replace('.', tongue.comma)
 
     fun climb(up: Double, down: Double): String = "↑$GAP${metres((up / 10).roundToInt() * 10)}$GAP↓$GAP${metres((down / 10).roundToInt() * 10)}"
 
@@ -33,25 +40,15 @@ object Words {
 
     fun degrees(azimuth: Double): Int = ((azimuth * 180 / PI).roundToInt() % 360 + 360) % 360
 
-    fun side(azimuth: Double): String = SIDES[floor((azimuth * 180 / PI + 360 + 22.5) / 45).toInt() % 8]
+    fun side(azimuth: Double): String = tongue.sides[number(azimuth)]
+
+    private fun number(azimuth: Double) = floor((azimuth * 180 / PI + 360 + 22.5) / 45).toInt() % 8
 
     /** A direction in full, for the voice. */
-    fun wholeSide(azimuth: Double): String = WHOLE_SIDES[SIDES.indexOf(side(azimuth))]
+    fun wholeSide(azimuth: Double): String = tongue.wholeSides[number(azimuth)]
 
-    /** The way behind a turn: "vľavo po modrej". */
-    fun turn(t: Turn): String {
-        val a = Math.toDegrees(t.angle)
-        val side = if (a < 0) "vľavo" else "vpravo"
-        val along = "po ${ALONG[t.color]}"
-        return when {
-            t.fork -> "drž sa $side, $along"
-            abs(a) < 30 -> "rovno $along"
-            abs(a) < 55 -> "mierne $side $along"
-            abs(a) < 130 -> "$side $along"
-            t.goal != null && abs(a) > 150 -> "späť $along"
-            else -> "ostro $side $along"
-        }
-    }
+    /** The way behind a turn: "left on the blue trail". */
+    fun turn(t: Turn): String = tongue.turn(t)
 
     fun arrow(t: Turn): String {
         val a = Math.toDegrees(t.angle)
@@ -67,31 +64,26 @@ object Words {
         }
     }
 
-    fun along(color: Int): String = ALONG[color]
-
-    private fun count(n: Int, one: String, few: String, many: String) = "$n " + if (n == 1) one else if (n in 2..4) few else many
+    fun along(color: Int): String = tongue.along[color]
 
     /** A distance as the voice should read it, without abbreviations. */
     fun saidDistance(d: Double): String {
         val metres = max(1, (d / 10).roundToInt()) * 10
         val tenths = (d / 100).roundToInt()
         return when {
-            metres < 1000 -> "$metres metrov"
-            d >= 20_000 || tenths % 10 == 0 -> count((d / 1000).roundToInt(), "kilometer", "kilometre", "kilometrov")
-            else -> "${tenths / 10},${tenths % 10} kilometra"
+            metres < 1000 -> tongue.metres(metres)
+            d >= 20_000 || tenths % 10 == 0 -> tongue.kilometres((d / 1000).roundToInt())
+            else -> tongue.kilometres(tenths / 10, tenths % 10)
         }
     }
 
     fun saidTime(minutes: Double): String {
         val all = if (minutes < 10) max(1, minutes.roundToInt()) else (minutes / 5).roundToInt() * 5
-        return listOfNotNull(
-            if (all >= 60) count(all / 60, "hodinu", "hodiny", "hodín") else null,
-            if (all % 60 > 0) count(all % 60, "minútu", "minúty", "minút") else null,
-        ).joinToString(" a ")
+        return tongue.time(all / 60, all % 60)
     }
 
     /** Colour of a mark, numbered as in network.dat. */
-    fun color(number: Int): String = COLORS[number]
+    fun color(number: Int): String = tongue.colors[number]
 
     fun time(minutes: Double): String {
         val all = if (minutes < 10) max(1, minutes.roundToInt()) else (minutes / 5).roundToInt() * 5

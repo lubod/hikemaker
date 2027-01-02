@@ -33,11 +33,11 @@ import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.Duration
 
-/** Not a test: makes the pictures for Google Play from the real screens, with -Pstore into build/store. */
+/** Not a test: makes the pictures for Google Play from the real screens, with -Pstore into build/store. English is the main language of the shop page. */
 @RunWith(ScreenRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = PHONE, shadows = [ShadowGl20::class, ShadowGl30::class])
-class StoreTest : Phone() {
+open class StoreTest : Phone() {
     private val files = Files { path -> listOf("src/main/assets", System.getProperty("land")).map { File(it, path) }.first { it.exists() }.readBytes() }
     private val root: View get() = activity.window.decorView
 
@@ -47,7 +47,7 @@ class StoreTest : Phone() {
     private fun idle(ms: Long = 300) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private fun save(name: String, bitmap: Bitmap, format: Bitmap.CompressFormat = Bitmap.CompressFormat.JPEG) {
-        val file = File(System.getProperty("store")!!, "$name.${if (format == Bitmap.CompressFormat.PNG) "png" else "jpg"}")
+        val file = File(System.getProperty("store")!!, "${activity.getString(R.string.language)}/$name.${if (format == Bitmap.CompressFormat.PNG) "png" else "jpg"}")
         file.parentFile!!.mkdirs()
         file.outputStream().use { bitmap.compress(format, 92, it) }
     }
@@ -76,9 +76,9 @@ class StoreTest : Phone() {
         waitFor("the maps") { find<View>(R.id.start).isVisible }
         click(R.id.start_map)
         search(from)
-        press(R.id.map_second, "Začať tu")
+        press(R.id.map_second, activity.getString(R.string.route_from))
         search(to)
-        press(R.id.map_first, "Trasa sem")
+        press(R.id.map_first, activity.getString(R.string.route_here))
         waitFor("the route") { find<ProfileView>(R.id.profile).line != null }
     }
 
@@ -99,7 +99,7 @@ class StoreTest : Phone() {
         scene.show(find<ProfileView>(R.id.walk_profile).line)
         scene.resize(root.width, root.height)
         var marks = emptyList<Signs.Mark>()
-        Screen.shot("store_walk", root.width, root.height) {
+        Screen.shot("store_walk_${Words.tongue.code}", root.width, root.height) {
             val end = System.currentTimeMillis() + 60_000
             var frames = 0
             while (!scene.complete || frames < 60) {
@@ -114,7 +114,7 @@ class StoreTest : Phone() {
         idle()
         find<SignsView>(R.id.walk_signs).show(marks, signs.person(scene.look))
         scene.close()
-        val page = BitmapFactory.decodeFile(File(System.getProperty("pictures"), "store_walk.png").path).copy(Bitmap.Config.ARGB_8888, true)
+        val page = BitmapFactory.decodeFile(File(System.getProperty("pictures"), "store_walk_${Words.tongue.code}.png").path).copy(Bitmap.Config.ARGB_8888, true)
         for (id in intArrayOf(R.id.walk_signs, R.id.walk_tools, R.id.walk_panel)) Canvas(page).let { canvas ->
             val part = find<View>(id)
             canvas.translate(part.left.toFloat(), part.top.toFloat())
@@ -145,13 +145,13 @@ class StoreTest : Phone() {
     @Test
     fun walkDrone() {
         planned("hrebienok", "zbojnicka chata")
-        save("phone_2_dron", walk(3000.0, Walker.DRONE))
+        save("phone_2_drone", walk(3000.0, Walker.DRONE))
     }
 
     @Test
     fun routeOnTheMap() {
         planned("hrebienok", "teryho chata")
-        save("phone_3_trasa", mapScreen())
+        save("phone_3_route", mapScreen())
     }
 
     @Test
@@ -166,9 +166,9 @@ class StoreTest : Phone() {
         walk(0.0)
         waitFor("the position") { map.me != null }
         search("klastorisko")
-        action("Trasa sem")
-        waitFor("the route") { title == "Moja poloha – Kláštorisko" }
-        action("Navigovať")
+        action(activity.getString(R.string.route_here))
+        waitFor("the route") { title == activity.getString(R.string.my_place) + " – Kláštorisko" }
+        action(activity.getString(R.string.navigate))
         press(android.app.AlertDialog.BUTTON_POSITIVE)
         press(android.app.AlertDialog.BUTTON_NEGATIVE)
         service = Robolectric.buildService(RecordService::class.java).create().startCommand(0, 1)
@@ -177,11 +177,11 @@ class StoreTest : Phone() {
         map.azimuth = -2.2
         map.course = -2.2
         repeat(40) { screen() }
-        save("phone_4_navigacia", mapScreen())
+        save("phone_4_navigation", mapScreen())
     }
 
     @Test
-    fun lookFromKrivan() = save("phone_5_vyhlad", look("krivan", "Kriváň", 0f))
+    fun lookFromKrivan() = save("phone_5_view", look("krivan", "Kriváň", 0f))
 
     @Test
     fun story() {
@@ -190,26 +190,26 @@ class StoreTest : Phone() {
         search("gerlachovsky stit")
         val page = mapScreen()
         click(R.id.map_story)
-        save("phone_6_zaujimavosti", over(page, ShadowDialog.getLatestDialog()))
+        save("phone_6_story", over(page, ShadowDialog.getLatestDialog()))
     }
 
     @Test
     @Config(qualifiers = FOLDABLE)
-    fun foldableWalk() {
+    open fun foldableWalk() {
         planned("hrebienok", "teryho chata")
         save("foldable_1_3d", walk(3900.0, Walker.CHASE))
     }
 
     @Test
     @Config(qualifiers = FOLDABLE)
-    fun foldableMap() {
+    open fun foldableMap() {
         planned("hrebienok", "teryho chata")
-        save("foldable_2_trasa", mapScreen())
+        save("foldable_2_route", mapScreen())
     }
 
     @Test
     @Config(qualifiers = FOLDABLE)
-    fun foldableLook() = save("foldable_3_vyhlad", look("krivan", "Kriváň", 0f))
+    open fun foldableLook() = save("foldable_3_view", look("krivan", "Kriváň", 0f))
 
     @Test
     fun icon() {
@@ -228,6 +228,7 @@ class StoreTest : Phone() {
     /** The land of the app with its name, 1024 x 500. */
     @Test
     fun banner() {
+        Words.use(activity)
         val r = RouteTest.route(RouteTest.place("Štrbské Pleso"), RouteTest.place("Chata pod Rysmi"))!!
         val w = 2048
         val h = 1000
@@ -242,7 +243,7 @@ class StoreTest : Phone() {
         val look = Look().apply {
             e = s.e - Math.sin(a) * 100; n = s.n - Math.cos(a) * 100; azimuth = a - 0.22; personE = s.e; personN = s.n; personAzimuth = a; person = false
         }
-        Screen.shot("store_banner", w, h) {
+        Screen.shot("store_banner_${Words.tongue.code}", w, h) {
             val end = System.currentTimeMillis() + 60_000
             var frames = 0
             while (!scene.complete || frames < 5) {
@@ -255,7 +256,7 @@ class StoreTest : Phone() {
             }
         }
         scene.close()
-        val land = BitmapFactory.decodeFile(File(System.getProperty("pictures"), "store_banner.png").path)
+        val land = BitmapFactory.decodeFile(File(System.getProperty("pictures"), "store_banner_${Words.tongue.code}.png").path)
         val bitmap = Bitmap.createBitmap(1024, 500, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawBitmap(land, null, RectF(0f, 0f, 1024f, 500f), Paint(Paint.FILTER_BITMAP_FLAG))
@@ -264,11 +265,27 @@ class StoreTest : Phone() {
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 78f; typeface = Typeface.DEFAULT_BOLD }
         canvas.drawText("HikeMaker", 64f, 300f, text)
         text.apply { textSize = 33f; typeface = Typeface.DEFAULT; color = activity.getColor(R.color.gold) }
-        canvas.drawText("Slovenské hory v mape,", 64f, 356f, text)
-        canvas.drawText("v kamere a v 3D", 64f, 400f, text)
+        val slovak = Words.tongue === Slovak
+        canvas.drawText(if (slovak) "Slovenské hory v mape," else "Mountains of Slovakia:", 64f, 356f, text)
+        canvas.drawText(if (slovak) "v kamere a v 3D" else "map, camera and 3D", 64f, 400f, text)
         save("banner", bitmap)
     }
 }
 
 private const val PHONE = "w432dp-h768dp-400dpi"
 private const val FOLDABLE = "w852dp-h883dp-xhdpi"
+
+@Config(sdk = [35], qualifiers = "sk-$PHONE", shadows = [ShadowGl20::class, ShadowGl30::class])
+class StoreSlovakTest : StoreTest() {
+    @Test
+    @Config(qualifiers = "sk-$FOLDABLE")
+    override fun foldableWalk() = super.foldableWalk()
+
+    @Test
+    @Config(qualifiers = "sk-$FOLDABLE")
+    override fun foldableMap() = super.foldableMap()
+
+    @Test
+    @Config(qualifiers = "sk-$FOLDABLE")
+    override fun foldableLook() = super.foldableLook()
+}

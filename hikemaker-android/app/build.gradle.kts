@@ -46,8 +46,8 @@ android {
         applicationId = "io.github.lubod.hikemaker"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
     }
 
     if (playKey != null) signingConfigs.create("play") {
@@ -65,6 +65,8 @@ android {
             signingConfig = signingConfigs.getByName(if (playKey != null) "play" else "debug")
         }
     }
+    // Whoever changes the language in the mountains has no internet for the texts that the shop left out
+    bundle { language { enableSplit = false } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -6,14 +6,14 @@ What the shop needs and what to answer in Play Console. The rules were read on 1
 
 ```bash
 ./gradlew bundleRelease -Pplay                                  # app/build/outputs/bundle/release/app-release.aab
-./gradlew testReleaseUnitTest -Pstore --tests '*StoreTest'      # app/build/store: icon, banner, screens of a phone and of a foldable
+./gradlew testReleaseUnitTest -Pstore --tests '*Store*Test'      # app/build/store: icon, banner, screens of a phone and of a foldable
 ```
 
 - `-Pplay` signs with the **upload key**. Gradle finds it through `~/.config/hikemaker/play.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the file named in `HIKEMAKER_PLAY_KEY`. The key and its password never belong in the repository. A lost upload key can be reset in Play Console.
 - The app signing key is made and kept by Google (the default for new apps).
 - Without `-Pplay` the release is signed by the debug key of the computer, as the APK for installing by hand. Android does not replace one with the other: whoever changes to the version from the shop has to uninstall first, which deletes the recorded hikes. Save them as GPX before.
 - Raise `versionCode` in `app/build.gradle.kts` for every bundle that is sent.
-- Texts of the page are in `store/sk-SK/`, the privacy policy is [`PRIVACY.md`](PRIVACY.md).
+- English is the main language of the page, Slovak its translation. Texts are in `store/en-US/` and `store/sk-SK/`, pictures in `build/store/en` and `build/store/sk`, the privacy policy is [`PRIVACY.md`](PRIVACY.md).
 
 The download has about 187 MB. From 200 MB Google Play warns people on mobile data, so another region means thinking about asset packs; the limit of the base module is 500 MB.
 
@@ -33,18 +33,18 @@ The download has about 187 MB. From 200 MB Google Play warns people on mobile da
 
 **Note for the reviewer (App access)**
 
-> The maps cover mountains of Slovakia. Outside them the app says that it has no map of the place; everything except the live position can be tested anywhere. On the first screen tap "Pozrieť sa z iného miesta" and choose Kriváň for the view with names. Tap "Mapa, trasy a nahrávanie túry", then "Hľadať" → Hrebienok → "Začať tu", "Hľadať" → Téryho chata → "Trasa sem"; "3D" walks along the route. To test the navigation, simulate the position 49.1588, 20.2250 (Hrebienok).
+> The maps cover mountains of Slovakia. Outside them the app says that it has no map of the place; everything except the live position can be tested anywhere. On the first screen tap "Look from another place" and choose Kriváň for the view with names. Tap "Map, routes and recording", then "Search" → Hrebienok → "Start here", "Search" → Téryho chata → "Route here"; "3D" walks along the route. To test the navigation, simulate the position 49.1588, 20.2250 (Hrebienok).
 
 **Foreground service, type location**
 
-> Use: navigation. The user starts it by tapping "Navigovať" (lead along the route) or "Nahrávať" (record the hike) and ends it by "Stop" or "Ukončiť" in the app. The app speaks the turns of hiking trails and records the hike while the phone is locked in a pocket. If the task were deferred or interrupted, the hiker would miss a turn in the mountains and the record of the hike would have gaps. An ongoing notification with the next turn is visible all the time. Before the first use the app explains it and asks for an agreement. The position is not sent anywhere, the app has no internet permission.
+> Use: navigation. The user starts it by tapping "Navigate" (lead along the route) or "Record" (record the hike) and ends it by "Stop" or "Finish" in the app. The app speaks the turns of hiking trails and records the hike while the phone is locked in a pocket. If the task were deferred or interrupted, the hiker would miss a turn in the mountains and the record of the hike would have gaps. An ongoing notification with the next turn is visible all the time. Before the first use the app explains it and asks for an agreement. The position is not sent anywhere, the app has no internet permission.
 
 The form wants a link to a video (an unlisted one on YouTube is enough), about 30 seconds:
 
-1. the map with a route, tap "Navigovať";
-2. the explanation "Poloha aj so zhasnutou obrazovkou", tap "Súhlasím", then the question of Android about the position;
+1. the map with a route, tap "Navigate";
+2. the explanation "Position also with the screen off", tap "I agree", then the question of Android about the position;
 3. the instruction at the top of the panel, the notification with the next turn, the phone locked and the notification on the locked screen;
-4. "Stop" and "Ukončiť", the notification disappears.
+4. "Stop" and "Finish", the notification disappears.
 
 **Precise location** ⚠ (compulsory from 27 January 2027)
 

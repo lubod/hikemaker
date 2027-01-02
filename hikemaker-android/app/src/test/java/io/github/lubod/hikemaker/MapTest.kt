@@ -20,8 +20,11 @@ import java.time.Duration
 /** Draws the map really and keeps the pictures in app/build/pictures. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = android.app.Application::class, qualifiers = "w400dp-h880dp-xhdpi")
+@Config(sdk = [35], application = android.app.Application::class, qualifiers = "sk-w400dp-h880dp-xhdpi")
 class MapTest {
+    @org.junit.Before
+    fun language() = Words.use(org.robolectric.RuntimeEnvironment.getApplication())
+
     private fun save(bitmap: Bitmap, name: String) {
         val file = File(System.getProperty("pictures")!!, "$name.png")
         file.parentFile!!.mkdirs()

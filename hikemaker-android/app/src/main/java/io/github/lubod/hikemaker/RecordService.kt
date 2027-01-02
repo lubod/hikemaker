@@ -34,6 +34,7 @@ class RecordService : Service(), LocationListener {
     @SuppressLint("MissingPermission", "WakelockTimeout") // the map asks for the permission first; a hike may last all day
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (recorder != null) return START_STICKY
+        Words.use(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.recording), NotificationManager.IMPORTANCE_LOW),
         )

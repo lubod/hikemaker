@@ -21,8 +21,11 @@ import kotlin.math.atan2
 /** Draws the view really and keeps the pictures in app/build/pictures. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = android.app.Application::class, qualifiers = "w400dp-h880dp-xhdpi")
+@Config(sdk = [35], application = android.app.Application::class, qualifiers = "sk-w400dp-h880dp-xhdpi")
 class ScreenTest {
+    @org.junit.Before
+    fun language() = Words.use(org.robolectric.RuntimeEnvironment.getApplication())
+
     private fun draw(name: String, from: String, azimuth: Double, pitch: Double, angle: Double, drawn: Boolean, wide: Boolean = false, roll: Double = 0.0): SkyView {
         val whole = Data.from(from)
         val view = SkyView(RuntimeEnvironment.getApplication())
