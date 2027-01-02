@@ -6,7 +6,7 @@
     android:clickable="true"
     android:visibility="gone">
 
-    <io.github.lubod.hikemaker.MapView
+    <io.github.lubod.hikeahead.MapView
         android:id="@+id/map"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
@@ -101,7 +101,7 @@
                 android:textSize="14sp" />
         </LinearLayout>
 
-        <io.github.lubod.hikemaker.ProfileView
+        <io.github.lubod.hikeahead.ProfileView
             android:id="@+id/profile"
             android:layout_width="match_parent"
             android:layout_height="108dp"

@@ -1,8 +1,8 @@
-# Privacy policy of the HikeMaker app
+# Privacy policy of the HikeAhead app
 
 Effective from 1 January 2027. *(Po slovensky nižšie.)*
 
-**HikeMaker does not collect, send or sell any data.** The app has no permission to use the internet, no accounts, no advertisements, no analytics and no trackers.
+**HikeAhead does not collect, send or sell any data.** The app has no permission to use the internet, no accounts, no advertisements, no analytics and no trackers.
 
 | What the app uses | What for | Where it stays |
 | --- | --- | --- |
@@ -24,11 +24,11 @@ Effective from 1 January 2027. *(Po slovensky nižšie.)*
 
 ---
 
-# Zásady ochrany súkromia aplikácie HikeMaker
+# Zásady ochrany súkromia aplikácie HikeAhead
 
 Platné od 1. januára 2027.
 
-**HikeMaker nezbiera, neposiela ani nepredáva žiadne údaje.** Aplikácia nemá povolenie na prístup k internetu, nemá účty, reklamy, analytiku ani sledovacie nástroje.
+**HikeAhead nezbiera, neposiela ani nepredáva žiadne údaje.** Aplikácia nemá povolenie na prístup k internetu, nemá účty, reklamy, analytiku ani sledovacie nástroje.
 
 | Čo aplikácia používa | Na čo | Kde to ostáva |
 | --- | --- | --- |

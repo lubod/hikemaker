@@ -147,9 +147,9 @@
     <string name="delete">Zmazať</string>
     <string name="delete_question">Naozaj zmazať túru „%1$s“?</string>
     <string name="background_title">Poloha aj so zhasnutou obrazovkou</string>
-    <string name="background_text">HikeMaker používa tvoju presnú polohu aj vtedy, keď je aplikácia zavretá alebo obrazovka zhasnutá, aby nahral túru a viedol ťa po trase.\n\nRobí to len od chvíle, keď spustíš nahrávanie alebo navigáciu, kým ich neukončíš. Celý ten čas to vidno v oznámení.\n\nPoloha ostáva v telefóne, nikam sa neposiela.</string>
+    <string name="background_text">HikeAhead používa tvoju presnú polohu aj vtedy, keď je aplikácia zavretá alebo obrazovka zhasnutá, aby nahral túru a viedol ťa po trase.\n\nRobí to len od chvíle, keď spustíš nahrávanie alebo navigáciu, kým ich neukončíš. Celý ten čas to vidno v oznámení.\n\nPoloha ostáva v telefóne, nikam sa neposiela.</string>
     <string name="agree">Súhlasím</string>
-    <string name="battery">Niektoré telefóny, napríklad Honor, vypínajú aplikácie na pozadí. Aby sa nahrávanie neprerušilo, povoľ HikeMakeru v nastaveniach batérie beh na pozadí bez obmedzenia.</string>
+    <string name="battery">Niektoré telefóny, napríklad Honor, vypínajú aplikácie na pozadí. Aby sa nahrávanie neprerušilo, povoľ aplikácii HikeAhead v nastaveniach batérie beh na pozadí bez obmedzenia.</string>
     <string name="sources">Výšky: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Miesta a chodníky: © prispievatelia OpenStreetMap. Zaujímavosti: Wikipédia, CC BY-SA 4.0.</string>
     <string-array name="aids">
         <item>reťaze</item>

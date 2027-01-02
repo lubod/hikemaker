@@ -1,1 +1,1 @@
-HikeMaker: peaks, trails & 3D
+HikeAhead: peaks, trails & 3D

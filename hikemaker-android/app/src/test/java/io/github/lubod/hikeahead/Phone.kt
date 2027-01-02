@@ -1,0 +1,131 @@
+package io.github.lubod.hikeahead
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.location.Location
+import android.location.LocationManager
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ListView
+import android.widget.TextView
+import androidx.core.view.isVisible
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowDialog
+import java.io.File
+import java.time.Duration
+
+/** The app in a phone without a camera and without sensors, for the tests that go through it. */
+abstract class Phone {
+    protected val activity by lazy { Robolectric.buildActivity(MainActivity::class.java).setup().get() }
+
+    @Before
+    fun clock() {
+        // Frames come by the clock; otherwise a view that waits for the next one would move the time for ever
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
+    protected var service: org.robolectric.android.controller.ServiceController<RecordService>? = null
+
+    /** What is being recorded is known to the whole app, so it must not stay for the next test. */
+    @After
+    fun noRecording() {
+        service?.destroy()
+    }
+
+    protected fun <T : View> find(id: Int): T = activity.findViewById(id)
+
+    protected fun waitFor(what: String, ready: () -> Boolean) {
+        val end = System.currentTimeMillis() + 15_000
+        while (!ready()) {
+            assertTrue("waited too long for $what", System.currentTimeMillis() < end)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            Thread.sleep(20)
+        }
+    }
+
+    protected fun picture(name: String, root: View = activity.window.decorView) {
+        if (root.width == 0) {
+            root.measure(View.MeasureSpec.makeMeasureSpec(740, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1500, View.MeasureSpec.AT_MOST))
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        }
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val file = File(System.getProperty("pictures")!!, "$name.png")
+        file.parentFile!!.mkdirs()
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    protected fun click(id: Int) {
+        find<View>(id).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+    }
+
+    protected fun press(which: Int) {
+        (ShadowDialog.getLatestDialog() as android.app.AlertDialog).getButton(which).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
+    protected fun search(name: String) {
+        click(R.id.map_search)
+        val dialog = ShadowDialog.getLatestDialog()
+        dialog.findViewById<EditText>(R.id.search).setText(name)
+        shadowOf(dialog.findViewById<ListView>(R.id.list)).performItemClick(0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
+    /** One of the buttons that change with the page. */
+    protected fun action(name: String) {
+        listOf(R.id.map_first, R.id.map_second, R.id.map_third, R.id.map_fourth).map { find<Button>(it) }.first { it.isVisible && it.text == name }.performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
+    protected val title get() = find<TextView>(R.id.map_title).text.toString()
+    protected val facts get() = find<TextView>(R.id.map_facts).text.toString()
+    protected val map get() = find<MapView>(R.id.map)
+
+    /** The picture after all the squares of the map have been drawn. */
+    protected fun mapPicture(name: String) {
+        val bitmap = Bitmap.createBitmap(activity.window.decorView.width, activity.window.decorView.height, Bitmap.Config.ARGB_8888)
+        waitFor("the squares") {
+            activity.window.decorView.draw(Canvas(bitmap))
+            map.complete
+        }
+        picture(name)
+    }
+
+    private var clock = System.currentTimeMillis()
+
+    protected fun gps(latitude: Double, longitude: Double, pause: Long = 30_000) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2100)) // more often Android does not tell the position
+        val manager = activity.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        shadowOf(manager).simulateLocation(Location(LocationManager.GPS_PROVIDER).apply {
+            this.latitude = latitude
+            this.longitude = longitude
+            altitude = 1400.0
+            accuracy = 6f
+            clock += pause // a walk of some 30 m
+            time = clock
+            elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+        })
+    }
+
+    protected fun page(): MapPage = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(activity) as MapPage
+
+    /** Presses a button when it says what is expected. */
+    protected fun press(id: Int, words: String) {
+        assertEquals(words, find<TextView>(id).text.toString())
+        click(id)
+    }
+}

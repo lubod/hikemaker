@@ -1,4 +1,6 @@
-# HikeMaker for Android (prototype)
+# HikeAhead, an Android app of the HikeMaker project
+
+*Walk it ahead in 3D, see what is ahead of you outside.*
 
 Point the phone at the mountains and the app writes their names, heights and distances over the camera picture. A hiking map finds the way over marked trails, shows its profile and records the hike, and every route can be walked through in 3D as in a game. All this works in the Western and High Tatras, the Low Tatras, the Slovak Paradise, the Little Carpathians (from Devín to Nové Mesto nad Váhom) and up to 40 km around them, without the internet. The app does not even ask Android for the internet permission, so neither the picture nor the position can leave the phone. Hikes and settings are also left out of the cloud backup of Android.
 

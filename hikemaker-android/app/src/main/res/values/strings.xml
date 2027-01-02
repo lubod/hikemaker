@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">HikeMaker</string>
+    <string name="app_name" translatable="false">HikeAhead</string>
     <!-- Which words Tongue.kt uses with these texts -->
     <string name="language">en</string>
     <string name="welcome">Which peak is that?</string>
@@ -150,9 +150,9 @@
     <string name="delete">Delete</string>
     <string name="delete_question">Really delete the hike “%1$s”?</string>
     <string name="background_title">Position also with the screen off</string>
-    <string name="background_text">HikeMaker uses your precise position also when the app is closed or the screen is off, to record the hike and to lead you along the route.\n\nIt does so only from the moment you start recording or navigating until you finish. A notification shows it all the time.\n\nThe position stays in the phone, it is not sent anywhere.</string>
+    <string name="background_text">HikeAhead uses your precise position also when the app is closed or the screen is off, to record the hike and to lead you along the route.\n\nIt does so only from the moment you start recording or navigating until you finish. A notification shows it all the time.\n\nThe position stays in the phone, it is not sent anywhere.</string>
     <string name="agree">I agree</string>
-    <string name="battery">Some phones, for example Honor, stop apps in the background. To keep the recording running, allow HikeMaker unrestricted background activity in the battery settings.</string>
+    <string name="battery">Some phones, for example Honor, stop apps in the background. To keep the recording running, allow HikeAhead unrestricted background activity in the battery settings.</string>
     <string name="sources">Heights: ÚGKK SR (DMR 5.0), AWS Terrain Tiles. Places and trails: © OpenStreetMap contributors. Stories: Wikipedia, CC BY-SA 4.0.</string>
     <string-array name="aids">
         <item>chains</item>

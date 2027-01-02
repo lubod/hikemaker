@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <io.github.lubod.hikemaker.SignsView
+    <io.github.lubod.hikeahead.SignsView
         android:id="@+id/walk_signs"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
@@ -67,7 +67,7 @@
             android:textColor="@android:color/white"
             android:textSize="15sp" />
 
-        <io.github.lubod.hikemaker.ProfileView
+        <io.github.lubod.hikeahead.ProfileView
             android:id="@+id/walk_profile"
             android:layout_width="match_parent"
             android:layout_height="84dp"

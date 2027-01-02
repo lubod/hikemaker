@@ -39,11 +39,11 @@ val playKey = if (!hasProperty("play")) null else Properties().apply {
 }
 
 android {
-    namespace = "io.github.lubod.hikemaker"
+    namespace = "io.github.lubod.hikeahead"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.lubod.hikemaker"
+        applicationId = "io.github.lubod.hikeahead"
         minSdk = 29
         targetSdk = 36
         versionCode = 8
@@ -74,6 +74,8 @@ android {
     // The height files are packed already
     androidResources {
         noCompress += "bin"
+        // The libraries bring a hundred languages; then a phone in Czech would not get the Slovak texts as its second choice
+        localeFilters += listOf("en", "sk")
     }
     sourceSets["main"].assets.srcDir(landAssets)
     testOptions {

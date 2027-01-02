@@ -2,7 +2,7 @@
 
 Realistic alpine hiking simulator set in the **Slovak Tatras, Low Tatras and Slovak Paradise**, built with **Godot 4.8 (Forward+)** and **Terrain3D v1.1.0**.
 
-There is also a prototype of an [Android app](hikemaker-android/README.md) that writes the names of the real mountains over the picture of the phone's camera, finds the way on a hiking map, leads along it by voice, records the hike, walks through it in 3D as in a game and tells stories about the places.
+There is also an Android app, [HikeAhead](hikemaker-android/README.md), that writes the names of the real mountains over the picture of the phone's camera, finds the way on a hiking map, leads along it by voice, records the hike, walks through it in 3D as in a game and tells stories about the places.
 
 ## Maps
 
@@ -177,7 +177,7 @@ hikemaker-godot/
 │   └── textures/          # Calibrated PBR textures, filmic LUT & ATTRIBUTION.md
 ├── addons/terrain_3d/     # Bundled Terrain3D v1.1.0-stable GDExtension (MIT)
 └── tools/                 # Asset fetching/optimization scripts, route_verifier.gd & shot_verifier.gd
-hikemaker-android/         # Android app: names of the mountains in the camera, map, routes, 3D walk, recording (Kotlin), uses the maps of the game
+hikemaker-android/         # HikeAhead, the Android app: names of the mountains in the camera, map, routes, 3D walk, recording (Kotlin), uses the maps of the game
 ```
 
 ## License
